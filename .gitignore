@@ -1,0 +1,38 @@
+# Secrets — never commit
+.env
+*.env
+!*.env.template
+auth.json
+*_client_secret*.json
+*_token*.pickle
+*oauth*.json
+
+# Runtime state / large data
+state.db
+state.db-*
+state-snapshots/
+*.zip
+backups/
+logs/
+*.log
+
+# Hermes runtime dirs (not config)
+hermes-agent/
+webui/
+node/
+camofox-browser/
+embedding-server/
+profiles/
+checkpoints/
+cron/output/
+audio_cache/
+cache/
+__pycache__/
+*.pyc
+.history
+
+# Collector state
+.inbox-collector-state.json
+
+# OS
+.DS_Store
