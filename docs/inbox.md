@@ -6,6 +6,7 @@ Format: one bullet per item. Status tags: `[new]` `[researching]` `[decided]` `[
 
 ## 💡 Ideas worth looking into
 
+- 2026-08-09 — **Secrets hygiene** — `memory-hygiene.py` hardcodes the Discord bot token in its redaction list; move to env var. `[new]`
 - 2026-08-09 — **Important-email cron** — alert on important mail. Options: himalaya (IMAP, self-hosted) vs composio/Gmail API. Watchdog pattern (silent unless something matches). `[waiting]` — needs Chris: account(s), what counts as important, delivery channel.
 - 2026-08-09 — **Verbatim AI-DM prohibition catalog** — Notes TCC permission now granted (595 notes readable). Extract exact prohibition wording from canonicals (GM MASTER PROMPT 14.0, DM Master Prompt 2.7, SF2E 5.0 FINAL, Unified 6.0, GM Master Prompt Annex). `[new]`
 - 2026-08-09 — **DM bridge / built-in AI modules options** — Chris wants both of us hip to all current AI-DM module options before deciding. `[new]`
@@ -17,7 +18,7 @@ Format: one bullet per item. Status tags: `[new]` `[researching]` `[decided]` `[
 
 ## 🔄 Started but not finished
 
-- 2026-08-09 — **Drive upload scripts consolidation** — `upload_to_drive.py` broke (google libs removed by Aug 7 prune); `composio_drive.py` (stdlib-only) still works. Consolidate to composio route, retire stale scripts, add README. → kanban.
+- 2026-08-09 — **Drive upload scripts consolidation** — `[progress]` broken google-lib scripts (`upload_to_drive.py`, `upload_drivethru_to_drive.py`) retired to Trash 2026-08-10; `composio_drive.py` (stdlib-only) is the keeper. Remaining: README + verify composio route. → kanban.
 - 2026-08-09 — **System Python 3.14 bloat** — `[done]` pruned Aug 7; framework 357M; freeze record kept in backups.
 - 2026-08-09 — **Update backups** — `[done]` old zips pruned; newest (Aug 6, 294M) kept.
 - 2026-08-09 — **Git pack gc** (hermes-agent, 519M pack) — running 2026-08-09.

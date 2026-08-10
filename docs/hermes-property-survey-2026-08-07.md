@@ -1,5 +1,7 @@
 # Hermes Property Survey — 2026-08-07 (high-level walk)
 
+> **SUPERSEDED SNAPSHOT — verified 2026-08-09/10.** This doc is a point-in-time walk, not current state. Live truth: `~/.hermes/scripts/system-probe.sh` (or `~/.hermes/state-probe-latest.txt`). Status corrections since writing: item 1 zombie cron → replaced by inbox daily/weekly jobs; items 2+4 (backups, system Python) → already pruned; item 3 screenshot.py → deleted; item 6 drive scripts → upload_to_drive.py + upload_drivethru_to_drive.py were broken by the prune and retired to Trash 2026-08-09 (composio_drive.py is the keeper); item 5 stale-guard → Layer 1 (WatchPaths) now present in launchd as `com.hermes.webui-watchpaths`; item 9 git pack → gc run 2026-08-09.
+
 Scope: high-level only. No deep dives. Findings + low-hanging fruit, ready to work on Hermex.
 
 **EXECUTION STATUS (2026-08-07, WebUI session):**
@@ -30,7 +32,7 @@ Scope: high-level only. No deep dives. Findings + low-hanging fruit, ready to wo
 
 ## Tidiness (whenever)
 6. **Three Drive-upload scripts** — upload_to_drive.py, upload_drivethru_to_drive.py, composio_drive.py all touch the same Google Drive surface. Candidates for consolidation or at least a README.
-7. **screenshot.py (Jul 22)** — predates the cua-driver/computer-use pipeline; possibly dead. Verify then delete.
+7. **screenshot.py (Jul 22)** — predates the cua-driver/computer-use pipeline; deleted (confirmed dead — segfaulted on first test).
 8. **state.db 162M + state-snapshots 147M** — session store growth; ~300M. Fine now, but a retention policy is the modern answer before it compounds.
 9. **git pack 519M** in hermes-agent checkout (3.1G total incl. venv 561M) — gc --aggressive occasionally.
 
@@ -42,4 +44,4 @@ Scope: high-level only. No deep dives. Findings + low-hanging fruit, ready to wo
 2. Prune old backups (2 min, -1G)
 3. Decide on system python bloat (verify → prune, -1.5G)
 4. Build stale-guard Layer 1 (WatchPaths) — analysis exists
-5. Tidy pass: drive scripts, screenshot.py, label names
+5. Tidy pass: drive scripts (consolidated 2026-08-09), screenshot.py (deleted), label names
