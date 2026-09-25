@@ -7,9 +7,16 @@ Pulls the last N hours of USER messages from the Hermes session store
 the miner agent's prompt, which extracts idea / open-loop candidates and
 appends them to ~/workspace/inbox.md (deduped).
 
-Stdlib only. Marker file tracks the last processed timestamp; a 1h
-overlap window guards against missed messages between runs (the agent
-dedupes against inbox.md, so overlap is harmless).
+Stdlib only. The marker file advances to the newest message reported to
+the agent (never to run time), so if the agent run fails after collection
+the window is re-collected next run; a 1h overlap window guards against
+missed messages between runs (the agent dedupes against inbox.md, so
+overlap is harmless).
+
+Compression forks copy the preserved conversation tail into the child
+session, so one logical message can sit in both a session and its
+continuation. Rows are collapsed on (timestamp, content) before printing
+so a continued conversation never double-reports to the miner.
 
 ttrpg-profile sessions live in a separate profile DB, so default-profile
 state.db never surfaces campaign content — the isolation rule holds by
@@ -67,9 +74,21 @@ def main():
     ).fetchall()
     db.close()
 
-    save_state({"last_ts": now})
+    # Collapse fork duplicates: identical content at the same instant is the
+    # same logical message (parent session + compression continuation, or
+    # every link of a fork chain). Order is preserved, so rows[-1] below is
+    # still the newest message.
+    seen = set()
+    unique = []
+    for r in rows:
+        key = (r["timestamp"], (r["content"] or "").strip())
+        if key not in seen:
+            seen.add(key)
+            unique.append(r)
+    rows = unique
 
     if not rows:
+        save_state({"last_ts": now})
         print("No user messages in the window.")
         return
 
@@ -81,6 +100,12 @@ def main():
             c = c[:MAX_CHARS] + "\u2026"
         ts = datetime.fromtimestamp(r["timestamp"], timezone.utc).strftime("%Y-%m-%d %H:%M")
         print("- [%s] %sZ\n  %s" % (r["source"], ts, c))
+
+    # Advance the marker only to the newest message reported above — never to
+    # "now". If the agent run fails after collection (e.g. provider offline),
+    # the same window is re-collected next run; on success the re-served tail
+    # is deduped against inbox.md by the agent, same as the 1h overlap.
+    save_state({"last_ts": rows[-1]["timestamp"]})
 
 
 if __name__ == "__main__":
