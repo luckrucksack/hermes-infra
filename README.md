@@ -28,7 +28,8 @@ Model stack: DeepSeek-native. V4 Flash = default agentic tier; V4 Pro = high-cog
 ## Key paths
 
 - `~/.hermes/config.yaml` — settings (mirrored sanitized in `config/config.yaml`); secrets only in `~/.hermes/.env`
-- `~/.hermes/scripts/` — the operational scripts (mirrored in `scripts/`)
+- `~/.hermes/scripts/` — the operational scripts. **`scripts/` here holds SYMLINKS to that directory, not copies** (one real file, two paths — a copy-based mirror drifted repeatedly: `memory-store-tool.ts` and `memory-hygiene.py` had each been edited on opposite sides). Sync the live file, commit the symlink; never re-create a real copy.
+- Never hardcode a credential in a script: `memory-hygiene.py` reads `DISCORD_BOT_TOKEN` from env or `~/.hermes/.env` at runtime, so the mirrored file stays gitleaks-clean.
 - `~/.hermes/ARCHITECTURE.md` — canonical architecture doc (mirrored in `docs/`)
 - `~/workspace/` — research/analysis artifacts; `inbox.md` is the live capture file
 - Update procedure: backup config/.env first, then `hermes update --backup --yes`
