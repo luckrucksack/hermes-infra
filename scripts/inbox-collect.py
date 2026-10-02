@@ -1,1 +1,0 @@
-/Users/chriscoon/.hermes/scripts/inbox-collect.py
