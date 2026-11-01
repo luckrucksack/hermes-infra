@@ -12,15 +12,16 @@ Private, long-term home for Chris's Hermes personal infrastructure — the confi
 - **Camofox browser** — launchd `com.hermes.camofox`, port 9377 (stealth Firefox engine)
 - **Foundry VTT** — launchd `com.hermes.foundryvtt`, port 30000 (ttrpg profile; creds in ttrpg env file)
 - **SearXNG** — launchd `com.hermes.searxng`, port 8080 (self-hosted web search; ddgs fallback; trafilatura extraction)
+- **LLM router** — launchd `com.hermes.llm-router`, port 8430 (TDAI extraction failover: groq → mistral-small-latest → gemini-3.5-flash → openrouter/free; any all-providers-failed drops a JSON event to `~/.hermes/events` for the watchdog)
 
-Model stack: DeepSeek-native. V4 Flash = default agentic tier; V4 Pro = high-cognitive-load. Fallback: nemotron-3-ultra-550b-a55b:free.
+Model stack: chat = deepseek-v4-flash-0731 via OpenRouter, fallbacks groq `gpt-oss-120b` → mistral `mistral-small-latest`. TDAI memory extraction rides the LLM router so large-message extraction never silently fails. Embeddings = OpenRouter nemotron (deliberately single-provider: a different model changes vector dims and corrupts the store; guarded by a health probe instead of a fallback chain). OCR = `mistral-ocr-latest` (curl) with local pymupdf fallback.
 
-## Cron roster (default profile)
+## Cron roster (default profile, verified 2026-11-01)
 
-- **SearXNG updater** — `30 9 * * 1`, `searxng-update.sh` (silent unless it updates + health-checks the service)
-- **Discord orphan scan** — `0 10 * * 0`, `discord_orphan_scan.py` (messages sent while gateway down)
-- **Log truncate watchdog** — `0 4 * * 1`, `truncate-hermes-logs.sh` (moved monthly → weekly 2026-10-01: a month let the gateway log hit 106MB against a 50MB cap)
-- **Qwen Code re-check** — one-shot 2026-11-05 (reminder)
+- **memory-dream weekly fallback** — every Sun 6am. Primary triggers are event-driven (reboot launchd + session-start check via `memory-dream` skill); this cron is a wide-spaced fallback only.
+- **failure watchdog** — every 15m, monitor `event-watch.sh`. Gated: the tick is a free shell probe; an agent run (and Discord report) happens only when a failure event drops or the TDAI embedding health probe degrades.
+
+Retired (removed from scheduler): inbox miner (2026-10-01), searxng updater, discord orphan scan, log truncate watchdog, Qwen re-check.
 
 Note: the **WebUI stale watchdog** is *not* a cron — it runs as launchd `com.hermes.webui-watchpaths` (WatchPaths).
 

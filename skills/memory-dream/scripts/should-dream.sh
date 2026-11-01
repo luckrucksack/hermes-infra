@@ -1,0 +1,1 @@
+/Users/chriscoon/.hermes/skills/memory-dream/scripts/should-dream.sh

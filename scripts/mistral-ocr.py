@@ -1,0 +1,1 @@
+/Users/chriscoon/.hermes/scripts/mistral-ocr.py
