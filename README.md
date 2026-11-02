@@ -4,7 +4,7 @@ Private, long-term home for Chris's Hermes personal infrastructure — the confi
 
 **Secrets never live here.** `.env`, `auth.json`, OAuth artifacts, and runtime state are gitignored and gitleaks-guarded. Copy `config/.env.template` → `~/.hermes/.env` on a fresh machine and fill in values.
 
-## System map (2026-08-09)
+## System map (verified 2026-11-02)
 
 - **Hermes gateway** — launchd `ai.hermes.gateway`, port 8642 (Discord/Telegram/WebUI connectivity)
 - **Hermes WebUI (Hermex)** — launchd `ai.hermes.webui`, port 8787; accessed from iPhone via Tailscale (100.116.128.73)

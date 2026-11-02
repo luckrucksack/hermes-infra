@@ -1,73 +1,132 @@
 # Hermes Architecture — Chris's Setup
 
 > For any LLM reading this: everything here is current and real. Read it, then act.
-> Last verified: 2026-08-03 (full audit + update).
+> Last verified: 2026-11-02 (full audit + update against live runtime: launchd,
+> listening ports, config.yaml, cron/jobs.json, gateway yaml, profile .env).
+> Supersedes the 2026-08-03 audit.
 
 ## System
 - macOS 26.6, user `chriscoon`, home `/Users/chriscoon`
-- Hermes git-installed at `~/.hermes/`, **current** as of 2026-08-03: `v2026.7.30-783-g636d4e643` (updated from 2158 behind; backup zips in `~/.hermes/backups/`)
-- Active profile: `default` | Other profile: `ttrpg` (D&D, kept but dormant)
+- Hermes git-installed at `~/.hermes/`, stable **v0.22.5 (2026.9.24)** · `local bf0203a794a0`
+- Profiles: `default` (this one), `ttrpg` (AI-GM, active), `ssdi` (advocacy bot)
 
-## Model Stack
-- **Primary:** `deepseek-v4-flash` via `deepseek` provider (official 0731 build; 1M ctx, thinking default). Aliases: `/model v4-flash`, `/model v4-pro` (`deepseek-v4-pro` for high-cognitive-load DM work)
-- **Fallback:** `nvidia/nemotron-3-ultra-550b-a55b:free` via `openrouter` (set 2026-08-05; replaces dead tencent/hy3:free; 1M ctx, tool-capable, $0 — free-tier models are ephemeral by nature, re-verify if it dies)
-- **Vision aux:** `google/gemini-3-flash-preview` via openrouter
-- Retries: 1 (`agent.api_max_retries`)
+## Services (launchd, all verified live 2026-11-02)
 
-## Memory (single pipeline)
-- **Provider:** `memory_tencentdb` — gateway on port 8420, **launchd-managed** (`com.hermes.tencentdb-gateway`, wrapper `~/.hermes/scripts/start-tencentdb-gateway.sh`, KeepAlive, logs `~/.hermes/logs/tencentdb-gateway.{log,error.log}`)
-- **Gateway auth:** Bearer via `TDAI_GATEWAY_API_KEY` in `~/.hermes/.env` (plugin sends it automatically; loopback-bound)
-- **Embedding:** openrouter `nvidia/llama-nemotron-embed-vl-1b-v2:free`, **2048-dim** (config `~/.memory-tencentdb/memory-tdai/tdai-gateway.yaml`). **Single source of truth:** the yaml references `${OPENROUTER_API_KEY}` (env-expanded at gateway start from `~/.hermes/.env` — no key copy in the yaml). Verified working 2026-08-03 (hybrid strategy). Old key died ~Jul 10 → embeddings silently fell back to keyword; fixed + full re-embed done
-- **LLM (extraction/consolidation):** `deepseek-v4-flash` via `MEMORY_TENCENTDB_LLM_MODEL` / `TDAI_LLM_MODEL` (upgraded from retired `deepseek-chat` slug on 2026-08-03)
-- **DB:** `~/.memory-tencentdb/memory-tdai/vectors.db` (21MB) + conversations/records/scene_blocks dirs
-- **Built-in memory:** `~/.hermes/memories/MEMORY.md` + `USER.md` (complementary)
-- **TTRPG memory:** `~/.memory-tencentdb/ttrpg-memory/` (separate instance, `TDAI_DATA_DIR` in ttrpg profile, gateway port 8421, dormant until ttrpg profile active)
-- **No other memory systems** — Obsidian, Mem0, Letta, Zep, Graphiti all checked and absent
+| Service | Port | Role |
+|---|---|---|
+| `ai.hermes.gateway` | 8642 | Discord / Telegram / API / WebUI connectivity |
+| `ai.hermes.webui` (+ `.deploy-once`) | 8787 | Hermex web UI; iPhone via Tailscale 100.116.128.73 |
+| `ai.hermes.dashboard` | 9119 | `hermes dashboard --host 0.0.0.0 --port 9119` |
+| `com.hermes.tencentdb-gateway` | 8420 | default-profile memory store gateway (Bearer auth, KeepAlive) |
+| `com.hermes.llm-router` | 8430 | free-tier LLM chain for TDAI extraction (see Model stack) |
+| `com.hermes.camofox` | 9377 | stealth browser (node wrapper, not Docker) |
+| `com.hermes.searxng` | 8080 | self-hosted search (uwsgi); ddgs fallback |
+| `com.hermes.foundryvtt` | 30000 | Foundry VTT (ttrpg profile) |
+| `com.hermes.memory-dream` | — | boot-time `should-dream.sh flag` → due.flag writer |
+| `com.hermes.webui-watchpaths` | — | WebUI stale watchdog (**launchd WatchPaths, not cron**) |
 
-## Key Config
-- `gateway_timeout: 1800` (30min — generous for slow DeepSeek)
-- `clarify_timeout: 1200` (20min — doubled from 600 to fix cron model timeouts)
-- `terminal.timeout: 180` (default)
-- `fallback_providers: [{"provider":"openrouter","model":"tencent/hy3:free"}]`
-- `composio MCP: ENABLED` (deferred tool loading; bridge script `~/.hermes/scripts/composio_drive.py` for Drive)
-- `platform_toolsets.teams` removed (retired toolset)
-- `browser.engine: camofox` (primary browser — see Browser)
-- Session reset: 24h idle or 4am
+## Model stack (verified against config.yaml + router plist, 2026-11-02)
+- **Chat default:** `deepseek/deepseek-v4-flash-0731` via **openrouter** (1M ctx)
+- Aliases: `v4-flash` → v4-flash-0731 · `v4-pro` → deepseek-v4-pro-0813 ·
+  `v41-flash` → deepseek-v4.1-flash · `v4-pro-0423` → deepseek-v4-pro
+- **Chat fallback_providers:** groq `openai/gpt-oss-120b` → mistral `mistral-small-latest` (free tiers)
+- **LLM router (:8430)** — used by memory extraction, not chat — chain env
+  `LLM_ROUTER_CHAIN`:
+  `groq:openai/gpt-oss-120b,mistral:mistral-small-latest,gemini:gemini-3.5-flash,openrouter:openrouter/free`
+  — **gemini-3.8 is permanently banned**: hard allow-list on the router refuses
+  any Gemini except `gemini-3.5-flash` (3.8 = ~30s/token on the free key).
+  All-providers-failed drops a JSON event to `~/.hermes/events` for the watchdog.
+- **Embeddings:** openrouter `nvidia/llama-nemotron-embed-vl-1b-v2:free`, **2048-dim**,
+  deliberately single-provider (a different model changes vector dims and corrupts the
+  store) — guarded by a health probe, not a fallback chain. In
+  `~/.memory-tencentdb/memory-tdai/tdai-gateway.yaml` (`${OPENROUTER_API_KEY}`,
+  env-expanded, no key in yaml).
+- **OCR:** mistral-ocr-latest (curl) with local pymupdf fallback
+- Weather/vision aux models live under `platform_toolsets` providers (not part of the
+  reasoning default).
 
-## Cron Jobs (default profile)
-1. **Unfinished Projects Check-in** (`3bd00e1c893a`) — every 5 days, `session-recovery` skill, **pinned to deepseek-v4-flash** (drift guard would skip unpinned jobs)
-2. **Log truncate watchdog** (`e39d638db494`) — monthly no-agent script `truncate-hermes-logs.sh` (truncates gateway/camofox logs >50MB)
-- **DM Memory Consolidation** lives in the **ttrpg profile** cron (weekly Mon 10am, job `92947a87cc31`, `dm-consolidate.py`; contradiction flags carry `flagged_since` age across runs)
+## Memory (single pipeline, verified 2026-11-02)
+- **Provider:** `memory_tencentdb`, gateway `127.0.0.1:8420` (launchd
+  `com.hermes.tencentdb-gateway`, wrapper `~/.hermes/scripts/start-tencentdb-gateway.sh`,
+  sources `~/.hermes/.env`; Bearer via `TDAI_GATEWAY_API_KEY`)
+- **Stores per profile:** `~/.memory-tencentdb/memory-tdai/` (default),
+  `ttrpg-memory/` (gateway :8421, spawns with ttrpg profile),
+  `ssdi-memory/` (gateway :8422, spawns with ssdi profile) — deliberately isolated
+- **Extraction now rides the LOCAL LLM router, not a Direct-API model:** default store
+  via `tdai-gateway.yaml` `llm.baseUrl http://127.0.0.1:8430/v1`, `model openai/gpt-oss-120b`,
+  `maxTokens 8192`; ttrpg/ssdi via their profile `.env`
+  (`MEMORY_TENCENTDB_LLM_BASE_URL=http://127.0.0.1:8430/v1`, model gpt-oss-120b).
+  Legacy: was `deepseek-v4-flash` direct via `TDAI_LLM_MODEL` (2026-08-03 entry) — superseded.
+- **Recall:** hybrid (FTS keyword + embeddings). Store holds L0 raw conversation rows,
+  L1 extracted records, and `scene_blocks/` scene summaries with heat ranking; persona +
+  scene index auto-inject each session.
+- **Consolidation:** `memory-dream` skill — `should-dream.sh` (>90% of MEMORY.md budget
+  or 24h interval); triggers layered: boot launchd flag + session-start check + weekly
+  cron fallback (Sun 6am). Sets `~/.hermes/memory-dream/state.json`.
+- **Built-in memory:** `~/.hermes/memories/MEMORY.md` (2200-char cap) + `USER.md` —
+  injected every session; complementary to the store.
+- **No other memory systems** — Obsidian, Mem0, Zep, Letta, Graphiti checked absent
+  (options re-reviewed 2026-11-02; none adopted).
 
-## D&D DM Project
-- Consolidation pipeline working (daily sweep via ttrpg profile cron). Entity tagging, decay scoring, dedup clustering, contradiction detection.
-- Campaign: DE#2 adventure ingested, Sanguine Slant tower
-- Pending: 1 contradiction flagged (blood donation mechanic). Review at `~/.hermes/cache/dm-consolidate-report.md`. Contradictions aren't auto-applied — could be plot revelations.
-- Not yet built: area loader, campaign brief
+## Key config (config.yaml)
+- `gateway_timeout: 1800` · `clarify_timeout: 1200` · `agent.api_max_retries: 3`
+- `browser.engine: camofox` · `memory.memory_char_limit: 2200` · session reset 24h idle / 4am
+- `composio MCP: ENABLED` — Drive bridge `~/.hermes/scripts/composio_drive.py`
+  (account `luckyrucksack@gmail.com`, key from env)
 
-## Google Drive
-- Composio MCP enabled. Bridge: `~/.hermes/scripts/composio_drive.py` — direct HTTP to composio API.
-- Account: `luckyrucksack@gmail.com`
+## Cron (default profile — `~/.hermes/cron/jobs.json`, verified 2026-11-02)
+1. **memory-dream weekly fallback** — `0 6 * * 0` (Sunday 6am); event-driven triggers are primary
+2. **failure watchdog** — every 15m: gated free shell probe on `event-watch.sh`;
+   an agent run (and Discord report) only fires when a failure event drops or the
+   TDAI embedding health probe degrades
+Retired (NOT in roster, do not recreate): unfinished-projects check-in, inbox miner
+(2026-10-01), searxng updater, discord orphan scan, log-truncate watchdog, Qwen re-check.
+WebUI stale watchdog is launchd `com.hermes.webui-watchpaths`, not cron.
 
 ## Browser
-- **Camofox is the primary browser engine** (`browser.engine: camofox` in config.yaml) — Node server wrapping Camoufox (stealth Firefox), NOT Docker. Launchd `com.hermes.camofox` (wrapper `start-camofox.sh`), v1.13.1, health at :9377, managed persistence in `~/.camofox/profiles/`, idle-shutdown enabled
-- Pre-flight rule: load `hermes-browser-setup` skill + check `browser.engine` + health before browser work
+- **Camofox is the primary browser engine** (`browser.engine: camofox`) — node server
+  wrapping Camoufox (stealth Firefox), NOT Docker. `com.hermes.camofox`, :9377,
+  idle-shutdown enabled (service up with browser idle is healthy), managed persistence
+  in `~/.camofox/profiles/`.
+- Pre-flight rule: load `hermes-browser-setup` skill + check `browser.engine` + health
+  before browser work.
 
 ## Platforms
-- Discord: Connected (primary, DM with StarDoggie, channel `1476404590986661999`)
-- Telegram: Connected
-- API server: Connected
-- WebUI: `ai.hermes.webui` launchd service, port 8787, Tailscale `100.116.128.73:8787` (Hermex on iPhone)
-- No home channel set on Discord (`/sethome` needed)
+- Discord: connected (primary messaging) · Telegram: connected · API server: connected ·
+  WebUI/Hermex: `ai.hermes.webui` :8787, Tailscale `100.116.128.73:8787`
 
-## Recent Maintenance (2026-08-03)
-- Hermes updated 2158 commits → current; config migrated; npm vulns 0/0; cua-driver 0.10.0 → 0.17.0
-- Camofox updated 1.13.0 → 1.13.1 (security fixes)
-- TencentDB gateway: moved from ad-hoc spawn to launchd-managed; Bearer auth enabled; embedding key refreshed; LLM slug modernized; 102MB request-log truncated
-- Memory hygiene (Aug 3): secrets scrubbed (L1+L0+FTS), 4 merges + 13 supersedes, then **91 junk records deleted** (DM/PAL/research/resolved/stale/dup — 51 solid records remain), 5 orphan vectors removed, full L1+L0 re-embed (100% vector coverage), stale jsonl archives cleared, redundant embedding check-in cron removed
-- **API keys: single source = `~/.hermes/.env`** — removed BROWSERBASE (dead), OPENAI/OLLAMA/BLUEBUBBLES (bunk), dashboard `2222` (dead config); `composio_drive.py` now reads `COMPOSIO_API_KEY` from env; gateway yaml uses `${OPENROUTER_API_KEY}`; keys in Apple Notes locked notes (user's encrypted vault)
-- Removed: dead launchd plists (com.hermes.webui, com.hermes.tencentdb-gateway old copy), stale `platform_toolsets.teams`
-- July 26 cleanup (prior): removed Docker Desktop, pm2, `.composio/` + `.mem0/`, installer DMGs, hy3 profile; 58MB freed; ~1.44GB experimental pip packages left in system Python (risky bulk removal)
+## TTRPG / AI-GM (`ttrpg` profile)
+- Design docs + doctrine live in `~/ttrpg_gm/docs/` — **`index.md` → current architecture
+  (v4+) is authoritative for the TTRPG product**; repo `AGENTS.md` is the binding contract
+  (verify against the live runtime; never invent content).
+- Foundry VTT :30000 (launchd `com.hermes.foundryvtt`), world `deltagreen`; GM = Hermes
+  `ttrpg` profile on deepseek.
+- Bridge: `foundryvtt-mcp@1.5.2` pinned, 33 `mcp_foundry_*` tools, cwd pinned to
+  `~/ttrpg_gm/bridge/` (dotenv cwd trap), cred `${env:MCP_FOUNDRY_PASSWORD}` in the
+  ttrpg profile .env (and WebUI's own env for phone play).
+- Memory: `ttrpg-memory` store :8421, provider `memory_tencentdb` (extraction via
+  router :8430).
+- **NPC dossiers are Foundry GM-only journals the GM reads and voices.** NPC bot
+  profiles retired 2026-10-11 (design sketch + v2 structure kept in docs as history) —
+  `message_agent` delegation is not used for NPCs.
+- DM memory-consolidation tooling removed 2026-09-14 by request — **do not recreate**.
+
+## SSDI (`ssdi` profile)
+- Advocate SOUL + `ssdi-advocacy` skill; case folder `~/ssdi_case`; memory store
+  `ssdi-memory` :8422 (gateway spawns on profile use), extraction via router :8430
+  (model gpt-oss-120b).
+
+## Recent maintenance
+- **2026-11-02** — full architecture audit (this doc). llm-router gemini incident fixed:
+  stale script default named `gemini-3.8-flash` (pathologically slow on free key); hard
+  allow-list now refuses it; script default + plist env agree; event→watchdog loop proved live.
+- **2026-11-01/11-02** — free-tier fallback stack validated (chat: groq→mistral;
+  router: groq→mistral→gemini-3.5-flash→openrouter/free). Measured: ~2M tokens ≈ $1.37.
+- **2026-10-01** — cron cleanup (inbox system retired; roster trimmed to 2 jobs).
+- **2026-09-24** — Hermes updated to v0.22.5 (2026.9.24).
+- **2026-08-03** — Hermes +2158 commits → current; camofox 1.13.1; memory hygiene
+  (91 junk deleted, 51 solid remain, full re-embed); keys centralized in `~/.hermes/.env`;
+  removed Docker Desktop, pm2, `.composio/`, `.mem0/`, dead launchd plists + cron jobs.
 
 ## User Preferences (for interaction)
 - ADHD — context drift aware. Hand tremor — typos expected.
@@ -75,3 +134,4 @@
 - Push back when misunderstood. Discord mobile: can only copy full messages.
 - Structured troubleshooting: stop→assess→test→iterate. Don't plow through 3+ failed attempts.
 - Artifact-first: durable markdown in ~/workspace/ for research/plans/audits.
+- Cost-first: zero-SaaS; free-tier fallbacks default; explicit transition signals, no silent failures.
