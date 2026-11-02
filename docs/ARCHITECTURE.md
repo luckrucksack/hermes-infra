@@ -33,8 +33,9 @@
 - **LLM router (:8430)** — used by memory extraction, not chat — chain env
   `LLM_ROUTER_CHAIN`:
   `groq:openai/gpt-oss-120b,mistral:mistral-small-latest,gemini:gemini-3.5-flash,openrouter:openrouter/free`
-  — **gemini-3.8 is permanently banned**: hard allow-list on the router refuses
-  any Gemini except `gemini-3.5-flash` (3.8 = ~30s/token on the free key).
+  — `gemini-3.5-flash` is the Gemini slot (~2s); `gemini-3.8-flash` is banned in
+  the router code (`BANNED_GEMINI_MODELS`, ~30s/token on the free key; other
+  Gemini models stay allowed). Chain verified live via router /health 2026-11-02.
   All-providers-failed drops a JSON event to `~/.hermes/events` for the watchdog.
 - **Embeddings:** openrouter `nvidia/llama-nemotron-embed-vl-1b-v2:free`, **2048-dim**,
   deliberately single-provider (a different model changes vector dims and corrupts the
@@ -117,9 +118,9 @@ WebUI stale watchdog is launchd `com.hermes.webui-watchpaths`, not cron.
   (model gpt-oss-120b).
 
 ## Recent maintenance
-- **2026-11-02** — full architecture audit (this doc). llm-router gemini incident fixed:
-  stale script default named `gemini-3.8-flash` (pathologically slow on free key); hard
-  allow-list now refuses it; script default + plist env agree; event→watchdog loop proved live.
+- **2026-11-02** — full architecture audit (this doc). llm-router gemini incident fixed
+  (stale script default had named `gemini-3.8-flash`, ~30s on the free key): router now bans
+  that model, script default + plist chain agree; event→watchdog loop proved live.
 - **2026-11-01/11-02** — free-tier fallback stack validated (chat: groq→mistral;
   router: groq→mistral→gemini-3.5-flash→openrouter/free). Measured: ~2M tokens ≈ $1.37.
 - **2026-10-01** — cron cleanup (inbox system retired; roster trimmed to 2 jobs).
