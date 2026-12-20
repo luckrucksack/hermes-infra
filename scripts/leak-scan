@@ -82,7 +82,7 @@ echo
 echo "=== 2. UNBOUNDED candidates (>${UNBOUNDED_MB} MB) ==="
 find "$HOME/.hermes" "$HOME/.cache" "$HOME/Library/Caches" "$HOME/Library/Logs" "$HOME/Downloads" \
     -name node_modules -prune -o \
-    -type f -size +${UNBOUNDED_MB}M -exec stat -f '%z	%N' {} + 2>/dev/null \
+    -type f -size "+${UNBOUNDED_MB}M" -exec stat -f '%z	%N' {} + 2>/dev/null \
 | sort -rn | head -25 | awk -F'\t' '
     { cap = "no cap found"
       if ($2 ~ /\/\.hermes\/logs\//) cap = "capped: disk-guard keeps 8MB"
