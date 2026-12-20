@@ -415,3 +415,36 @@ This is the same reflex as the reversal above, wearing a virtue, and it shows up
 the same places: the moment a point is uncomfortable.
 
 check: ~/.hermes/bin/prose-lint — reports the announced-honesty phrases in a drafted reply; the phrase is worth cutting rather than rewording.
+
+## Disappearing space is a leak until proven otherwise — fleet-wide
+
+When free storage keeps falling while nothing new is being added, look for a leak
+before reaching for the reclaim ladder. The ladder frees space that something else
+refills; the leak is the thing doing the refilling, and it is cheaper to find than
+to out-run. The same reading applies to a machine that is merely computing: steady
+work should not consume steady space.
+
+The tells, in the order they pay:
+
+1. Space no listing can see. A file deleted while a process still holds it open keeps
+   its blocks and appears in neither `du` nor the Finder. `lsof +L1` names it, and the
+   size is real until the holder exits or is restarted.
+2. A log replaced rather than truncated. Rotation that unlinks a live log hands the
+   writer a dead inode and the process keeps filling it forever. Truncate in place;
+   never unlink a file a running process may still hold.
+3. A directory that grows with every run and is never pruned: temp trees, session
+   databases, caches, git packs, and anything under a workstream's own scratch path.
+4. Process records kept past their usefulness. What a run went through is not what it
+   produced, and the reasoning trace is the largest and least useful part of most
+   session stores.
+
+A run cleans up after itself. Scratch space belongs to the run that made it and goes
+when that run ends; a finished workstream leaves no processes, no temp trees and no
+downloads behind it. Do not hang on to the road a run travelled.
+
+Measure before acting and measure after. Every space claim carries a `df` pair, and a
+`du` figure is what a directory accounts for, never what removal returned. A cleanup
+that deletes paths already gone reports success and frees nothing, so name what was
+there before removing it.
+
+check: ~/.hermes/bin/leak-scan — one run reports growth against its own last run, files large in classes that have no cap, files held open after deletion, and processes older than the work that started them.
