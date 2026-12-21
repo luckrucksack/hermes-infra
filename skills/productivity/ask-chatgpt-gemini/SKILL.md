@@ -17,7 +17,7 @@ metadata:
 
 A question needs an answer from ChatGPT or from Gemini, and the fleet has to ask
 it without a metered API key: a second opinion, a research pass, a cross-check of
-something another bot said. Both doors ride plans Chris already pays for. A single
+something another bot said. Both doors ride plans the owner already pays for. A single
 question is one call; a conversation is `--continue NAME`, which keeps the
 transcript locally and replays it. For reading his own conversations instead of
 asking a question, use `gemini-door` (Gemini app) and the bearer against
@@ -156,7 +156,7 @@ The CLI's `gemini-4-hydrogen-high` answers 404 here, and a 404 on a model walks 
 ladder in `GEMINI_MODEL_LADDER` rather than failing.
 
 The client id and secret are Google's own installed-app credentials for
-Antigravity. They ship inside the `agy` binary, they are not Chris's secrets, and
+Antigravity. They ship inside the `agy` binary, they are not the owner's secrets, and
 they are what the refresh needs; both live in `~/.hermes/bin/ask`. If a refresh
 starts answering `invalid_client` after an `agy` update, re-extract them:
 

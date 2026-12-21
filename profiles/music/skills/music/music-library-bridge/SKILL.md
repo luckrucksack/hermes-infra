@@ -21,7 +21,7 @@ Full docs: `~/.config/music/README.md`.
 
 ## When to Use
 
-Use when the task involves Chris's music: reading his YouTube Music library or
+Use when the task involves the owner's music: reading his YouTube Music library or
 playlists, searching the catalogue, or building a new playlist from a mood or
 prompt. Not for audio generation, not for ripping or downloading files.
 
@@ -29,7 +29,7 @@ Full docs: `~/.config/music/README.md`. Read that before debugging.
 
 ## Scope: YouTube Music only
 
-Chris hates Apple Music and will never use it. The Music.app / AppleScript
+The owner hates Apple Music and will never use it. The Music.app / AppleScript
 backend was deliberately removed from this CLI (2026-12-01) — no `music local`,
 no `osascript`, no Automation/TCC setup. Do not add it back, and do not suggest
 Music.app as an alternative. `music local` now fails with
@@ -59,7 +59,7 @@ music --json yt playlist "AI · Rainy Sunday"
 Never modify, reorder or delete an existing playlist. `add`/`remove` refuse
 anything not starting with `AI · `; `create` adds the prefix itself. If a
 command refuses, do not look for a flag to force it — create a new playlist.
-The prefix is what lets Chris spot AI-made playlists in the YouTube Music UI.
+The prefix is what lets the owner spot AI-made playlists in the YouTube Music UI.
 
 ## Pitfalls
 
@@ -68,7 +68,7 @@ The prefix is what lets Chris spot AI-made playlists in the YouTube Music UI.
   `~/.config/music/ytmusic_headers.json` (mode 600). Expired cookies show as an
   error in `music yt status`; fix is re-running `music yt auth`.
 - **`yt search` and `yt playlist <public id>` work without auth**; anything
-  touching Chris's own library needs the cookie file.
+  touching the owner's own library needs the cookie file.
 - **Names match case-insensitively by substring**; the playlist id form always
   works, so prefer it in scripts.
 

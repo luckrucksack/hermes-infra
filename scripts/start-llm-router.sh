@@ -23,7 +23,7 @@ set +a
 # probe, tool calls correct). Groq stays last: its 8k TPM cap rejects long
 # prompts outright, so it can only serve the small ones.
 # 2026-12-14: leg 1 swapped from z-ai/glm-5.3-flash to deepseek/deepseek-v4.1-flash
-# — Chris: "Switch all bots to DeepSeek via openrouter." This router is the
+# — the owner: "Switch all bots to DeepSeek via openrouter." This router is the
 # memory gateway's LLM (tdai-gateway.yaml llm.baseUrl = 127.0.0.1:8430/v1), so its
 # leg 1 is what every memory-extraction call runs on.
 # 2026-12-14 (same day, corrected): chat stays DeepSeek via OpenRouter, background

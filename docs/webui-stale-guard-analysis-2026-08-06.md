@@ -1,6 +1,6 @@
 # WebUI `agent_runtime_stale` 409 — root-cause analysis & durable fix (2026-08-06)
 
-Status: analysis complete. Implementation pending Chris's go-ahead on layers.
+Status: analysis complete. Implementation pending the owner's go-ahead on layers.
 
 ## What the error is
 

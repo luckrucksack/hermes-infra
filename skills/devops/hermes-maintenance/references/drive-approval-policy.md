@@ -1,9 +1,9 @@
-# Google Drive approval policy (Chris, 2026-08-07)
+# Google Drive approval policy (the owner, 2026-08-07)
 
 ## Standing policy
 
 1. **READS / access to Google Drive: NO approval prompt.** "You don't have
-   to ask before getting into Google Drive." The nag Chris kept seeing is
+   to ask before getting into Google Drive." The nag the owner kept seeing is
    the shell-approval prompt that shows the venv python3.11 binary path
    (`~/.hermes/hermes-agent/venv/bin/python3.11 ...`) when the bridge script
    runs — cosmetic path, confusing UX. He wants it gone for reads.

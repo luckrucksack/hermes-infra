@@ -50,7 +50,7 @@ BOT_NOTES = {
     "default": "Root profile and the main chat surface. Owns the shared services "
                "(gateway, webui, dashboard, memory store, LLM router, camofox, searxng) "
                "and the fleet-wide cron roster.",
-    "daily-briefing": "Calls Chris every morning at 07:00 Pacific with a spoken briefing "
+    "daily-briefing": "Calls the owner every morning at 07:00 Pacific with a spoken briefing "
                       "built from Calendar, agent conversations, Gemini and Messages. "
                       "Honesty rules run as automated pre-speech checks.",
     "extremophilia": "Delta Green GM, original campaign. Foundry VTT is the state layer; "
@@ -72,7 +72,7 @@ SERVICE_HINTS = {
     8642: "gateway (Discord / API / WebUI connectivity)",
     8787: "webui — Hermex, reachable from the iPhone over Tailscale",
     9119: "dashboard — xterm PTY chat served from `hermes_cli/web_dist` (the "
-          "Webapp bundle is NOT served here) — Chris's daily chat surface",
+          "Webapp bundle is NOT served here) — the owner's daily chat surface",
     8420: "memory store gateway (default profile)",
     8421: "memory store gateway (ttrpg)",
     8422: "memory store gateway (case-support)",
@@ -712,7 +712,7 @@ def render(state: dict) -> str:
     L: list[str] = []
     a = L.append
 
-    a("# Hermes Architecture — Chris's Setup")
+    a("# Hermes Architecture — the owner's Setup")
     a("")
     a("> **GENERATED FILE — do not hand-edit.** Rebuilt from live probes by")
     a("> `~/.hermes/scripts/gen-architecture.py` the moment anything it describes changes")

@@ -1,6 +1,6 @@
 # Sources for the book's prose rules
 
-Two lists, answering two questions. Chris's instruction was to take prose
+Two lists, answering two questions. the owner's instruction was to take prose
 exemplars from before 2022, when the generative models arrived and changed what
 ordinary prose looks like. That governs the first list. The second is evidence
 about machine writing, which is not an exemplar of anything, so the date cap does
@@ -44,7 +44,7 @@ is two and a half points thinner.
 | source | date | weight | what it contributed |
 |---|---|---|---|
 | Wikipedia, *Signs of AI writing* | read 2026-12-16 | **high** | The field guide, and the source of the ordering in §7: structural signs first (leaked Markdown, edit-summary voice, hedged disclaimers about sources, vague claims of connection), then the rule of three and negative parallelism as the tells that replaced the lexical ones. Also the em dash's move to the historical list, covering 2022 to September 2026 → S2–S5, S7, S9. |
-| The research file Chris supplied on current AI-writing tells | 2026-12-15 | **high** | The structural material above, and "serves as" standing in for "is" in GPT and Gemini output → S8. Its model-by-model section is dropped: it covers models that no longer exist, and S10 rules out model-version lists. |
+| The research file the owner supplied on current AI-writing tells | 2026-12-15 | **high** | The structural material above, and "serves as" standing in for "is" in GPT and Gemini output → S8. Its model-by-model section is dropped: it covers models that no longer exist, and S10 rules out model-version lists. |
 | *The Atlantic*, on Claude's verbal tics | 2026 | **low, a lead** | "matters", "load-bearing", "it's worth mentioning" as tells. One writer's impression rather than a measurement, so it is recorded with its provenance and weighted below everything measured → S11. |
 | Pangram and arXiv studies of negative parallelism frequency | 2026 | **context only** | Roughly 3x frequency in model prose; shallow token bans act as output regularisers rather than removing the habit. Justifies a rate rule; supplies no rule of its own. |
 | Gene Boggs, five articles on Perl.com | Jan 2025 – Oct 2026 | **authority on his voice** | First person and direct address, dry self-deprecation, fragments as beats, enthusiasm, definitions one per line. Used in §3 and in the fourth worked rewrite. Not an exemplar under the pre-2022 rule, which is a different question from how this particular author writes. |

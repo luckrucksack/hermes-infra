@@ -21,7 +21,7 @@ research the intended or standard approach first — read official docs, check
 source code, and find how "normal people" do it. Do NOT build a custom
 workaround before verifying that the tool already supports a simpler path.
 
-## Breadth first: top-shelf only (standing rule, Chris 2026-12-09)
+## Breadth first: top-shelf only (standing rule, the owner 2026-12-09)
 
 His words: *"I want really top notch tech gear, so always really look hard,
 don't just stop at the first one or two things you find. That goes across the

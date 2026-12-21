@@ -4,7 +4,7 @@ Nothing in here talks to the network or the filesystem. The handler reads the
 live state of a pull request, hands the facts to ``decide``, and acts on what
 comes back. That split exists so the failure paths can be tested with synthetic
 event objects instead of by breaking a real repo — a deliberate red check on a
-repo Chris watches sends him a failure email, which costs him more than the
+repo the owner watches sends him a failure email, which costs him more than the
 proof is worth.
 
 Vocabulary

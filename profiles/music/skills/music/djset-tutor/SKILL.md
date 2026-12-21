@@ -19,7 +19,7 @@ to drive it, or you are about to demo or onboard him. Also load it before any
 work that touches the engine's agent surface, because the teaching requirement
 constrains that design.
 
-Chris has bounced off professional music software before. His words: "the
+The owner has bounced off professional music software before. His words: "the
 learning curve has been too steep and I've never been able to make it over the
 hump." The app is built so Hermes can teach him inside it. This skill is the
 half of that promise that lives in Hermes.
@@ -85,7 +85,7 @@ before applying unless he told you to just do it.
 
 ## Naming: "A vs. B", never "A over B"
 
-Chris's standard, verbatim: *"I prefer vs. instead of 'over' so let's use that from
+the owner's standard, verbatim: *"I prefer vs. instead of 'over' so let's use that from
 now on. Make sure that is standard everywhere."* `Barracuda vs. One of These Days`.
 
 It covers everything I write that names a pairing — chat replies, filenames, log
@@ -99,7 +99,7 @@ sitting over a bed, `acapella over instrumental`) and taxonomy names (`vocal ove
 instrumental` is the operation). Quoted sources in `primary-sources/` keep their own
 wording — rewriting a quote to match house style falsifies evidence.
 
-Note: `AGENTS.md` is a protected file; writes to it need Chris's explicit approval,
+Note: `AGENTS.md` is a protected file; writes to it need the owner's explicit approval,
 so the convention lives here and in the code rather than there.
 
 ## Pitfalls
@@ -165,7 +165,7 @@ so the convention lives here and in the code rather than there.
   never reaches 1.0 for cymbals, so do not read it as a purity score.
 - **A metric reports; it does not act.** Before a score is allowed to change what the pipeline
   does, ask how many ear verdicts stand behind its threshold. Ours had zero: the worst-bleeding
-  record of ten (Wyclef Jean, −13.12 dB, flagged) came back from Chris as "absolutely perfectly",
+  record of ten (Wyclef Jean, −13.12 dB, flagged) came back from the owner as "absolutely perfectly",
   both versions, so an 11.8 dB improvement bought no preference — and the stem he praised carried
   57.7 % bass share, so the second axis failed on the same verdict. Two independent metrics, one
   ear, both wrong. The fix is not to delete the scores (they explain the models) but to demote

@@ -4,7 +4,7 @@
 # the thing that keeps that inventory current instead of describing a museum.
 #
 # WHY THIS EXISTS
-#   Hermes core updated itself only when Chris remembered to run `hermes update`.
+#   Hermes core updated itself only when the owner remembered to run `hermes update`.
 #   MarkItDown, the TencentDB memory package, SearXNG, camofox and the Hermex webui
 #   had no updater at all, and the services they back had no reconnect path: an
 #   update that left a port dead stayed dead until someone noticed. Nothing here is
@@ -709,7 +709,7 @@ if wanted services; then
 fi
 
 # ---------------------------------------------------------------------------
-# Result: JSON for the doc, a one-message summary for Chris, silence when nothing
+# Result: JSON for the doc, a one-message summary for the owner, silence when nothing
 # moved. Notification economy: an all-clear weekly is noise; a change or a failure
 # is news.
 # ---------------------------------------------------------------------------

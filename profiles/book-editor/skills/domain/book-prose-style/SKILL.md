@@ -99,7 +99,7 @@ author explains a thing to someone who does not know it yet, in complete
 sentences, at whatever length the idea needs. Variety is the point: a long
 sentence that carries a chain of reasoning, then a short one that lands it.
 
-This is not the fleet's chat register (a reply to Chris is a report, and its
+This is not the fleet's chat register (a reply to the owner is a report, and its
 title-line and closing-section rules do not apply to a book paragraph), not the
 fiction register, and not advert copy. No selling comparisons, no exclamation
 marks, no `simply` or `just` standing in for an explanation. Plain is not the same
@@ -203,7 +203,7 @@ finds a candidate inside a sentence, and it is the only instrument a proofreader
 hunting slop from memory has. The full checklist, with what the book already
 contains in each row, is §7b of `docs/style-guide.md`.
 
-**The standard for every row, including the pattern Chris dislikes most:** one
+**The standard for every row, including the pattern the owner dislikes most:** one
 instance is fine and forty is a diagnosis, and an instance that is there for a
 good reason can stand. The reason is the test, not the count. Negative
 parallelism's band is 0.5 per 1,000 words and this book is at 0.00.

@@ -29,7 +29,7 @@ layers are needed.
 
 ## Risk posture (owner-stated 2026-12-07, applies to every gate below)
 
-Chris has a **high risk tolerance** and wants it treated as a base-level
+The owner has a **high risk tolerance** and wants it treated as a base-level
 fact, not a per-action debate. Concretely:
 
 - Tools that are blunt about permissions are welcome: `--dangerously-skip-permissions`,

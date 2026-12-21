@@ -10,12 +10,12 @@
   "background_review": {
    "provider": "nous",
    "model": "upstage/solar-mini-4-5:free",
-   "_why": "Chris's call, 2026-12-21 (W112). background_review and compression are 15.1% of the fleet's estimated spend and both are plain text-in/text-out work with no tool use, so they run on the free leg. Edit this file and run `rail-apply --apply` to reverse."
+   "_why": "the owner's call, 2026-12-21 (W112). background_review and compression are 15.1% of the fleet's estimated spend and both are plain text-in/text-out work with no tool use, so they run on the free leg. Edit this file and run `rail-apply --apply` to reverse."
   },
   "compression": {
    "provider": "nous",
    "model": "upstage/solar-mini-4-5:free",
-   "_why": "Chris's call, 2026-12-21 (W112), same reasoning as background_review. Watch summary quality: compression output feeds session memory."
+   "_why": "the owner's call, 2026-12-21 (W112), same reasoning as background_review. Watch summary quality: compression output feeds session memory."
   },
   "title_generation": {
    "provider": "nous",

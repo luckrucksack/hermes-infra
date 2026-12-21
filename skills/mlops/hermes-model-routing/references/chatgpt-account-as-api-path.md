@@ -1,6 +1,6 @@
 # The ChatGPT account as an API path
 
-Chris has the ChatGPT desktop app installed on the Mac and signed in. It is the
+The owner has the ChatGPT desktop app installed on the Mac and signed in. It is the
 **Codex build**, and it ships a CLI that is already logged in.
 
 ## What that gives us
@@ -50,6 +50,6 @@ Chris has the ChatGPT desktop app installed on the Mac and signed in. It is the
 
 ## Cost
 
-Traffic on this token rides the ChatGPT subscription Chris already pays for. It
+Traffic on this token rides the ChatGPT subscription the owner already pays for. It
 is not free-tier metered the way the Gemini keys are, but it is also not
 unlimited, so it is not a bulk-work path.

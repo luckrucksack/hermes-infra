@@ -36,7 +36,7 @@ request before trusting the config.
   nine configs. Write them with `hermes config set auxiliary.<slot>.model|provider …`; a fleet-wide
   model switch that only touches `model.default` leaves the aux layer on the old model and nobody
   notices. Check input modalities before moving the `vision` slot (DeepSeek v4.1 flash: text+image).
-  Leave the aux `fallback_chain` lists alone when they are cross-provider backstops — Chris's rule is
+  Leave the aux `fallback_chain` lists alone when they are cross-provider backstops — the owner's rule is
   at most one model per provider per chain.
 - **A model can be pinned in session state, where no config file shows it.** `state.db` → `sessions.model`
   is passed to the run as `session_model` by the desktop/web API (`gateway/platforms/api_server.py:2811`,

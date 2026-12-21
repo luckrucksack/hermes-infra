@@ -67,7 +67,7 @@ Consequence: a buried window is a cmd-tab, not the launcher's job.
 Foundry does not restore the seat when the window closes. Reopening lands on `/join`, and
 navigating to `/game` redirects there too (no surviving session cookie for that profile). The
 cost is two clicks — pick the user from the dropdown, press **Join Game Session**. The dropdown
-options are the world's users (`Gamemaster`, `mcp-api`, `Chris`); `Musky Jouse` is the ACTOR
+options are the world's users (`Gamemaster`, `mcp-api`, `the owner`); `Musky Jouse` is the ACTOR
 name and is not in the list, so selecting by character name fails.
 
 ## Dock tile surgery
@@ -138,7 +138,7 @@ computer_use(action='capture', app='screen', mode='vision')
 
 What a correct result shows: a window titled `Foundry Virtual Tabletop` with no tab strip and
 no URL bar, the scene name top-left (`Malmstrom AFB`), the seat bottom-left
-(`Chris (He/him) [Musky Jouse]`), `mcp-api [GM]` online, and FPS ~60 at 1–4 ms latency.
+(`the owner (He/him) [Musky Jouse]`), `mcp-api [GM]` online, and FPS ~60 at 1–4 ms latency.
 
 To drive the join from the agent side: `capture(mode='som', pid=<chrome pid>, window_id=<id>)`,
 then `set_value` on the user `<select>` (it refuses to open in the background and names the

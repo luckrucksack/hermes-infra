@@ -7,12 +7,12 @@ just literature.
 ## What was verified on this machine (2026-12-11, macOS 27.0.1, Foundry v14)
 
 1. **The world on screen.** Foundry runs locally from `/Applications/FoundryVTT.app`
-   on port 30000 with world `deltagreen`. At the time of writing Chris's visible
+   on port 30000 with world `deltagreen`. At the time of writing the owner's visible
    client sat on scene `Malmstrom AFB` (`qd6pvIihYO3H9BUG`), open in two Chrome
    windows: an app-mode window launched as
    `--user-data-dir=~/Library/Application Support/FoundryClient --app=http://localhost:30000`,
    and a normal Chrome window with the same world plus two Delta Green tabs.
-   Users online: `mcp-api` (Assistant GM, via the MCP socket) and `Chris` (Player).
+   Users online: `mcp-api` (Assistant GM, via the MCP socket) and `the owner` (Player).
 2. **The canvas road was closed.** `bridge/foundry/vtt.py status` read
    `"foundry_client": false` with the world plainly visible on screen, because
    the bridge module only polls its queue when `game.user.isGM` is true and no

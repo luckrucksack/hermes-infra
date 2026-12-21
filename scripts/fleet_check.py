@@ -497,7 +497,7 @@ def check(decl: dict, obs: dict[str, dict], roots: dict[str, Path], labels: set[
                         f.append(Finding("rail drift", name, slot,
                                          f"fallback leg '{prov}' is not a sanctioned leg "
                                          f"({', '.join(sorted(legs))})"))
-                # Chris's chain rule: at most one leg per provider. A provider standing behind
+                # the owner's chain rule: at most one leg per provider. A provider standing behind
                 # itself is one outage counted twice, and a repeated leg is invisible to the
                 # membership test above because every copy of it is sanctioned.
                 for prov in sorted({p for p in chain if chain.count(p) > 1}):

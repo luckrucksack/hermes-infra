@@ -41,7 +41,7 @@ provider's balance or outage can take the fleet down. The same five legs stand b
   image_generate, text_to_speech, title_generation, summarization, compression,
   memory_consolidation, memory_retrieval, tool_lookup, session_title, background_review,
   kanban_decomposer, kanban_reviewer, cron.
-- **Chris's chain rule: at most one leg per provider in a chain.** A provider standing behind itself
+- **the owner's chain rule: at most one leg per provider in a chain.** A provider standing behind itself
   is one outage counted twice, and no two consecutive legs share a provider. `fleet-check --only
   rail` enforces the sanctioned provider set *and* this rule; a repeated leg is invisible to the
   membership test alone, because every copy of it is sanctioned.

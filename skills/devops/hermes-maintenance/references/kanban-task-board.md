@@ -10,8 +10,8 @@ The kanban board is where triaged items LIVE — the durable, queryable task sto
     unassigned card, so nothing runs and nothing is spent — the correct resting
     state for "someday / on my word" items. Callers have mistaken the resulting
     quiet for a bug; it is the design.
-  - `blocked` = waiting on Chris (his decision, his toggle, his data). Put the
-    ask in a comment as `Waiting on Chris: <action>`; unblocking returns it to `ready`.
+  - `blocked` = waiting on the owner (his decision, his toggle, his data). Put the
+    ask in a comment as `Waiting on the owner: <action>`; unblocking returns it to `ready`.
   - `done`/archived = history, permanently queryable.
 - **Executing a parked card later:** assign a profile
   (`hermes kanban assign <id> <profile>`) then dispatch — or let him do it from

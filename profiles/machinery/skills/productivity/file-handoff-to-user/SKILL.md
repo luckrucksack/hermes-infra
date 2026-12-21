@@ -1,6 +1,6 @@
 ---
 name: file-handoff-to-user
-description: "Use when handing files to Chris's devices via iCloud Drive."
+description: "Use when handing files to the owner's devices via iCloud Drive."
 version: 1.0.0
 author: Machinery bot
 license: MIT
@@ -13,7 +13,7 @@ metadata:
 
 ## When to Use
 
-Any file that has to reach Chris's devices and outlive the session: owner's manuals, machine records, exports, documents he will open on his iPhone. Also the export step before a profile or bot is retired, when its artifacts must survive it.
+Any file that has to reach the owner's devices and outlive the session: owner's manuals, machine records, exports, documents he will open on his iPhone. Also the export step before a profile or bot is retired, when its artifacts must survive it.
 
 ## Procedure
 

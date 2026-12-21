@@ -1,6 +1,6 @@
 # Recovery baseline runbook
 
-Written 2026-12-20 by W102 (P1 of the ChatGPT-review projects). Owner: Chris.
+Written 2026-12-20 by W102 (P1 of the ChatGPT-review projects). Owner: the owner.
 One page, meant to be read on a phone while a replacement Mac is downloading.
 
 ## 1. The thirty-second version
@@ -143,7 +143,7 @@ as it is on disk.
     git clone https://github.com/luckrucksack/book-editor   # then copy back any
                                                             # file the clone lacks
 
-The book repo is public to Chris's account, so the clone is the fast path and the
+The book repo is public to the owner's account, so the clone is the fast path and the
 restore is the safety net for anything uncommitted.
 
 **3. Repositories and the Hermes configuration.**
@@ -173,7 +173,7 @@ urgent; each has its own skill.
 
 **One MacBook is the whole story.** There is no second host to fall back to: the
 BOSGAME B100 (Intel N100 class) was never provisioned and is not on the tailnet,
-whose only peer is Chris's phone. Every step above therefore has to run on the
+whose only peer is the owner's phone. Every step above therefore has to run on the
 replacement machine itself, with no helper box. The plan for bringing that second
 host up is `~/.hermes/runbooks/bosgame-b100-provisioning.md`; older notes calling
 the machine a "Bmax B1 Pro / Celeron N4000" were a November mis-identification.
@@ -209,7 +209,7 @@ run if free space reaches the floor. Second: rclone's shared Google Drive
 client_id is rate limited per project, which produced `RATE_LIMIT_EXCEEDED`, 500s
 and cancelled HTTP/2 streams; one such failure at the end of a run used to discard
 the whole snapshot, which is why the snapshot is committed locally first. A
-client_id of Chris's own removes that ceiling, and rclone warns the shared one is
+client_id of the owner's own removes that ceiling, and rclone warns the shared one is
 cut back from 2027-04-01.
 
 **The drill, run 2026-12-20 08:23 local, against the off-machine copy.** It
@@ -285,7 +285,7 @@ its current shape either: measured 2026-12-20, the ten databases total 2.2 GiB a
 vacuum into 2,229 MB, so the tier needs that staging plus the 8 GiB start floor,
 about 11 GiB free, on a machine whose honest ceiling is 9. Making it runnable means
 not materialising the databases on this disk at all, which is a design change with
-a restore-procedure consequence and is Chris's call. The half-measure is worse
+a restore-procedure consequence and is the owner's call. The half-measure is worse
 than the gap: the snapshot does carry nine `state.db-wal` files with no `state.db`
 beside them. The tier now refuses before staging instead of after.
 

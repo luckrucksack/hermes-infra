@@ -218,7 +218,7 @@ Apple previews are the default unit (30 s, fade measured above). Full-length acq
 YouTube is allowed, and it is the right call whenever a mashup needs the whole track — a 30-second
 preview cannot carry a four-minute bed.
 
-**A track Chris names is a request, not a proposal: pull it, and do not come back asking whether to.**
+**A track the owner names is a request, not a proposal: pull it, and do not come back asking whether to.**
 The ask-first applies only to the pulls *I* initiate — speculative or bulk candidate acquisition he
 did not name. He set this on 2026-12-20 after naming a download and getting a permission question back;
 a question that only re-confirms what he already asked for spends his attention and buys nothing.

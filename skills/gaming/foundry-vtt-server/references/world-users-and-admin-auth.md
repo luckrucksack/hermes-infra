@@ -112,7 +112,7 @@ curl -s -b "$JAR" -c "$JAR" -X POST http://127.0.0.1:30000/setup -H 'Content-Typ
   lives elsewhere) — prefer a fresh page/window navigation over fighting a
   dirty field.
 - User dropdown = plain HTML `<select>`: focus its AX token and press a
-  single letter (`c` for Chris, `g` for Gamemaster) — then verify the
+  single letter (`c` for the owner, `g` for Gamemaster) — then verify the
   selected value from AX.
 - After any world stop+launch, old game tabs are stale: navigate afresh to
   the base URL; you'll land on the join page.

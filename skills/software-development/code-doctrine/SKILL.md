@@ -183,7 +183,7 @@ reviews arbitrary repos, including upstream forks where our hook is not installe
 
 A verification probe has three outcomes, not two: it passed, it failed, or it could not look. The
 third is the dangerous one, because a probe that cannot see its subject prints whatever the absence
-looks like, and absence reads as failure or as health depending on who is reading it. Chris reads a
+looks like, and absence reads as failure or as health depending on who is reading it. The owner reads a
 false alarm as a broken system and a false pass as a fixed one, and both cost him a day of looking in
 the wrong place. So a blocked probe reports `cannot check` with the reason it was blocked, on its own
 exit path: never the same red as a real failure, never the same quiet as a pass.

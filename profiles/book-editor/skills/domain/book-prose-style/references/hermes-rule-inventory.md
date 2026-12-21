@@ -11,7 +11,7 @@ The generated fleet block, injected into every profile's SOUL.md between the
 
 | rule | governs the book? |
 |---|---|
-| **Reply shape** — open with `---`, then one title line that says what the reply holds; never the bot's own name; numbered `1 · heading` sections | No. This is the shape of a chat reply to Chris. A book paragraph is not a reply. |
+| **Reply shape** — open with `---`, then one title line that says what the reply holds; never the bot's own name; numbered `1 · heading` sections | No. This is the shape of a chat reply to the owner. A book paragraph is not a reply. |
 | **Write like a person** — the advert register is banned; the named tells are the headline title line, "Not X, it's Y", the fragment, the closing aphorism, the selling comparison, the bold-label list | Yes, in substance. The tells are the same habits in any register, and the ban is permanent and fleet-wide. |
 | **Describe the thing; never define it by what it is not** — the reversal is the signal that the description is unfinished; an informative negation stays | Yes. This is R1, stated as a description standard rather than a keyword ban. |
 | **Report only what changes his next move** — outcome first, then only what he must decide | Yes, for change reasons and editorial notes: a note earns its place by changing the author's next move. |
@@ -25,7 +25,7 @@ The generated fleet block, injected into every profile's SOUL.md between the
 ## 2. `~/.hermes/skills-canonical/productivity/ai-writing-tells/SKILL.md` (v1.0.0)
 
 **Governs the book: yes.** This is the main Hermes rule on the subject and the one
-Chris named.
+The owner named.
 
 - **Negative parallelism is the primary rule.** Budget: zero in chat replies, hard
   maximum of one instance per 1,000 words in long-form prose, spent only when the
@@ -95,7 +95,7 @@ as two skills claiming the same trigger.
 
 **Governs the book: partly.**
 
-- **Never Markdown tables** — because they render badly on Chris's iPhone. This is
+- **Never Markdown tables** — because they render badly on the owner's iPhone. This is
   a chat-channel rule. Repo docs may use tables; the book has its own typesetting.
 - **Artifact-first** — durable output goes to `~/workspace/` with a descriptive
   date-stamped name. Applies to what we produce, not to the book.
@@ -172,7 +172,7 @@ them matter here.
 
 ## 11. Excluded: the fiction and game material
 
-Chris's instruction was to take the style guides that apply and leave the fiction
+the owner's instruction was to take the style guides that apply and leave the fiction
 ones. These are excluded by that instruction:
 
 - `~/.hermes/skills-canonical/ttrpg/ttrpg-voice-directive/SKILL.md` — scene-ending

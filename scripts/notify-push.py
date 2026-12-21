@@ -1,5 +1,5 @@
 #!$HOME/.hermes/hermes-agent/venv/bin/python
-"""Send one notification to Chris's phone through the Conduit relay.
+"""Send one notification to the owner's phone through the Conduit relay.
 
 Conduit is the app on his phone, and the profile this runs for is paired with
 it, so this is the surface he actually reads. It is a library call into the

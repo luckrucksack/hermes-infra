@@ -532,7 +532,7 @@ was a different hook (`pre_gateway_dispatch`) already installed and inert behind
 `session_reset` block. A gate on attention is satisfied by attending; a PTY with an unread diff is
 just the bypass it was built to stop.
 
-**Chris granted permanent permission to update plugins: always `hermes plugins update --yes`, never
+**the owner granted permanent permission to update plugins: always `hermes plugins update --yes`, never
 ask, report after.** The permission covers running the updater; it does not waive the widening gate.
 Name the plugin that tripped it and say what its new hook does.
 

@@ -14,7 +14,7 @@ metadata:
 
 ## When to Use
 
-Chris says a GitHub Actions run on `hermes-webui` is failing, or a PR on
+The owner says a GitHub Actions run on `hermes-webui` is failing, or a PR on
 `nesquena/hermes-webui` shows red checks, and the cause has to be found and
 fixed rather than guessed at.
 
