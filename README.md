@@ -34,6 +34,10 @@ Note: the **WebUI stale watchdog** is *not* a cron — it runs as launchd `com.h
 - `~/workspace/` — research/analysis artifacts
 - Update procedure: backup config/.env first, then `hermes update --backup --yes`
 
+## Reusable toolkits
+
+- **Disability claims advocacy (US SSDI/SSI)** — [`skills/disability-claims/`](skills/disability-claims/), [`skills/disability-case-strategy/`](skills/disability-case-strategy/), plus supporting macOS skills (`scheduled-notifications`, `macos-calendar-automation`, `macos-activity-forensics`). Contains only public US law, SSA policy, and generalized procedures — no personal case data. See [`skills/disability-claims/INSTALL.md`](skills/disability-claims/INSTALL.md) to copy or symlink into your Hermes skills directory.
+
 ## Secrets policy
 
 - `.env` → `config/.env.template` (placeholders only)
