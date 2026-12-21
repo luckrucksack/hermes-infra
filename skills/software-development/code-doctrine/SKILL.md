@@ -278,6 +278,18 @@ is a test, not a sentence: assert the reconciled total, not just each half.
 
 ## Pitfalls
 
+- **A patch whose `old_string` came from a redacted read writes the mask through.** File reads here
+  redact secret-shaped tokens in the display (`Authorization: <token>` reads back as
+  `Authorization: *** `), and the patch tool's fuzzy matcher matches the real line and then writes
+  your literal mask in place of the real bytes. Measured 2026-12-21: twice on one file, `)APIKey \S+`
+  became `*** \S+` and silently disabled a redaction regex, and the diff that reported it as restored
+  was showing the mask back. When the target line could be masked, edit by byte-exact replacement over
+  the real content, or restore from `git show HEAD:<path>` and compare a hash of that one line before
+  and after, because read and diff both lie in the same direction.
+- **A linter finding is a claim about a line, not about a bug.** The two highest-severity hits in a
+  ruff run over 23 scripts were both benign: an `F821` on a string annotation that already carried a
+  `type: ignore[valid-type]`, and three `B023` closures over a loop variable that are called inside
+  their own iteration. Read the enclosing code before repairing, or the noise gets committed as a fix.
 - **Scope a rule to the case that produced it.** A fleet-wide ban minted from a clip and someone
   else's incident, with zero instances in our own code, reads as a correction and is not one. Name
   the configuration the rule was measured in; re-scope in place when a later case disagrees.

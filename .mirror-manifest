@@ -51,6 +51,8 @@ bin/timeout
 config/config.yaml
 fleet-rules.md
 fleet.yaml
+runbooks/bosgame-b100-provisioning.md
+runbooks/recovery-baseline.md
 scripts/apply-local-patches.sh
 scripts/arch-watch.sh
 scripts/calendar-add-events.py

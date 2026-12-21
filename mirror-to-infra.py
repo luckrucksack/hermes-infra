@@ -50,8 +50,10 @@ FLAT = [
     ("config.yaml", "config/config.yaml"),
 ]
 
-# Copied as trees.
-TREES = ["bin", "scripts"]
+# Copied as trees. runbooks/ joined 2026-12-21: the provisioning and recovery
+# runbooks are the instructions a fresh machine is rebuilt from, so a clone that
+# lacked them would lack the procedure it was cloned for.
+TREES = ["bin", "scripts", "runbooks"]
 
 SKIP_DIRS = {
     "node_modules", "__pycache__", ".venv", "venv", ".git", ".mypy_cache",

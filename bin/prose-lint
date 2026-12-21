@@ -115,9 +115,13 @@ SHORT_WORDS = 4
 # stripping from it would hide a real hit ("isn't a leg, it's a hang").
 QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|`[^`\n]*`')
 
-# A track citation carries the register's own dash as a field separator. Only the
-# numbered form is blanked, so prose about a track keeps its own punctuation.
-TRACK_REF = re.compile(r"\bT\d+\s*·[^—–\n]{1,60}?[—–][^—–\n]{1,60}")
+# A track citation carries the register's own dash as a field separator. The number
+# is what identifies it, not the middle dot: replies write both "T14 · Artist — Title"
+# and "T389 Os Mutantes — Baby", and matching only the dotted form let the undotted
+# one through as a hit. A named word between the number and the dash is required, so a
+# sentence that merely opens with a reference ("T14 ran clean — the rest did not") is
+# still the writer's own dash and still reported. Prose keeps its dashes.
+TRACK_REF = re.compile(r"\bT\d+\s*(?:·\s*)?[A-ZÀ-Þ][^—–\n]{0,60}?[—–][^—–\n]{1,60}")
 
 
 def scrubbed(line):
