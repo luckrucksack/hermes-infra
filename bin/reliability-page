@@ -1,4 +1,6 @@
-#!$HOME/.hermes/hermes-agent/venv/bin/python3
+#!/usr/bin/env python3
+# NOTE: the live copy runs under the Hermes venv interpreter via launchd; this
+# published copy uses env python3 so it works from any install.
 """The reliability page: seven questions about this machine, answered by real
 commands, with no model in the loop.
 

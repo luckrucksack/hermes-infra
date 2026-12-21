@@ -41,8 +41,8 @@ foundryvtt.com remains reachable — so network is the wrong place to look.
 
 Diagnose: compare `hostname` / `socket.gethostname()` against the `host`
 field in `Config/license.json`. Mismatch = the binding broke, not the key.
-(This exact case: licence signed for `chriss-air.lan`, machine now
-`Chriss-MacBook-Air.local`.)
+(This exact case: licence signed for `my-host.lan`, machine now
+`My-MacBook-Air.local`.)
 
 ## Fix — re-sign via Foundry's own licence API
 
