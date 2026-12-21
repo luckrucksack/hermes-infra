@@ -267,7 +267,7 @@ Sizes will differ next time; the classes will not. sleepimage 2.0 · pnpm store 
 Chrome clone 1.4 · Brave clone 0.57 · updater caches 0.93 · update payload 0.2 ·
 electron/Firefox/Geo 0.23 · browser bundle 2.4 → about 9.4 GiB reclaimed from a 34 GiB baseline.
 
-**Never touch — paths, not app names:** `~/ssdi_case` `~/ttrpg_gm` `~/workspace` Documents
+**Never touch — paths, not app names:** `~/case-support-docs` `~/ttrpg_gm` `~/workspace` Documents
 Desktop, `~/.hermes/{config,skills,plugins,profiles,installs,sessions,cron}`,
 `~/.hermes/hermes-agent/{node_modules,venv,apps}`, Messages, Voice Memos, Photos.
 `~/.hermes/installs/*` — check `.leases`; if touched today it is live, leave it alone.

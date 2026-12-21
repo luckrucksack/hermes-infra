@@ -15,8 +15,8 @@ State: ~/.hermes/cron/discord_orphan_state.json  (list of reported message IDs)
 import json, os, re, sys, time, urllib.request, urllib.error
 
 HOME = os.path.expanduser("~")
-CHANNEL_ID = "1476404590986661999"
-USER_ID = "549719514170785797"          # stardoggie101
+CHANNEL_ID = "REPLACE_WITH_DISCORD_CHANNEL_ID"
+USER_ID = "REPLACE_WITH_DISCORD_USER_ID"
 STATE_FILE = os.path.join(HOME, ".hermes", "cron", "discord_orphan_state.json")
 MAX_PAGES = 15                          # up to ~1500 messages back
 DISCORD_EPOCH = 1420070400000

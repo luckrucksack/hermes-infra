@@ -90,7 +90,7 @@ profile. Measured 2026-12-20 across all ten profiles, with the fleet block at 29
   fixed prompt once the tool schemas are counted (mean 36.9%).
 - A profile's SOUL.md, which is the fleet block plus that profile's own identity head, averaged 60.0%
   of the system prompt.
-- The identity head outside the markers ran from 392 characters (book-editor) to 4,174 (ssdi), so the
+- The identity head outside the markers ran from 392 characters (book-editor) to 4,174 (case-support), so the
   block is the corpus; the heads are not where the weight is.
 
 To test a candidate rules file without touching the live one:

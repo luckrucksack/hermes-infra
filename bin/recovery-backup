@@ -113,7 +113,7 @@ CONFIG_PATHS=(
   "$HOME/.hermes/conduit"
   "$HOME/.hermes/secret-vault"
   "$HOME/.hermes/profiles"
-  "$HOME/ssdi_case"
+  "$HOME/case-support-docs"
   "$HOME/.config"
   "$HOME/Library/LaunchAgents"
   "$HOME/Library/Application Support/FoundryVTT/Config"

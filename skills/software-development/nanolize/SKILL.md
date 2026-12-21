@@ -77,7 +77,7 @@ route is ever wanted, add this and restart:
 ```yaml
 mcp_servers:
   nanolize:
-    command: "/Users/chriscoon/.local/bin/nanolize"
+    command: "$HOME/.local/bin/nanolize"
     args: ["serve"]
 ```
 

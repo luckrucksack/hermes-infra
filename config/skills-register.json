@@ -1,0 +1,832 @@
+{
+  "canonical_root": "$HOME/.hermes/skills-canonical",
+  "external": {
+    "cua-driver": "$HOME/.cua-driver/skills/cua-driver"
+  },
+  "local": {
+    "ttrpg": [
+      "ttrpg-prep",
+      "ttrpg-ai-gm",
+      "ttrpg-narrator",
+      "ttrpg-dialogue-craft",
+      "ttrpg-campaign-tools",
+      "ttrpg-npc-dossiers",
+      "ttrpg-world-engine",
+      "ttrpg-prohibitions",
+      "ttrpg-foundry-bridge",
+      "ttrpg-screen-ops",
+      "ttrpg-voice-directive",
+      "foundry-vtt-gm-operations",
+      "ttrpg-owner-directives"
+    ]
+  },
+  "note": "Declared state for the fleet's skills. `shared` skills have exactly one copy, in ~/.hermes/skills-canonical, symlinked into every profile that holds them; `local` skills belong to named profiles and are never linked or copied; `external` skills live outside the fleet and every profile must resolve to the same target. Presence per profile is declared separately in ~/.hermes/fleet.yaml. Owner of this file: ~/.hermes/scripts/skills-links.py",
+  "shared": {
+    "ai-writing-tells": {
+      "from": "default",
+      "rel": "productivity/ai-writing-tells",
+      "why": "identical in 3 profiles"
+    },
+    "apple-notes": {
+      "from": "extremophilia2",
+      "rel": "apple/apple-notes",
+      "why": "newer (2026-11-21): adds `memo -v` and the -s search gotchas"
+    },
+    "apple-reminders": {
+      "from": "machinery",
+      "rel": "apple/apple-reminders",
+      "why": "identical in 2 profiles"
+    },
+    "architectural-recall": {
+      "from": "default",
+      "rel": "software-development/architectural-recall",
+      "why": "identical in 3 profiles"
+    },
+    "architecture-diagram": {
+      "from": "machinery",
+      "rel": "creative/architecture-diagram",
+      "why": "identical in 2 profiles"
+    },
+    "arxiv": {
+      "from": "machinery",
+      "rel": "research/arxiv",
+      "why": "identical in 2 profiles"
+    },
+    "ascii-art": {
+      "from": "default",
+      "rel": "creative/ascii-art",
+      "why": "identical in 5 profiles"
+    },
+    "ascii-video": {
+      "from": "machinery",
+      "rel": "creative/ascii-video",
+      "why": "identical in 2 profiles"
+    },
+    "ask-chatgpt-gemini": {
+      "from": "default",
+      "rel": "productivity/ask-chatgpt-gemini",
+      "why": "promoted from default: asks ChatGPT or Gemini via ~/.hermes/bin/ask, a shared bin script every profile can run"
+    },
+    "audiocraft": {
+      "from": "default",
+      "rel": "mlops/models/audiocraft",
+      "why": "identical in 6 profiles"
+    },
+    "autonomy-gating": {
+      "from": "music",
+      "rel": "autonomy-gating",
+      "why": "newer (2026-12-06): adds the owner-stated risk posture"
+    },
+    "axolotl": {
+      "from": "default",
+      "rel": "mlops/training/axolotl",
+      "why": "identical in 4 profiles"
+    },
+    "baoyu-comic": {
+      "from": "default",
+      "rel": "creative/baoyu-comic",
+      "why": "identical in 3 profiles"
+    },
+    "baoyu-infographic": {
+      "from": "machinery",
+      "rel": "creative/baoyu-infographic",
+      "why": "identical in 2 profiles"
+    },
+    "blocked-page-recovery": {
+      "from": "machinery",
+      "rel": "web/blocked-page-recovery",
+      "why": "identical in 2 profiles"
+    },
+    "blogwatcher": {
+      "from": "default",
+      "rel": "research/blogwatcher",
+      "why": "identical in 5 profiles"
+    },
+    "broken-first-then-fix": {
+      "from": "default",
+      "rel": "software-development/broken-first-then-fix",
+      "why": "newer (2026-12-09): corrects the timeout claim (the shim writes no event file)"
+    },
+    "camofox-fingerprint": {
+      "from": "default",
+      "rel": "devops/camofox-fingerprint",
+      "why": "identical in 3 profiles"
+    },
+    "claude-code": {
+      "from": "machinery",
+      "rel": "autonomous-ai-agents/claude-code",
+      "why": "identical in 2 profiles"
+    },
+    "claude-design": {
+      "from": "machinery",
+      "rel": "creative/claude-design",
+      "why": "identical in 2 profiles"
+    },
+    "code-doctrine": {
+      "from": "default",
+      "rel": "software-development/code-doctrine",
+      "why": "new: carries the code-writing doctrine moved out of the always-on fleet block (write from source, a comment is not a fix, the ban lifecycle)"
+    },
+    "codebase-inspection": {
+      "from": "machinery",
+      "rel": "software-development/codebase-inspection",
+      "why": "identical in 2 profiles"
+    },
+    "codex": {
+      "from": "machinery",
+      "rel": "autonomous-ai-agents/codex",
+      "why": "identical in 2 profiles"
+    },
+    "comfyui": {
+      "from": "default",
+      "rel": "creative/comfyui",
+      "why": "identical in 5 profiles"
+    },
+    "competitor-news-monitor": {
+      "from": "machinery",
+      "rel": "research/competitor-news-monitor",
+      "why": "identical in 2 profiles"
+    },
+    "complete-removal": {
+      "from": "default",
+      "rel": "devops/complete-removal",
+      "why": "newer (2026-11-15); the dead macos-cache-cleanup cross-link it replaced was retired 2026-12-15 when the space doctrine moved to update-storage-reclaim"
+    },
+    "computer-use": {
+      "from": "machinery",
+      "rel": "autonomous-ai-agents/computer-use",
+      "why": "identical in 2 profiles"
+    },
+    "creative-ideation": {
+      "from": "default",
+      "rel": "creative/creative-ideation",
+      "why": "identical in 3 profiles"
+    },
+    "debugging-hermes-tui-commands": {
+      "from": "default",
+      "rel": "software-development/debugging-hermes-tui-commands",
+      "why": "identical in 3 profiles"
+    },
+    "document-to-action-items": {
+      "from": "machinery",
+      "rel": "productivity/document-to-action-items",
+      "why": "identical in 2 profiles"
+    },
+    "dogfood": {
+      "from": "machinery",
+      "rel": "software-development/dogfood",
+      "why": "identical in 2 profiles"
+    },
+    "dspy": {
+      "from": "default",
+      "rel": "mlops/research/dspy",
+      "why": "identical in 4 profiles"
+    },
+    "email-inbox-triage": {
+      "from": "machinery",
+      "rel": "email/email-inbox-triage",
+      "why": "identical in 2 profiles"
+    },
+    "equipment-identification": {
+      "rel": "machinery/equipment-identification",
+      "why": "identical in 2 profiles; auto-shared"
+    },
+    "evaluating-llms-harness": {
+      "from": "default",
+      "rel": "mlops/evaluation/evaluating-llms-harness",
+      "why": "identical in 6 profiles"
+    },
+    "excalidraw": {
+      "from": "default",
+      "rel": "creative/excalidraw",
+      "why": "identical in 5 profiles"
+    },
+    "findmy": {
+      "from": "machinery",
+      "rel": "apple/findmy",
+      "why": "identical in 2 profiles"
+    },
+    "flight-fare-check": {
+      "from": "extremophilia2",
+      "rel": "research/flight-fare-check",
+      "why": "identical in 2 profiles"
+    },
+    "foundry-vtt-gm-operations": {
+      "rel": "ttrpg/foundry-vtt-gm-operations",
+      "why": "identical in 3 profiles; auto-shared"
+    },
+    "foundry-vtt-server": {
+      "from": "default",
+      "rel": "gaming/foundry-vtt-server",
+      "why": "superset: adds references/desktop-client-launcher.md and the desktop-client section"
+    },
+    "gemini-app-door": {
+      "from": "default",
+      "rel": "productivity/gemini-app-door",
+      "why": "promoted from default: reads the Gemini Mac app's chats via ~/.hermes/bin/gemini-door, a shared bin script"
+    },
+    "github": {
+      "from": "machinery",
+      "rel": "software-development/github",
+      "why": "identical in 2 profiles"
+    },
+    "github-auth": {
+      "from": "default",
+      "rel": "github/github-auth",
+      "why": "identical in 5 profiles"
+    },
+    "github-code-review": {
+      "from": "default",
+      "rel": "github/github-code-review",
+      "why": "newer (2026-11-10) than the extremophilia2/ttrpg copy (2026-08-15)"
+    },
+    "github-issue-to-pr": {
+      "from": "default",
+      "rel": "github/github-issue-to-pr",
+      "why": "identical in 5 profiles"
+    },
+    "github-issues": {
+      "from": "default",
+      "rel": "github/github-issues",
+      "why": "identical in 5 profiles"
+    },
+    "github-pr-workflow": {
+      "from": "default",
+      "rel": "github/github-pr-workflow",
+      "why": "newer (2026-11-10) than the extremophilia2/ttrpg copy (2026-08-15)"
+    },
+    "github-repo-management": {
+      "from": "default",
+      "rel": "github/github-repo-management",
+      "why": "identical in 5 profiles"
+    },
+    "godmode": {
+      "from": "default",
+      "rel": "red-teaming/godmode",
+      "why": "identical in 3 profiles"
+    },
+    "google-workspace": {
+      "from": "machinery",
+      "rel": "productivity/google-workspace",
+      "why": "identical in 2 profiles"
+    },
+    "grounded-citations": {
+      "from": "machinery",
+      "rel": "research/grounded-citations",
+      "why": "identical in 2 profiles"
+    },
+    "gui-harness-speed": {
+      "from": "default",
+      "rel": "productivity/gui-harness-speed",
+      "why": "newer (2026-12-12) than the daily-briefing/music copy (2026-11-09)"
+    },
+    "gui-practice": {
+      "from": "default",
+      "rel": "gui-practice",
+      "why": "identical in 8 profiles"
+    },
+    "harness-retro": {
+      "from": "default",
+      "rel": "devops/harness-retro",
+      "why": "new 2026-12-17: the retro loop \u2014 session evidence, landed changes, scheduled evaluation and removal (arXiv:2610.34938)"
+    },
+    "heartmula": {
+      "from": "default",
+      "rel": "media/heartmula",
+      "why": "identical in 5 profiles"
+    },
+    "hermes-agent": {
+      "from": "machinery",
+      "rel": "autonomous-ai-agents/hermes-agent",
+      "why": "3.3.0, identical to the bundled install tree; default/daily-briefing/music hold 3.2.0"
+    },
+    "hermes-chat-draft-durability": {
+      "from": "ai-study-research-and-tutoring",
+      "rel": "devops/hermes-chat-draft-durability",
+      "why": "chat-surface draft durability is fleet-wide knowledge; the :9119 PTY path loses a typed line and every bot's user types into one"
+    },
+    "hermes-desktop-plugins": {
+      "from": "default",
+      "rel": "hermes-desktop-plugins",
+      "why": "identical in 3 profiles"
+    },
+    "hermes-maintenance": {
+      "from": "default",
+      "rel": "devops/hermes-maintenance",
+      "why": "superset: 30 files, newest (2026-12-12); music has 10"
+    },
+    "hermes-memory-config": {
+      "from": "default",
+      "rel": "hermes-memory-config",
+      "why": "music's copy is truncated (3 references missing); daily-briefing adds 2 stray ttrpg links"
+    },
+    "hermes-model-routing": {
+      "from": "music",
+      "rel": "mlops/hermes-model-routing",
+      "why": "newer (2026-12-07): adds the Gemini allowance exception and the ultra-clamp measurement"
+    },
+    "hermes-profiles-and-models": {
+      "from": "default",
+      "rel": "autonomous-ai-agents/hermes-profiles-and-models",
+      "why": "identical in 2 profiles"
+    },
+    "hermes-themes": {
+      "from": "default",
+      "rel": "hermes-themes",
+      "why": "identical in 3 profiles"
+    },
+    "hermes-tool-load-audit": {
+      "from": "default",
+      "rel": "devops/hermes-tool-load-audit",
+      "why": "newer (2026-12-08): adds the measured belt/van baseline"
+    },
+    "hermes-webui-maintenance": {
+      "from": "default",
+      "rel": "devops/hermes-webui-maintenance",
+      "why": "identical in 2 profiles"
+    },
+    "himalaya": {
+      "from": "machinery",
+      "rel": "email/himalaya",
+      "why": "identical in 2 profiles"
+    },
+    "huggingface-hub": {
+      "from": "default",
+      "rel": "mlops/huggingface-hub",
+      "why": "identical in 5 profiles"
+    },
+    "humanizer": {
+      "from": "machinery",
+      "rel": "creative/humanizer",
+      "why": "identical in 2 profiles"
+    },
+    "imessage": {
+      "from": "machinery",
+      "rel": "apple/imessage",
+      "why": "identical in 2 profiles"
+    },
+    "instruction-hygiene": {
+      "from": "default",
+      "rel": "software-development/instruction-hygiene",
+      "why": "new: instruction-corpus lifecycle (add on second failure, route to the layer that loads it, smell-test pass)"
+    },
+    "interactive-troubleshooting": {
+      "from": "default",
+      "rel": "software-development/interactive-troubleshooting",
+      "why": "newer (2026-12-05): adds the Retry Budget section"
+    },
+    "jupyter-live-kernel": {
+      "from": "default",
+      "rel": "data-science/jupyter-live-kernel",
+      "why": "identical in 5 profiles"
+    },
+    "kanban-orchestrator": {
+      "from": "default",
+      "rel": "devops/kanban-orchestrator",
+      "why": "newer (2026-11-20) than music (2026-05-02)"
+    },
+    "kanban-worker": {
+      "from": "default",
+      "rel": "devops/kanban-worker",
+      "why": "identical in 3 profiles"
+    },
+    "linear": {
+      "from": "default",
+      "rel": "productivity/linear",
+      "why": "identical in 3 profiles"
+    },
+    "llama-cpp": {
+      "from": "default",
+      "rel": "mlops/inference/llama-cpp",
+      "why": "identical in 6 profiles"
+    },
+    "macos-dock-and-launchers": {
+      "rel": "devops/macos-dock-and-launchers",
+      "why": "identical in 2 profiles; auto-shared"
+    },
+    "macos-launchd-watchpaths": {
+      "rel": "devops/macos-launchd-watchpaths",
+      "why": "identical in 2 profiles; auto-shared"
+    },
+    "macos-major-upgrade": {
+      "from": "default",
+      "rel": "devops/macos-major-upgrade",
+      "why": "identical in 3 profiles"
+    },
+    "manim-video": {
+      "from": "machinery",
+      "rel": "creative/manim-video",
+      "why": "identical in 2 profiles"
+    },
+    "maps": {
+      "from": "machinery",
+      "rel": "productivity/maps",
+      "why": "identical in 2 profiles"
+    },
+    "markitdown-automation": {
+      "from": "default",
+      "rel": "productivity/markitdown-automation",
+      "why": "identical in 8 profiles"
+    },
+    "meeting-action-items": {
+      "from": "machinery",
+      "rel": "productivity/meeting-action-items",
+      "why": "identical in 2 profiles"
+    },
+    "memory-dream": {
+      "from": "default",
+      "rel": "memory-dream",
+      "why": "1.1.1 superset: 16 files incl. scripts and eval references; the others are 1.0.0 stubs"
+    },
+    "merge-reconciler": {
+      "from": "default",
+      "rel": "autonomous-ai-agents/merge-reconciler",
+      "why": "identical in 5 profiles"
+    },
+    "microsoft-office": {
+      "from": "machinery",
+      "rel": "productivity/microsoft-office",
+      "why": "identical in 2 profiles"
+    },
+    "minecraft-modpack-server": {
+      "from": "default",
+      "rel": "gaming/minecraft-modpack-server",
+      "why": "identical in 3 profiles"
+    },
+    "nano-coding": {
+      "from": "default",
+      "rel": "software-development/nano-coding",
+      "why": "vendored from NVlabs/nanolize (Apache-2.0), commit 19b7dc0; code shape and size rules beside code-doctrine"
+    },
+    "nano-pdf": {
+      "from": "default",
+      "rel": "productivity/nano-pdf",
+      "why": "identical in 5 profiles"
+    },
+    "nanolize": {
+      "from": "default",
+      "rel": "software-development/nanolize",
+      "why": "bespoke: the nanolize CLI harness on this Mac (NVlabs/nanolize, Apache-2.0), installed as a uv tool"
+    },
+    "native-mcp": {
+      "from": "default",
+      "rel": "mcp/native-mcp",
+      "why": "identical in 3 profiles"
+    },
+    "obliteratus": {
+      "from": "default",
+      "rel": "mlops/inference/obliteratus",
+      "why": "identical in 4 profiles"
+    },
+    "obsidian": {
+      "from": "machinery",
+      "rel": "note-taking/obsidian",
+      "why": "identical in 2 profiles"
+    },
+    "ocr-and-documents": {
+      "from": "default",
+      "rel": "productivity/ocr-and-documents",
+      "why": "machinery/research hold a truncated install (SKILL.md only, no scripts/)"
+    },
+    "opencode-delegation": {
+      "from": "default",
+      "rel": "software-development/opencode-delegation",
+      "why": "identical in 3 profiles"
+    },
+    "openhue": {
+      "from": "default",
+      "rel": "smart-home/openhue",
+      "why": "identical in 5 profiles"
+    },
+    "openrouter-spend-trace": {
+      "rel": "devops/openrouter-spend-trace",
+      "why": "identical in 2 profiles; auto-shared"
+    },
+    "outlines": {
+      "from": "default",
+      "rel": "mlops/inference/outlines",
+      "why": "identical in 4 profiles"
+    },
+    "p5js": {
+      "from": "machinery",
+      "rel": "creative/p5js",
+      "why": "identical in 2 profiles"
+    },
+    "paleo": {
+      "from": "default",
+      "rel": "paleo",
+      "why": "identical in 2 profiles"
+    },
+    "paleo-auto": {
+      "from": "default",
+      "rel": "paleo-auto",
+      "why": "identical in 2 profiles"
+    },
+    "paleo-budget": {
+      "from": "default",
+      "rel": "paleo-budget",
+      "why": "identical in 2 profiles"
+    },
+    "paleo-converse": {
+      "from": "default",
+      "rel": "paleo-converse",
+      "why": "identical in 2 profiles"
+    },
+    "paleo-json": {
+      "from": "default",
+      "rel": "paleo-json",
+      "why": "identical in 2 profiles"
+    },
+    "paleo-summary": {
+      "from": "default",
+      "rel": "paleo-summary",
+      "why": "identical in 2 profiles"
+    },
+    "paleo-trim-context": {
+      "from": "default",
+      "rel": "paleo-trim-context",
+      "why": "identical in 2 profiles"
+    },
+    "pdf": {
+      "from": "machinery",
+      "rel": "productivity/pdf",
+      "why": "identical in 2 profiles"
+    },
+    "petdex": {
+      "from": "default",
+      "rel": "productivity/petdex",
+      "why": "identical in 5 profiles"
+    },
+    "pixel-art": {
+      "from": "default",
+      "rel": "creative/pixel-art",
+      "why": "identical in 3 profiles"
+    },
+    "plan": {
+      "from": "default",
+      "rel": "software-development/plan",
+      "why": "identical in 5 profiles"
+    },
+    "pokemon-player": {
+      "from": "default",
+      "rel": "gaming/pokemon-player",
+      "why": "identical in 3 profiles"
+    },
+    "polymarket": {
+      "from": "default",
+      "rel": "research/polymarket",
+      "why": "identical in 5 profiles"
+    },
+    "popular-web-designs": {
+      "from": "machinery",
+      "rel": "creative/popular-web-designs",
+      "why": "identical in 2 profiles"
+    },
+    "pretext": {
+      "from": "default",
+      "rel": "creative/pretext",
+      "why": "identical in 5 profiles"
+    },
+    "product-price-monitor": {
+      "from": "machinery",
+      "rel": "productivity/product-price-monitor",
+      "why": "identical in 2 profiles"
+    },
+    "recovery-baseline": {
+      "from": "default",
+      "rel": "devops/recovery-baseline",
+      "why": "new: the machine's off-machine recovery copy, how a run is bounded and how the copy is proved"
+    },
+    "repo-flyover": {
+      "from": "default",
+      "rel": "software-development/repo-flyover",
+      "why": "identical in 3 profiles"
+    },
+    "requesting-code-review": {
+      "from": "machinery",
+      "rel": "software-development/requesting-code-review",
+      "why": "identical in 2 profiles"
+    },
+    "research-before-building": {
+      "from": "music",
+      "rel": "software-development/research-before-building",
+      "why": "newer SKILL.md (2026-12-09 breadth-first rule) merged with default's web-search-blocked reference"
+    },
+    "research-paper-writing": {
+      "from": "default",
+      "rel": "research/research-paper-writing",
+      "why": "superset: 64 files; the other three hold 56"
+    },
+    "sdlc-review": {
+      "from": "machinery",
+      "rel": "devops/sdlc-review",
+      "why": "identical in 2 profiles"
+    },
+    "secret-rotation": {
+      "from": "default",
+      "rel": "devops/secret-rotation",
+      "why": "identical in 3 profiles"
+    },
+    "segment-anything": {
+      "from": "default",
+      "rel": "mlops/models/segment-anything",
+      "why": "identical in 6 profiles"
+    },
+    "serving-llms-vllm": {
+      "from": "default",
+      "rel": "mlops/inference/serving-llms-vllm",
+      "why": "identical in 6 profiles"
+    },
+    "session-librarian": {
+      "from": "extremophilia2",
+      "rel": "productivity/session-librarian",
+      "why": "newer (2026-10-10) than the default/daily-briefing/music copy (2026-09-25)"
+    },
+    "simplify-code": {
+      "from": "machinery",
+      "rel": "software-development/simplify-code",
+      "why": "identical in 2 profiles"
+    },
+    "sketch": {
+      "from": "default",
+      "rel": "creative/sketch",
+      "why": "identical in 5 profiles"
+    },
+    "skill-sharpening": {
+      "from": "default",
+      "rel": "devops/skill-sharpening",
+      "why": "new 2026-12-15: the authoring standard + the sweep tool for the bespoke skill layer"
+    },
+    "songwriting-and-ai-music": {
+      "from": "machinery",
+      "rel": "creative/songwriting-and-ai-music",
+      "why": "identical in 2 profiles"
+    },
+    "spike": {
+      "from": "machinery",
+      "rel": "software-development/spike",
+      "why": "identical in 2 profiles"
+    },
+    "spotify": {
+      "from": "default",
+      "rel": "media/spotify",
+      "why": "identical in 3 profiles"
+    },
+    "subagent-driven-development": {
+      "from": "default",
+      "rel": "software-development/subagent-driven-development",
+      "why": "identical in 3 profiles"
+    },
+    "systematic-debugging": {
+      "from": "machinery",
+      "rel": "software-development/systematic-debugging",
+      "why": "identical in 2 profiles"
+    },
+    "teams-meeting-pipeline": {
+      "from": "machinery",
+      "rel": "productivity/teams-meeting-pipeline",
+      "why": "identical in 2 profiles"
+    },
+    "temporal-anchor": {
+      "from": "default",
+      "rel": "research/temporal-anchor",
+      "why": "identical in 4 profiles"
+    },
+    "terminology-corrector": {
+      "from": "default",
+      "rel": "productivity/terminology-corrector",
+      "why": "identical in 3 profiles"
+    },
+    "test-driven-development": {
+      "from": "machinery",
+      "rel": "software-development/test-driven-development",
+      "why": "identical in 2 profiles"
+    },
+    "touchdesigner-mcp": {
+      "from": "default",
+      "rel": "creative/touchdesigner-mcp",
+      "why": "identical in 5 profiles"
+    },
+    "trl-fine-tuning": {
+      "from": "default",
+      "rel": "mlops/training/trl-fine-tuning",
+      "why": "identical in 4 profiles"
+    },
+    "troubleshooting-external-messaging-apps": {
+      "from": "default",
+      "rel": "devops/troubleshooting-external-messaging-apps",
+      "why": "newer (2026-11-20) than music (2026-07-06)"
+    },
+    "ttrpg-ai-gm": {
+      "rel": "ttrpg/ttrpg-ai-gm",
+      "why": "identical in 3 profiles; auto-shared"
+    },
+    "ttrpg-campaign-tools": {
+      "rel": "ttrpg/ttrpg-campaign-tools",
+      "why": "identical in 3 profiles; auto-shared"
+    },
+    "ttrpg-cozyvtt-bridge": {
+      "rel": "ttrpg/ttrpg-cozyvtt-bridge",
+      "why": "identical in 2 profiles; auto-shared"
+    },
+    "ttrpg-dialogue-craft": {
+      "rel": "ttrpg/ttrpg-dialogue-craft",
+      "why": "identical in 3 profiles; auto-shared"
+    },
+    "ttrpg-foundry-bridge": {
+      "rel": "ttrpg/ttrpg-foundry-bridge",
+      "why": "identical in 3 profiles; auto-shared"
+    },
+    "ttrpg-narrator": {
+      "rel": "ttrpg/ttrpg-narrator",
+      "why": "identical in 3 profiles; auto-shared"
+    },
+    "ttrpg-npc-dossiers": {
+      "rel": "ttrpg/ttrpg-npc-dossiers",
+      "why": "identical in 3 profiles; auto-shared"
+    },
+    "ttrpg-owner-directives": {
+      "rel": "ttrpg/ttrpg-owner-directives",
+      "why": "identical in 2 profiles; auto-shared"
+    },
+    "ttrpg-prep": {
+      "rel": "ttrpg/ttrpg-prep",
+      "why": "identical in 3 profiles; auto-shared"
+    },
+    "ttrpg-prohibitions": {
+      "rel": "ttrpg/ttrpg-prohibitions",
+      "why": "identical in 3 profiles; auto-shared"
+    },
+    "ttrpg-screen-ops": {
+      "rel": "ttrpg/ttrpg-screen-ops",
+      "why": "identical in 3 profiles; auto-shared"
+    },
+    "ttrpg-voice-directive": {
+      "rel": "ttrpg/ttrpg-voice-directive",
+      "why": "identical in 3 profiles; auto-shared"
+    },
+    "ttrpg-vtt-table": {
+      "rel": "ttrpg/ttrpg-vtt-table",
+      "why": "identical in 2 profiles; auto-shared"
+    },
+    "ttrpg-world-engine": {
+      "rel": "ttrpg/ttrpg-world-engine",
+      "why": "identical in 3 profiles; auto-shared"
+    },
+    "tui-widgets": {
+      "from": "default",
+      "rel": "productivity/tui-widgets",
+      "why": "identical in 3 profiles"
+    },
+    "unsloth": {
+      "from": "default",
+      "rel": "mlops/training/unsloth",
+      "why": "identical in 4 profiles"
+    },
+    "update-storage-reclaim": {
+      "from": "default",
+      "rel": "devops/update-storage-reclaim",
+      "why": "single storage playbook for OS and Hermes updates; supersedes music's macos-update-prep"
+    },
+    "video-transcribe": {
+      "rel": "productivity/video-transcribe",
+      "why": "identical in 2 profiles; auto-shared"
+    },
+    "webhook-subscriptions": {
+      "from": "default",
+      "rel": "devops/webhook-subscriptions",
+      "why": "identical in 3 profiles"
+    },
+    "weekly-review-planning": {
+      "from": "machinery",
+      "rel": "productivity/weekly-review-planning",
+      "why": "identical in 2 profiles"
+    },
+    "weights-and-biases": {
+      "from": "default",
+      "rel": "mlops/evaluation/weights-and-biases",
+      "why": "identical in 6 profiles"
+    },
+    "writing-plans": {
+      "from": "default",
+      "rel": "software-development/writing-plans",
+      "why": "identical in 3 profiles"
+    },
+    "xurl": {
+      "from": "machinery",
+      "rel": "social-media/xurl",
+      "why": "identical in 2 profiles"
+    },
+    "youtube-content": {
+      "from": "machinery",
+      "rel": "media/youtube-content",
+      "why": "newer (2026-12-11): fixes the docs domain to hermes-agent.nousresearch.com"
+    },
+    "yuanbao": {
+      "from": "default",
+      "rel": "yuanbao",
+      "why": "identical in 5 profiles"
+    }
+  },
+  "version": 1
+}

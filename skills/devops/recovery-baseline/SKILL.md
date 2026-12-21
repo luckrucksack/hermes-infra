@@ -33,7 +33,7 @@ identical to a working one until you count.
 
 Concretely: restic patterns match the **absolute** path, so every path in
 `recovery-excludes.txt` must be spelled the way this machine spells it
-(`/Users/chriscoon/...`). A `/home/chriscoon/` prefix matches nothing on macOS
+(`$HOME/...`). A `/home/chriscoon/` prefix matches nothing on macOS
 and fails silently. Generic patterns (`**/node_modules`, `**/logs`) work
 regardless and hide the breakage by dropping some of what was intended.
 

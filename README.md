@@ -1,13 +1,13 @@
 # hermes-infra
 
-Public home for Chris's Hermes personal infrastructure: the config, scripts, and docs that keep the stack running. Part of the ongoing "state of the art, ahead of the curve" maintenance project (see the kanban board for the live backlog).
+Public home for this Hermes personal infrastructure: the config, scripts, and docs that keep the stack running. Part of the ongoing "state of the art, ahead of the curve" maintenance project (see the kanban board for the live backlog).
 
 **Secrets never live here.** `.env`, `auth.json`, OAuth artifacts, and runtime state are gitignored and gitleaks-guarded. Copy `config/.env.template` → `~/.hermes/.env` on a fresh machine and fill in values.
 
 ## System map (verified 2026-11-02)
 
 - **Hermes gateway** — launchd `ai.hermes.gateway`, port 8642 (Discord/Telegram/WebUI connectivity)
-- **Hermes WebUI (Hermex)** — launchd `ai.hermes.webui`, port 8787; accessed from iPhone via Tailscale (100.116.128.73)
+- **Hermes WebUI (Hermex)** — launchd `ai.hermes.webui`, port 8787; accessed from iPhone via Tailscale (<tailscale-ip>)
 - **TencentDB memory gateway** — launchd `com.hermes.tencentdb-gateway`, port 8420 (Bearer auth, official OSS plugin, no MCP endpoint)
 - **Camofox browser** — launchd `com.hermes.camofox`, port 9377 (stealth Firefox engine)
 - **Foundry VTT** — launchd `com.hermes.foundryvtt`, port 30000 (ttrpg profile; creds in ttrpg env file)

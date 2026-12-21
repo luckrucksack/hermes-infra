@@ -14,7 +14,7 @@ declared_at: "2026-12-20"
 aux_rail:
   # The declared rail lives in the policy file: one provider/model every aux slot must
   # match, plus named exceptions. fleet-check diffs each profile's live slots against it.
-  policy: /Users/chriscoon/.hermes/aux-rail-policy.json
+  policy: $HOME/.hermes/aux-rail-policy.json
 
 profiles:
   ai-study-research-and-tutoring:
@@ -688,7 +688,7 @@ profiles:
     tailored: {}
 
   default:
-    root: /Users/chriscoon/.hermes
+    root: $HOME/.hermes
     model:
       main: deepseek/deepseek-v4.1-flash-1017
       chain:
@@ -1518,7 +1518,7 @@ profiles:
       - yuanbao
     tailored: {}
 
-  ssdi:
+  case-support:
     model:
       main: deepseek/deepseek-v4.1-flash-1017
       chain:
@@ -1593,8 +1593,8 @@ profiles:
       - scheduled-notifications
       - segment-anything
       - serving-llms-vllm
-      - ssdi-advocacy
-      - ssdi-case-strategy
+      - case-support-advocacy
+      - case-support-strategy
       - temporal-anchor
       - trl-fine-tuning
       - unsloth

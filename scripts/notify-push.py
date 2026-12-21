@@ -1,4 +1,4 @@
-#!/Users/chriscoon/.hermes/hermes-agent/venv/bin/python
+#!$HOME/.hermes/hermes-agent/venv/bin/python
 """Send one notification to Chris's phone through the Conduit relay.
 
 Conduit is the app on his phone, and the profile this runs for is paired with
@@ -30,7 +30,7 @@ import os
 import subprocess
 import sys
 
-DEFAULT_HOME = "/Users/chriscoon/.hermes"
+DEFAULT_HOME = "$HOME/.hermes"
 PLUGINS = os.path.join(DEFAULT_HOME, "plugins")
 LEVELS = ("passive", "active", "time-sensitive")
 

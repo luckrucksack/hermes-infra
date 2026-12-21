@@ -109,7 +109,7 @@ defaults read com.apple.dock persistent-apps | grep -A3 foundry-table | grep _CF
   import plistlib, subprocess
   d = plistlib.loads(subprocess.run(["/usr/bin/defaults","export","com.apple.dock","-"],capture_output=True).stdout)
   td = d["persistent-apps"][7]["tile-data"]
-  td["file-data"]["_CFURLString"] = "file:///Users/chriscoon/Applications/Foundry.app/"
+  td["file-data"]["_CFURLString"] = "file://$HOME/Applications/Foundry.app/"
   td["file-data"]["_CFURLStringType"] = 15
   td.pop("book", None)
   td["file-mod-date"] = td["parent-mod-date"] = 0

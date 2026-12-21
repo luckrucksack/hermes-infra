@@ -42,7 +42,7 @@ curl -s http://127.0.0.1:8420/health   # status ok + embeddingService/vectorStor
 The Hermes plugin is a SYMLINK into the npm package (`<pkg>/hermes-plugin/memory/memory_tencentdb`),
 so one `npm install` moves BOTH the plugin and the gateway — there is no second copy to keep in
 step. Registration lives PER HOME at `$HERMES_HOME/plugins/memory_tencentdb` → the npm provider
-dir (default home, plus `~/.hermes/profiles/{ttrpg,ssdi}/plugins/memory_tencentdb`) — deliberately
+dir (default home, plus `~/.hermes/profiles/{ttrpg,case-support}/plugins/memory_tencentdb`) — deliberately
 NOT inside the `~/.hermes/hermes-agent` checkout, whose update/`git` operations silently prune
 untracked files (this is what broke it once: the provider vanished from the bundled
 `plugins/memory/` dir and nothing showed it until the startup warning). Verify all homes with

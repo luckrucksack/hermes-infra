@@ -1,0 +1,31 @@
+{
+  "_note": "Sanitized cron template. One-shot jobs, job IDs, runtime state, and delivery targets removed.",
+  "jobs": [
+    {
+      "name": "Model usage \u2014 monthly meter",
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 9 1 * *",
+        "display": "0 9 1 * *"
+      },
+      "enabled": true,
+      "deliver": "PLACEHOLDER_DELIVERY_TARGET",
+      "script": "gemini_usage.py",
+      "prompt": "",
+      "skills": []
+    },
+    {
+      "name": "Memory store \u2014 embedding key + vector coverage",
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 8 * * 1",
+        "display": "0 8 * * 1"
+      },
+      "enabled": true,
+      "deliver": "PLACEHOLDER_DELIVERY_TARGET",
+      "script": "gemini_drift.py",
+      "prompt": "",
+      "skills": []
+    }
+  ]
+}

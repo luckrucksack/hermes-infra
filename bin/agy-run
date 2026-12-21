@@ -1,0 +1,115 @@
+#!/bin/bash
+# agy-run — hand a self-contained brief to Google Antigravity (agy) and report back.
+#
+# The only supported connection between Hermes and Antigravity is process
+# invocation: both are MCP clients and both are ACP servers, so neither can
+# attach to the other. This wrapper is the seam. Every run is logged to
+# ~/.hermes/logs/agy-runs.log with its token count, so Antigravity credit is
+# accountable the same way OpenRouter credit is.
+#
+# Usage:
+#   agy-run --quota
+#   agy-run --dir /path/to/repo --prompt "do X; verify with Y"
+#   agy-run --dir A --dir B --brief-file /tmp/brief.md --mode auto --yolo --timeout 1800
+#
+# Flags:
+#   --dir PATH        workspace directory (repeatable -> --add-dir)
+#   --prompt TEXT     the brief (keep it self-contained; agy sees nothing of our chat)
+#   --brief-file PATH read the brief from a file instead (use for anything long)
+#   --mode MODE       plan | accept-edits | auto        (default: accept-edits)
+#   --model NAME      e.g. gemini-helium-high            (default: agy's own)
+#   --effort LEVEL    none|low|medium|high|xhigh|max
+#   --yolo            pass --dangerously-skip-permissions (unattended edits)
+#   --timeout SECS    default 1800
+#   --quota           print remaining quota and exit
+#   --raw             print agy's raw stdout instead of the decoded summary
+
+set -uo pipefail
+AGY="$HOME/.local/bin/agy"
+TO="$HOME/.hermes/bin/timeout"
+LEDGER="$HOME/.hermes/logs/agy-runs.log"
+
+[ -x "$AGY" ] || { echo "agy-run: $AGY not found" >&2; exit 1; }
+
+DIRS=(); PROMPT=""; BRIEF=""; MODE="accept-edits"; MODEL=""; EFFORT=""
+YOLO=0; TIME_LIMIT=1800; RAW=0
+
+if [ "${1:-}" = "--quota" ]; then exec "$AGY" usage; fi
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dir)        DIRS+=("$2"); shift 2;;
+    --prompt)     PROMPT="$2"; shift 2;;
+    --brief-file) BRIEF="$2"; shift 2;;
+    --mode)       MODE="$2"; shift 2;;
+    --model)      MODEL="$2"; shift 2;;
+    --effort)     EFFORT="$2"; shift 2;;
+    --timeout)    TIME_LIMIT="$2"; shift 2;;
+    --yolo)       YOLO=1; shift;;
+    --raw)        RAW=1; shift;;
+    *) echo "agy-run: unknown flag $1" >&2; exit 2;;
+  esac
+done
+
+if [ -n "$BRIEF" ]; then
+  [ -r "$BRIEF" ] || { echo "agy-run: cannot read brief $BRIEF" >&2; exit 1; }
+  PROMPT="$(cat "$BRIEF")"
+fi
+[ -n "$PROMPT" ] || { echo "agy-run: need --prompt or --brief-file" >&2; exit 2; }
+
+ARGS=(-p "$PROMPT" --output-format json --mode "$MODE")
+for d in "${DIRS[@]:-}"; do [ -n "$d" ] && ARGS+=(--add-dir "$d"); done
+[ -n "$MODEL" ]  && ARGS+=(--model "$MODEL")
+[ -n "$EFFORT" ] && ARGS+=(--effort "$EFFORT")
+[ $YOLO -eq 1 ]  && ARGS+=(--dangerously-skip-permissions)
+
+START=$(date +%s)
+ERRF=$(mktemp "${TMPDIR:-/tmp}/agy-run.XXXXXX")
+OUT=$("$TO" "$TIME_LIMIT" "$AGY" "${ARGS[@]}" </dev/null 2>"$ERRF")
+RC=$?
+ELAPSED=$(( $(date +%s) - START ))
+ERR=$(cat "$ERRF"); rm -f "$ERRF"
+
+if [ $RAW -eq 1 ] || [ $RC -ne 0 ]; then
+  printf '%s\n' "$OUT"
+  [ -n "$ERR" ] && printf '%s\n' "$ERR" >&2
+  echo "agy-run: rc=$RC elapsed=${ELAPSED}s" >&2
+  printf '%s\trc=%s\telapsed=%ss\tFAILED\n' "$(date -u +%FT%TZ)" "$RC" "$ELAPSED" >> "$LEDGER"
+  exit $RC
+fi
+
+AGY_STAMP="$(date -u +%FT%TZ)"
+AGY_DIRS="${DIRS[*]:-}"
+export AGY_LEDGER="$LEDGER" AGY_STAMP AGY_DIRS
+printf '%s\tSTART\t\tmode=%s\t\t%s\n' "$AGY_STAMP" "$MODE" "$AGY_DIRS" >> "$LEDGER"
+
+printf '%s' "$OUT" | python3 -c '
+import json, sys, os
+raw = sys.stdin.read()
+try:
+    d = json.loads(raw)
+except Exception:
+    print(raw); sys.exit(0)
+u = d.get("usage") or {}
+status = d.get("status"); conv = d.get("conversation_id")
+turns = d.get("num_turns"); dur = d.get("duration_seconds")
+print("status       %s" % status)
+print("conversation %s" % conv)
+print("turns        %s   duration %ss" % (turns, dur))
+print("tokens       in %s  out %s  cached %s  total %s" % (
+    u.get("input_tokens"), u.get("output_tokens"), u.get("cache_read_tokens"), u.get("total_tokens")))
+print("----")
+resp = (d.get("response") or "").rstrip()
+print(resp if resp else "(empty response)")
+denied = d.get("denied_actions") or []
+if denied:
+    print("\nDENIED      %s" % ", ".join(str(x.get("action")) for x in denied))
+    print("Headless agy cannot prompt for permission, so these tools were auto-denied.")
+    print("Re-run with --yolo, or add an allow-rule under permissions.allow in the agy settings.json.")
+line = "\t".join([os.environ.get("AGY_STAMP",""), str(status), str(conv),
+                  "turns=%s" % turns, "tokens=%s" % u.get("total_tokens"),
+                  "dur=%ss" % dur, os.environ.get("AGY_DIRS","")])
+with open(os.environ.get("AGY_LEDGER", "/tmp/agy-runs.log"), "a") as f:
+    f.write(line + "\n")
+'
+exit 0

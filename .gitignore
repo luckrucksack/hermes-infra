@@ -22,14 +22,38 @@ webui/
 node/
 camofox-browser/
 embedding-server/
-profiles/
 checkpoints/
-cron/output/
+cron/*
+!cron/jobs.example.json
 audio_cache/
 cache/
 __pycache__/
 *.pyc
 .history
+
+# Profiles: publish only sanitized SOUL.md, authored local skills, scripts, and cron templates
+profiles/*
+!profiles/ai-study-research-and-tutoring/
+!profiles/book-editor/
+!profiles/bosgame-b1/
+!profiles/daily-briefing/
+!profiles/eberron-campaign/
+!profiles/extremophilia-actual-play/
+!profiles/machinery/
+!profiles/music/
+!profiles/ttrpg/
+profiles/*/*
+!profiles/*/SOUL.md
+!profiles/*/skills/
+!profiles/*/scripts/
+!profiles/*/cron/
+profiles/*/cron/*
+!profiles/*/cron/jobs.example.json
+profiles/*/state.db*
+profiles/*/.env*
+profiles/*/cache/
+profiles/*/node/
+profiles/*/logs/
 
 # Collector state
 .inbox-collector-state.json

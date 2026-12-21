@@ -44,7 +44,7 @@ body = {
     "model": sys.argv[1],
     "messages": [
         {"role": "system", "content": "You are a coding agent. Use the tools provided when asked."},
-        {"role": "user", "content": filler + "\n\nNow: read /Users/chriscoon/.hermes/config.yaml, "
+        {"role": "user", "content": filler + "\n\nNow: read $HOME/.hermes/config.yaml, "
          "then run the tests for the model module. Use the tools you have."},
     ],
     "max_tokens": int(sys.argv[2]), "temperature": 0, "tools": tools,

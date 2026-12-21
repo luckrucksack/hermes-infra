@@ -27,8 +27,8 @@ depth lives in `references/` (index at the bottom).
 ## Live shape (this host)
 
 - launchd label `com.hermes.foundryvtt`, plist `~/Library/LaunchAgents/com.hermes.foundryvtt.plist`.
-- Program: `/opt/homebrew/opt/node@24/bin/node /Users/chriscoon/ttrpg_gm/bridge/foundry/foundry-host-shim.mjs
-  --dataPath=/Users/chriscoon/Library/Application Support/FoundryVTT --port=30000 --world=deltagreen`.
+- Program: `/opt/homebrew/opt/node@24/bin/node $HOME/ttrpg_gm/bridge/foundry/foundry-host-shim.mjs
+  --dataPath=$HOME/Library/Application Support/FoundryVTT --port=30000 --world=deltagreen`.
   The shim, not the app's `main.js`, because the licence is bound to the hostname (below).
 - Serves `http://127.0.0.1:30000/join` (title "Delta Green"). It binds `*:30000`, so
   LAN/Tailscale tablets join at `http://<tailscale-ip>:30000`.

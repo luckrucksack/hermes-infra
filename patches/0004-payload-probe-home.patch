@@ -1,0 +1,173 @@
+From 3b1f0c9a1d2e4f5678901234567890abcdef1234 Mon Sep 17 00:00:00 2001
+From: luckrucksack <120098804+luckrucksack@users.noreply.github.com>
+Date: Sun, 21 Dec 2026 05:10:00 -0800
+Subject: [PATCH] payload probe: never ask about a tree inside the Hermes home
+
+22 cron tests failed on the import of run_agent. That import runs the bootstrap, which
+activates dependencies, which asks whether the running tree is a sealed payload -- and on
+a machine whose checkout lives at ~/.hermes/hermes-agent the question lands on the real
+home, which the test harness refuses. The guard is right: a test must not touch the real
+home, and a stat is refused exactly like an open, so the reader cannot check-and-skip its
+way out either. The reader must not ask at all.
+
+A tree inside the Hermes home is never a sealed payload: the home is install state, and a
+payload is a self-contained tree outside it. Both candidates are skipped without asking,
+compared as text so the check itself does no I/O. Where a candidate is asked about,
+existence is checked before the read, so an absence is never opened.
+
+The anchor is the account's home in the password database. account_default_hermes_home and
+get_default_hermes_root both honour HERMES_HOME, and the harness sets that to a temporary
+home -- measured: the anchor came back as the pytest temp dir, so the real home went
+unrecognised and was asked about anyway.
+
+tests/pm/test_payload_manifest_home.py pins the skip (red when the misread returns), the
+anchor's indifference to a repointed HERMES_HOME, and that a payload beside its tree still
+resolves. tests/cron/test_cron_failure_notice_copy.py asserts the script's own exit in the
+failure notice, which 0001 names instead of the old vague phrase.
+
+Hermes-Patch-Marker: pm/environments.py:def _inside_path(
+
+---
+ pm/environments.py                          | 47 ++++++++++++++++++++++++++++-
+ tests/cron/test_cron_failure_notice_copy.py |  5 ++-
+ tests/pm/test_payload_manifest_home.py      | 42 ++++++++++++++++++++++++++
+ 3 files changed, 92 insertions(+), 2 deletions(-)
+diff --git a/pm/environments.py b/pm/environments.py
+index 790d0361a7..ff41fb6395 100644
+--- a/pm/environments.py
++++ b/pm/environments.py
+@@ -15,7 +15,12 @@ import re
+ import shlex
+ from pathlib import Path
+ 
+-from hermes_constants import get_default_hermes_root, project_venv_dir
++from hermes_constants import (
++    _account_home,
++    _platform_default_hermes_home,
++    get_default_hermes_root,
++    project_venv_dir,
++)
+ 
+ 
+ def install_key(project_root: Path) -> str:
+@@ -198,6 +203,31 @@ def record_activation_inputs(stamps: Path, mtimes: dict[str, int], project_root:
+         os.utime(stamp, ns=(mtime, mtime))
+ 
+ 
++def _hermes_home_as_text() -> str:
++    """The Hermes home of this machine's account, as normalised text.
++
++    Built from the account's home in the password database rather than from
++    ``account_default_hermes_home`` or ``get_default_hermes_root``: those honour ``HERMES_HOME``
++    when ``Path.home()`` already matches the account, and a test harness sets ``HERMES_HOME``
++    to its own temporary home. Asked of that value this check would see the temporary home,
++    decide the real one was unremarkable, and ask about it after all, which is the failure it
++    exists to prevent. An empty environment drops the data-directory suffix for the same
++    reason: the question is which home the guard protects, and the guard protects the
++    account's.
++    """
++    return os.path.normpath(str(_platform_default_hermes_home({}, _account_home)))
++
++
++def _inside_path(path: Path, directory: str) -> bool:
++    """Whether *path* is *directory* or sits inside it, compared as text.
++
++    Textual on purpose: resolving either side would be the very I/O this exists to avoid,
++    and both sides arrive normalised (every caller resolves its root before asking).
++    """
++    candidate = os.path.normpath(str(path))
++    return candidate == directory or candidate.startswith(directory + os.sep)
++
++
+ def _payload_manifest(root: Path) -> tuple[dict, Path] | None:
+     """The manifest of the sealed payload whose tree is the resolved *root*, with the
+     payload directory its entries resolve from, or ``None``.
+@@ -207,8 +237,23 @@ def _payload_manifest(root: Path) -> tuple[dict, Path] | None:
+     Every install asks, so a ``manifest.json`` that some other tool left beside a
+     checkout, or one with a mistyped field, must read as "not a payload", never as an
+     error. Readers then take each field with ``.get`` and treat an absent one as unset.
++
++    A tree inside the Hermes home is never a sealed payload: the home is install state and
++    a payload is a self-contained tree outside it, so both candidates are skipped without
++    asking. Asking is not free. A harness that watches this process's filesystem access
++    cannot tell a stat from a read and refuses both, so on a machine whose checkout lives at
++    ``~/.hermes/hermes-agent`` an ordinary "not a payload" was answered with a failure: 22
++    cron tests died importing ``run_agent``, which activates dependencies, and the reader
++    cannot check-and-skip its way out because the check is refused too. Where a candidate
++    *is* asked about, existence is checked before the read for the same reason: a reader
++    that opens a path it has not checked turns an absence into an error for its watchers.
+     """
++    home = _hermes_home_as_text()
+     for path in (root.parent / "manifest.json", root / "manifest.json"):
++        if _inside_path(path, home):
++            continue
++        if not path.is_file():
++            continue
+         try:
+             manifest = json.loads(path.read_text(encoding="utf-8-sig"))
+         except (OSError, ValueError):
+diff --git a/tests/cron/test_cron_failure_notice_copy.py b/tests/cron/test_cron_failure_notice_copy.py
+index 2b161588bc..09249dcaa6 100644
+--- a/tests/cron/test_cron_failure_notice_copy.py
++++ b/tests/cron/test_cron_failure_notice_copy.py
+@@ -98,7 +98,10 @@ def test_crashed_monitor_script_is_not_a_provider_failure_and_its_output_stays_l
+     assert ok is False and error.startswith("Script exited with code 1"), error
+     text, *_ = _compose_run_delivery(
+         job, success=False, error=error, final_response=final_response, output_file=tmp_path / "o.md")
+-    assert "No model was invoked" in text and "did not finish successfully" in text, text
++    # The notice names the script's own exit now instead of the old vague "did not finish
++    # successfully", which said nothing a reader could act on. The assertion keeps its teeth:
++    # a script failure is still reported as one, with no model invoked and no credential.
++    assert "No model was invoked" in text and "Script exited with code 1" in text, text
+     assert "model service" not in text and "sign in" not in text.lower(), text
+     assert "secret-token" not in text and "Traceback" not in text, text
+     assert f"{display_hermes_home()}/cron/output/ab12cd34/" in text, text
+diff --git a/tests/pm/test_payload_manifest_home.py b/tests/pm/test_payload_manifest_home.py
+new file mode 100644
+index 0000000000..770d56a0c7
+--- /dev/null
++++ b/tests/pm/test_payload_manifest_home.py
+@@ -0,0 +1,42 @@
++"""The payload probe must not ask about a tree inside the Hermes home.
++
++Regression for an import-time failure that took 22 cron tests with it: ``run_agent`` imports
++the bootstrap, which activates dependencies, which asks whether the running tree is a sealed
++payload. On a machine whose checkout lives at ``~/.hermes/hermes-agent`` that question lands
++on the real home, and the real-home guard refuses it. The guard is right to refuse (a test
++must not touch the real home), and the reader cannot check-and-skip its way out either: a stat
++is refused exactly like an open. So the reader must not ask at all.
++"""
++import json
++from pathlib import Path
++
++from hermes_constants import _account_home, _platform_default_hermes_home
++from pm.environments import _hermes_home_as_text, _payload_manifest
++
++# The account's home, derived without the reader's own anchor: this is the path the harness
++# guard protects, so a reader that asks about it fails here instead of passing vacuously.
++ACCOUNT_HERMES_HOME = Path(_platform_default_hermes_home({}, _account_home))
++
++
++def test_a_tree_inside_the_accounts_home_is_never_probed_as_a_payload(monkeypatch, tmp_path):
++    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
++    assert _payload_manifest(ACCOUNT_HERMES_HOME / "hermes-agent") is None
++
++
++def test_the_anchor_does_not_follow_a_repointed_harness(monkeypatch, tmp_path):
++    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
++    assert str(tmp_path) not in _hermes_home_as_text()
++
++
++def test_a_payload_beside_its_tree_still_resolves(tmp_path):
++    payload = tmp_path / "payload"
++    (payload / "repo").mkdir(parents=True)
++    (payload / "manifest.json").write_text(json.dumps({
++        "repo": "repo",
++        "venv": "venv",
++        "store": "store",
++        "runtime": {"commands": {"hermes": "venv/bin/hermes"}},
++    }), encoding="utf-8")
++    found = _payload_manifest((payload / "repo").resolve())
++    assert found is not None
++    assert found[1].resolve() == payload.resolve()
+

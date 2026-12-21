@@ -1,0 +1,678 @@
+From 97acd4c0c4006146a1793b1c9e28ff5c576b1572 Mon Sep 17 00:00:00 2001
+From: luckrucksack <120098804+luckrucksack@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 19:11:02 -0800
+Subject: [PATCH] cron: a pre-run script that fails ends the run, never a
+ prompt
+
+Field failure 2026-12-12: the morning briefing's data script exited 3. The runner
+handed the model a "## Script Error" block and told it to report the failure; the
+model had no data, answered with an unrelated sentence, no call went out, and the
+job record said ok. The failure was invisible in the run record, in chat, and on
+the phone.
+
+A non-zero exit from the pre-run script now ends the run itself: no model turn, a
+FAILED run document naming the exit code and the stage the script declared, and
+the runner's own fixed words delivered instead of a model's retelling. The
+captured output stays on the host, in the run document, where a traceback
+carrying a credential belongs.
+
+When only the audio step broke and the script still declared its words
+("SCRIPT: ... END SCRIPT"), those words are delivered -- the briefing itself is
+fine, only the voice is not.
+
+cron/delivery_lateness.py rides along because the same delivery now has to say
+how late it is: a catch-up that fired four hours after its slot delivered text
+identical to an on-time one, so a reader could not tell 11:00 from 07:00.
+
+Tests: tests/cron/test_script_failure_ends_run.py pins failed-script to failed-run,
+the fixed notice, the no-model-turn rule, and the lateness stamp.
+
+Hermes-Patch-Marker: cron/scheduler.py:def _script_failure_result(
+---
+ cron/delivery_lateness.py                  | 121 +++++++++++
+ cron/scheduler.py                          | 106 +++++++++-
+ cron/scheduler_failure_copy.py             |  48 ++++-
+ cron/scheduler_script.py                   |  11 +-
+ tests/cron/test_script_failure_ends_run.py | 223 +++++++++++++++++++++
+ 5 files changed, 495 insertions(+), 14 deletions(-)
+ create mode 100644 cron/delivery_lateness.py
+ create mode 100644 tests/cron/test_script_failure_ends_run.py
+
+diff --git a/cron/delivery_lateness.py b/cron/delivery_lateness.py
+new file mode 100644
+index 0000000000..61d00029ef
+--- /dev/null
++++ b/cron/delivery_lateness.py
+@@ -0,0 +1,121 @@
++"""How late a cron fire is, so a catch-up is never read as an on-time run.
++
++A job that fires four hours after its slot delivered text identical to an on-time one: the
++record said ``ok``, the chat got a briefing, and nothing said it was four hours stale. A reader
++cannot tell 11:00 from 07:00 unless the delivery says so, so this module turns the dispatch
++slot into words both the chat text and the job's own script can carry.
++
++The slot comes from the run, never from the job's "latest" stamp: ``_scheduled_instant`` is the
++dispatch snapshot, and the execution ledger row is the durable copy of it. A manual run
++(``hermes cron run``) carries no slot, so it is never late -- it was not scheduled at all.
++"""
++
++from __future__ import annotations
++
++import logging
++from datetime import datetime, timezone, UTC
++from typing import Any, Optional
++
++# Below this a fire is on time: a busy ticker slips a few minutes, and a briefing that starts
++# at 07:01 is a 7am briefing. The line is where "late" starts to change what he does.
++LATE_THRESHOLD_SECONDS = 15 * 60
++
++logger = logging.getLogger(__name__)
++
++
++def _aware(value: Any) -> Optional[datetime]:
++    """An aware datetime from an ISO string or datetime, else ``None``."""
++    if isinstance(value, datetime):
++        moment = value
++    elif value:
++        try:
++            moment = datetime.fromisoformat(str(value))
++        except (TypeError, ValueError):
++            return None
++    else:
++        return None
++    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
++
++
++def scheduled_instant_for_run(job: dict) -> Optional[datetime]:
++    """The slot this fire belongs to, or ``None`` when it belongs to no slot (a manual run)."""
++    instant = _aware(job.get("_scheduled_instant"))
++    if instant is not None:
++        return instant
++    execution_id = str(job.get("execution_id") or "")
++    if not execution_id:
++        return None
++    try:
++        from cron.executions import get_execution
++
++        row = get_execution(execution_id) or {}
++    except Exception:  # a ledger read must never fail a delivery
++        logger.debug("cron: execution row unreadable for lateness", exc_info=True)
++        return None
++    return _aware(row.get("scheduled_instant"))
++
++
++def late_seconds(job: dict, now: Optional[datetime] = None) -> float:
++    """Seconds between this fire's slot and now (0.0 when it has no slot or is early)."""
++    instant = scheduled_instant_for_run(job)
++    if instant is None:
++        return 0.0
++    moment = now or datetime.now(UTC)
++    if moment.tzinfo is None:
++        moment = moment.replace(tzinfo=UTC)
++    return max(0.0, (moment - instant).total_seconds())
++
++
++def human_gap(seconds: float) -> str:
++    """``45m``, ``4h``, ``4h 2m`` -- the shortest form that still says how far off it is."""
++    minutes = int(seconds // 60)
++    if minutes < 60:
++        return f"{minutes}m"
++    hours, minutes = divmod(minutes, 60)
++    return f"{hours}h {minutes}m" if minutes else f"{hours}h"
++
++
++def _clock(moment: datetime, job: dict) -> str:
++    """``07:00`` in the job's own zone, so a pinned job's slot reads in the zone it was set in."""
++    try:
++        from cron.jobs_time import zone_for_job
++
++        zone = zone_for_job(job)
++        if zone is not None:
++            moment = moment.astimezone(zone)
++    except Exception:  # zone resolution is cosmetic; never fail a delivery over it
++        logger.debug("cron: zone lookup failed for lateness note", exc_info=True)
++    return moment.strftime("%H:%M")
++
++
++def late_delivery_note(job: dict, now: Optional[datetime] = None) -> str:
++    """One line saying the delivery is late, or ``""`` when it fired within tolerance."""
++    seconds = late_seconds(job, now)
++    if seconds < LATE_THRESHOLD_SECONDS:
++        return ""
++    instant = scheduled_instant_for_run(job)
++    if instant is None:  # pragma: no cover - late_seconds already returned 0.0
++        return ""
++    moment = now or datetime.now(UTC)
++    if moment.tzinfo is None:
++        moment = moment.replace(tzinfo=UTC)
++    return (
++        f"⏰ Late: this ran {human_gap(seconds)} after its {_clock(instant, job)} slot "
++        f"(delivered {_clock(moment, job)})."
++    )
++
++
++def late_script_env(job: dict, now: Optional[datetime] = None) -> dict[str, str]:
++    """Env the job's own script reads to say the same thing out loud.
++
++    The chat text is one delivery; for a voice job the call is the delivery he actually hears,
++    so the numbers travel into the script too instead of living only in the runner's copy.
++    """
++    instant = scheduled_instant_for_run(job)
++    if instant is None:
++        return {}
++    seconds = late_seconds(job, now)
++    return {
++        "HERMES_CRON_SCHEDULED_AT": instant.isoformat(),
++        "HERMES_CRON_LATE_SECONDS": str(int(seconds)),
++    }
+diff --git a/cron/scheduler.py b/cron/scheduler.py
+index 9aaf4af676..b3a180b396 100644
+--- a/cron/scheduler.py
++++ b/cron/scheduler.py
+@@ -274,7 +274,9 @@ def _summarize_cron_failure_for_delivery(job: dict, error: str | None) -> str:
+ 
+     # Script/monitor runner shapes precede provider classification: the job never reached a model,
+     # and their captured output stays out of chat (#78503, #82460, #99988, #156227).
+-    if (notice := source_failure_notice(job_name, job_id, text)) is not None:
++    from cron.scheduler_failure_copy import declared_stage
++
++    if (notice := source_failure_notice(job_name, job_id, text, stage=declared_stage(text))) is not None:
+         return notice
+ 
+     # Scheduler inactivity watchdog ("idle for {n}s (limit {m}s)"): the job's OWN tool call went
+@@ -2147,6 +2149,29 @@ def _prepare_job_prompt(
+     return None, prompt
+ 
+ 
++def _script_failure_result(job_name: str, job_id: str, script_output: str) -> _RunResult:
++    """Early result for a pre-run script that exited non-zero: failed run, no model turn.
++
++    The delivered text is the runner's fixed notice (``_summarize_cron_failure_for_delivery``
++    builds it from *error*), which names the exit code and the stage the script declared. The
++    captured output stays in the saved run document, on this host, where a traceback carrying a
++    credential belongs.
++    """
++    from cron.scheduler_failure_copy import script_failure_summary
++
++    now_iso = _hermes_now().strftime("%Y-%m-%d %H:%M:%S")
++    doc = (
++        f"# Cron Job: {job_name} (FAILED)\n\n"
++        f"**Job ID:** {job_id}\n"
++        f"**Run Time:** {now_iso}\n"
++        f"**Status:** the pre-run script failed; the agent was NOT run and nothing was invented\n\n"
++        f"**Failure:** {script_failure_summary(script_output)}\n\n"
++        f"Captured output (may contain credentials the script printed -- it stays on this host):\n\n"
++        f"```\n{script_output}\n```\n"
++    )
++    return False, doc, "", script_output
++
++
+ _CRON_DELIVERY_VARS = (
+     "HERMES_CRON_AUTO_DELIVER_PLATFORM",
+     "HERMES_CRON_AUTO_DELIVER_CHAT_ID",
+@@ -2453,6 +2478,12 @@ def run_job(
+             _run_doc_header(job, job_name, job_id, framed_prompt,
+                             prompt_stamp=f"{_PROMPT_FRAME}{len(framed_prompt)}\n")
+             + f"{_RESPONSE_FRAME}{len(logged_response)}\n{_RESPONSE_HEADING}{logged_response}{_RESPONSE_TERMINATOR}"
++            # Which words left the building: the script's own, or the turn's retelling. A run
++            # record that stays silent on this reads as "no difference", which is a claim nobody
++            # made -- and the difference is exactly what a hung-up call exposed.
++            + ("\n**Text delivered:** the script's own words, exactly as spoken\n"
++               if job.get("_script_text") else
++               "\n**Text delivered:** the turn's reply (the script declared no words of its own)\n")
+         )
+         logger.info("Job '%s' completed successfully", job_name)
+         _audit.write(dict(result, response_silent=_is_cron_silence_response(final_response or "")), None)
+@@ -2736,6 +2767,26 @@ def _record_fire_ownership_lost(
+         record_discarded_result(job, execution_id)
+ 
+ 
++_SCRIPT_BLOCK = re.compile(r"^SCRIPT:[ \t]*\n(.*?)\nEND SCRIPT[ \t]*$", re.MULTILINE | re.DOTALL)
++# A script that speaks owns its words; anything longer is a runaway, not a briefing.
++_SCRIPT_WORDS_MAX = 4000
++
++
++def _script_words(output: str) -> str:
++    """The words a pre-run script declared it spoke: the ``SCRIPT:`` ... ``END SCRIPT`` block.
++
++    Empty when the script declares none. The point is sameness: the text the user reads in the
++    chat is the text that was read aloud, byte for byte, so nothing has to be re-summarised and
++    no model can retell it differently. A script that prints this block has already run its own
++    checks (a briefing's honesty gate, a judge) -- this text is the gated output, not raw data.
++    """
++    match = _SCRIPT_BLOCK.search(output or "")
++    if not match:
++        return ""
++    words = match.group(1).strip()
++    return words[:_SCRIPT_WORDS_MAX]
++
++
+ def _compose_run_delivery(
+     job: dict, *, success: bool, error, final_response: str, output_file,
+     agent_declared: bool = False,
+@@ -2743,8 +2794,13 @@ def _compose_run_delivery(
+     """Text to deliver for a finished run. Returns ``(deliver_content, blocked_config,
+     silent_alert, incident_acked, failure_incident_id)``; ``silent_alert``: an alert-once marker
+     says the operator was already told, deliver nothing. ``agent_declared``: *error* is the
+-    agent's own ``[CRON_FAILURE]`` evidence, delivered verbatim."""
++    agent's own ``[CRON_FAILURE]`` evidence, delivered verbatim.
++
++    On success the script's own words win over the turn's reply when it declared them: a voice
++    briefing must also arrive as text, and the text has to be what was said, not a summary of it
++    (2026-12-12: a call he hung up on left nothing to read)."""
+     err = str(error) if error else ""
++    script_text = str(job.get("_script_text") or "")
+     runtime_error = "" if agent_declared else err  # An agent may quote a previous preflight error.
+     # Head only (``_blocked_config_result``): a marker later in the text is captured output quoting it.
+     blocked_config_silent = runtime_error.startswith(BLOCKED_CONFIG_SILENT_MARKER)
+@@ -2757,7 +2813,17 @@ def _compose_run_delivery(
+         from cron.scheduler_failure_copy import blocked_config_notice
+         deliver_content = blocked_config_notice(job.get("name") or job["id"], _pf_text)
+     elif success:
+-        deliver_content = final_response
++        if script_text:
++            deliver_content = script_text
++            if final_response.strip() and final_response.strip() != script_text.strip():
++                # Not fatal -- the text above is the truth either way -- but a courier that
++                # rewrote the words is worth knowing about before it rewrites something else.
++                logger.warning(
++                    "Job '%s': the turn's reply differed from the script's own words "
++                    "(%d vs %d chars); delivered the script's.",
++                    job["id"], len(final_response.strip()), len(script_text.strip()))
++        else:
++            deliver_content = final_response
+         _resolve_incidents_for_recovered_job(job)
+     else:
+         # Record the job+error signature once; withhold the per-run ping while the operator
+@@ -2782,6 +2848,20 @@ def _compose_run_delivery(
+                 # The one alert on entering a provider-window hold says so (#89376).
+                 + hold_notice(job, job.get("_quota_hold_seconds"))
+             )
++    # A catch-up that reads like an on-time run is a lie of omission: the same words arrive at
++    # 11:00 as at 07:00 and nothing says which. Stamp the lateness on whatever leaves -- unless
++    # the script spoke it itself, which a briefing does ("This briefing is 4 hours late"), and
++    # then the note would only repeat the first line back at him.
++    from cron.delivery_lateness import late_delivery_note
++
++    late_note = "" if script_text and success else late_delivery_note(job)
++    if late_note and deliver_content.strip() and deliver_content.strip() != SILENT_MARKER:
++        deliver_content = f"{late_note}\n\n{deliver_content}"
++    # A failed run that still wrote its words sends them under the notice: an audio step that
++    # broke costs him the voice, never the briefing. Withheld notices (already-acked incidents)
++    # stay withheld -- that silence was the operator's own instruction.
++    if script_text and not success and deliver_content.strip() and deliver_content.strip() != SILENT_MARKER:
++        deliver_content = f"{deliver_content.rstrip()}\n\n{script_text}"
+     return deliver_content, blocked_config, blocked_config_silent, incident_acked, failure_incident_id
+ 
+ 
+diff --git a/cron/scheduler_failure_copy.py b/cron/scheduler_failure_copy.py
+index 95eaedef79..2f412b6bd9 100644
+--- a/cron/scheduler_failure_copy.py
++++ b/cron/scheduler_failure_copy.py
+@@ -192,7 +192,29 @@ def inactivity_notice(job_name: str, job_id: str) -> str:
+     )
+ 
+ 
+-def script_failed_notice(job_name: str, job_id: str, detail: str = "") -> str:
++# A script's own name for the step that failed, declared on stdout as ``STAGE: audio``.
++# Fixed vocabulary by construction -- lower-case letters and single spaces only, at most 24
++# characters -- so the marker can never carry a key, a token or a path out of the host.
++_STAGE_LINE = re.compile(r"^STAGE:[ \t]*([a-z][a-z ]{0,23})[ \t]*$", re.MULTILINE)
++
++
++def declared_stage(text: str) -> str:
++    """The failing stage a script named on its own stdout (``""`` when it named none)."""
++    match = _STAGE_LINE.search(text or "")
++    return match.group(1).strip() if match else ""
++
++
++def runner_fixed_head(text: str) -> str:
++    """The runner's own fixed words for a failure -- exit code, timeout, cancel -- or ``""``.
++
++    Everything after the head of ``Script exited with code 3`` is captured output, so only the
++    head is ever safe to repeat; it is the one part that says WHAT failed.
++    """
++    head = _RUNNER_HEAD.match((text or "").strip())
++    return head.group(1) if head else ""
++
++
++def script_failed_notice(job_name: str, job_id: str, detail: str = "", stage: str = "") -> str:
+     """A job's script (or monitor source) failed for a reason other than a timeout before any
+     model was invoked. A ``no_agent`` script may have run partway (it IS the job), so the copy
+     never claims the job did not start.
+@@ -203,12 +225,12 @@ def script_failed_notice(job_name: str, job_id: str, detail: str = "") -> str:
+     executions ledger (field-reported 2026-09-27). Only a caller-vetted one-line diagnostic travels
+     as *detail*; the operator reads the rest locally.
+     """
+-    detail = detail.strip()
+-    if detail and detail[-1] not in ".!?":
+-        detail += "."
++    cause = detail.strip().rstrip(".!?")
++    if cause and stage:
++        cause = f"{cause} ({stage} stage)"
+     head = (
+-        f"⚠️ Cron '{job_name}' failed: {detail} No model was invoked."
+-        if detail
++        f"⚠️ Cron '{job_name}' failed: {cause}. No model was invoked."
++        if cause
+         else f"⚠️ Cron '{job_name}' failed: its script or monitor source did not finish "
+              f"successfully. No model was invoked."
+     )
+@@ -281,14 +303,22 @@ def script_failure_summary(text: str) -> str:
+     return head.group(1) if head else "The script did not finish successfully."
+ 
+ 
+-def source_failure_notice(job_name: str, job_id: str, text: str) -> Optional[str]:
+-    """Notice for a script/monitor runner failure, or None when ``text`` is not one."""
++def source_failure_notice(
++    job_name: str, job_id: str, text: str, *, stage: str = "",
++) -> Optional[str]:
++    """Notice for a script/monitor runner failure, or None when ``text`` is not one.
++
++    *stage* is the failing step the script itself declared (see ``declared_stage``); it rides in
++    the notice so the reader learns WHICH step broke, not only that something did.
++    """
+     lower = text.lower()
+     if lower.startswith("script timed out"):
+         return script_timeout_notice(job_name, job_id)
+     if not lower.startswith(_SOURCE_FAILURE_PREFIXES):
+         return None
+-    return script_failed_notice(job_name, job_id, _vetted_detail(text))
++    # The runner's fixed head carries the exit code ("Script exited with code 3"); without it the
++    # notice would say only that the script "did not finish successfully" -- true, and useless.
++    return script_failed_notice(job_name, job_id, _vetted_detail(text) or runner_fixed_head(text), stage)
+ 
+ 
+ def blocked_config_notice(job_name: str, reason: str) -> str:
+diff --git a/cron/scheduler_pregate.py b/cron/scheduler_pregate.py
+index f037a48c10..0c866b6db8 100644
+--- a/cron/scheduler_pregate.py
++++ b/cron/scheduler_pregate.py
+@@ -77,6 +77,17 @@ def run_pre_agent_gates(job: dict, job_id: str, job_name: str, extra_prompt: Opt
+             job, script_path, workdir=s._resolve_job_workdir(job, job_id), cancel_event=cancel_event)
+     if prerun_script is not None and script_path:
+         ran_ok, output = prerun_script
++        if not ran_ok:
++            # The data step failed, so the model has no data. Asking it to "report this" is an
++            # invitation to invent: a 2026-12-12 briefing whose script exited 3 was answered with
++            # an unrelated sentence, no call went out, and the run was recorded ok. The run is
++            # broken; say so in the runner's own fixed words and never start the turn.
++            # The words it did write still leave: when only the audio step broke, the briefing
++            # itself is fine and he should be able to read what he would have heard.
++            words = s._script_words(output)
++            if words:
++                job["_script_text"] = words
++            return s._script_failure_result(job_name, job_id, output), None, None
+         if ran_ok and (not output or not s._parse_wake_gate(output)) and staged:
+             # A definitive script suppression: nothing will be admitted, so the firer itself commits
+             # the monitor change it observed (under its claim and baseline), as main stores it.
+diff --git a/cron/scheduler_script.py b/cron/scheduler_script.py
+index f238f6c0c5..36e524bb98 100644
+--- a/cron/scheduler_script.py
++++ b/cron/scheduler_script.py
+@@ -452,6 +452,7 @@ def _script_argv(
+ def _run_job_script(
+     script_path: str, workdir: Optional[str] = None,
+     cancel_event: Optional[_CancelEventLike] = None, interpreter: Optional[str] = None,
++    extra_env: Optional[dict[str, str]] = None,
+ ) -> tuple[bool, str]:
+     """Execute a cron job's script and return ``(success, output)``; on failure *output* is the
+     error message for the LLM to report. Env goes through ``build_subprocess_env`` (SECURITY.md
+@@ -504,6 +505,10 @@ def _run_job_script(
+         # env itself — no raw copy at the spawn site (test_subprocess_env_guard).
+         env = build_subprocess_env(strip_launch_profile=True)
+         env.update(env_overlay)
++        # Per-run runtime data (this fire's slot, how late it is), never configuration: a script
++        # that speaks to the user has to be able to say the same thing the runner's copy says.
++        if extra_env:
++            env.update(extra_env)
+         # Subprocess cwd only (default: scripts-dir parent). NEVER os.chdir() the process.
+         # Use the job's workdir as the subprocess cwd when configured, otherwise default to the scripts-dir
+         # parent (back-compat). NEVER mutate the Python process cwd — that would leak into concurrent
+@@ -582,9 +587,13 @@ def _run_job_script_with_claim_heartbeat(
+     the stale-claim TTL; without a heartbeat another scheduler would re-dispatch the one-shot.
+     Recurring/unclaimed runs have no durable claim → no thread. The owner is captured from the
+     dispatched job, never re-read, so a stale runner cannot extend a replacement owner's claim."""
++    from cron.delivery_lateness import late_script_env
++
++    slot_env = late_script_env(job)
++
+     def run() -> tuple[bool, str]:
+         return _run_job_script(script_path, workdir=workdir, cancel_event=cancel_event,
+-                               interpreter=job.get("interpreter"))
++                               interpreter=job.get("interpreter"), extra_env=slot_env)
+ 
+     schedule = job.get("schedule")
+     claim = job.get("run_claim")
+diff --git a/tests/cron/test_script_failure_ends_run.py b/tests/cron/test_script_failure_ends_run.py
+new file mode 100644
+index 0000000000..9f246267a5
+--- /dev/null
++++ b/tests/cron/test_script_failure_ends_run.py
+@@ -0,0 +1,223 @@
++"""A pre-run script that exits non-zero ends the run; it never becomes a prompt.
++
++Field failure 2026-12-12: the morning briefing's data script exited 3, the runner handed the
++model a ``## Script Error`` block and told it to report the failure, the model answered with an
++invented sentence, no call went out, and the job record said ``ok``. These tests pin the
++structural fix: failed script -> failed run, fixed notice naming the exit code and the stage,
++no model turn. Plus the lateness stamp that keeps a catch-up from reading as an on-time run.
++"""
++
++import sys
++from datetime import datetime, timedelta, timezone, UTC
++from pathlib import Path
++
++import pytest
++
++sys.path.insert(0, str(Path(__file__).parent.parent.parent))
++
++PST = timezone(timedelta(hours=-8))
++
++
++@pytest.fixture
++def cron_env(tmp_path, monkeypatch):
++    """Isolated cron environment with a temp HERMES_HOME."""
++    hermes_home = tmp_path / ".hermes"
++    hermes_home.mkdir()
++    (hermes_home / "cron").mkdir()
++    (hermes_home / "cron" / "output").mkdir()
++    (hermes_home / "scripts").mkdir()
++    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
++
++    import cron.jobs as jobs_mod
++
++    monkeypatch.setattr(jobs_mod, "HERMES_DIR", hermes_home)
++    monkeypatch.setattr(jobs_mod, "CRON_DIR", hermes_home / "cron")
++    monkeypatch.setattr(jobs_mod, "JOBS_FILE", hermes_home / "cron" / "jobs.json")
++    monkeypatch.setattr(jobs_mod, "OUTPUT_DIR", hermes_home / "cron" / "output")
++    return hermes_home
++
++
++def _failing_script(cron_env, body=("print('BRIEFING PARTLY BROKEN')\n"
++                                   "print('STAGE: audio')\n"
++                                   "raise SystemExit(3)")):
++    # A .py script keeps the test off the managed-store interpreter path; the shell wrapper
++    # the live job uses is exercised end-to-end, not here.
++    path = cron_env / "scripts" / "brief.py"
++    path.write_text(body + "\n")
++    return path
++
++
++class TestFailedScriptEndsTheRun:
++    def test_failed_script_fails_the_run_and_never_starts_the_model(self, cron_env, monkeypatch):
++        _failing_script(cron_env)
++        from cron import scheduler
++
++        # Execute in-process: the gateway dispatch path would spawn runtime discovery, which is
++        # neither what this test measures nor runnable under the isolated home.
++        monkeypatch.setattr("cron.scheduler_authority.job_executes_in_gateway", lambda _job: False)
++        # On a sealed-payload install (a manifest.json beside ~/.hermes) build_subprocess_env
++        # probes the REAL manifest to find the launcher dir, which the isolated home forbids.
++        monkeypatch.setattr("terminal_backends.local._HERMES_BIN_DIR", None)
++        # The live-system guard inspects every subprocess spawn and asks which launchers count as
++        # "hermes", which reads the host payload manifest. Answer it without the disk.
++        monkeypatch.setattr("gateway.status.cli_launcher_names", lambda: frozenset({"hermes"}))
++
++        def _no_model(*_a, **_k):
++            raise AssertionError("the model must not run when the data script failed")
++
++        monkeypatch.setattr(scheduler, "_construct_cron_agent", _no_model)
++        job = {
++            "id": "fail0001",
++            "name": "Morning voice briefing",
++            "prompt": "Call him with the briefing.",
++            "script": "brief.py",
++            # Pin the interpreter: without one, a POSIX managed-store install resolves the
++            # dependency venv from the host's manifest.json, which the isolated home forbids.
++            "interpreter": sys.executable,
++            "schedule_display": "0 7 * * *",
++        }
++        success, output, _final_response, error = scheduler.run_job(job)
++
++        assert success is False, "a non-zero script exit must mark the run failed"
++        assert "Script exited with code 3" in (error or ""), error
++        assert "NOT run" in output, output
++
++    def test_notice_names_the_exit_code_and_the_declared_stage(self):
++        from cron.scheduler import _summarize_cron_failure_for_delivery
++
++        text = "Script exited with code 3\nstdout:\nHEADLINE: secret-ish line\nSTAGE: audio\n"
++        notice = _summarize_cron_failure_for_delivery(
++            {"id": "6c3ed1007e05", "name": "Morning voice briefing"}, text)
++
++        assert "Script exited with code 3 (audio stage)" in notice, notice
++        assert "No model was invoked" in notice, notice
++        # The captured output itself never leaves the host.
++        assert "HEADLINE" not in notice, notice
++
++    def test_declared_stage_refuses_anything_that_could_carry_a_secret(self):
++        from cron.scheduler_failure_copy import declared_stage
++
++        assert declared_stage("STAGE: audio") == "audio"
++        assert declared_stage("STAGE: briefing directory") == "briefing directory"
++        assert declared_stage("STAGE: sk-AbC123xyz") == ""
++        assert declared_stage("STAGE: $HOME/.env") == ""
++
++
++class TestLateDeliveryIsSaidOutLoud:
++    def test_late_note_says_how_late_and_when_it_was_due(self):
++        from cron.delivery_lateness import late_delivery_note
++
++        job = {"_scheduled_instant": "2026-12-12T07:00:00-08:00"}
++        note = late_delivery_note(job, datetime(2026, 12, 12, 11, 2, tzinfo=PST))
++        assert note == "⏰ Late: this ran 4h 2m after its 07:00 slot (delivered 11:02).", note
++
++    def test_a_few_minutes_late_says_nothing(self):
++        from cron.delivery_lateness import late_delivery_note
++
++        job = {"_scheduled_instant": "2026-12-12T07:00:00-08:00"}
++        assert late_delivery_note(job, datetime(2026, 12, 12, 7, 14, tzinfo=PST)) == ""
++
++    def test_a_manual_run_is_never_late(self):
++        from cron.delivery_lateness import late_delivery_note
++
++        assert late_delivery_note({"id": "manual", "execution_id": ""}) == ""
++
++    def test_the_delivered_text_carries_the_note(self, cron_env):
++        from cron.scheduler import _compose_run_delivery
++
++        due = datetime.now(UTC) - timedelta(hours=4)
++        job = {"id": "late0001", "name": "Morning voice briefing",
++               "_scheduled_instant": due.isoformat()}
++        text, *_ = _compose_run_delivery(
++            job, success=True, error=None,
++            final_response="You have a one o'clock appointment by video.", output_file=None)
++        assert text.startswith("⏰ Late: this ran 4h after its"), text
++        assert text.endswith("You have a one o'clock appointment by video."), text
++
++    def test_a_silent_run_stays_silent(self, cron_env):
++        """The lateness stamp must never turn a suppressed run into a delivery."""
++        from cron.scheduler import _compose_run_delivery
++
++        job = {"id": "late0002", "name": "Morning voice briefing",
++               "_scheduled_instant": (datetime.now(UTC) - timedelta(hours=4)).isoformat()}
++        text, *_ = _compose_run_delivery(
++            job, success=True, error=None, final_response="[SILENT]", output_file=None)
++        assert text.strip() == "[SILENT]", text
++
++
++class TestTheWordsGoOutAsText:
++    """The briefing arrives as text too: same words as the voice, no retelling.
++
++    Field gap 2026-12-12: he got the call, hung up before listening, and nothing was left to
++    read. A voice-only briefing is a single point of failure for someone who may not be able to
++    answer the phone, so the script's own words are what the chat shows.
++    """
++
++    WORDS = ("There is an open base event in person today. Two messages are waiting on a reply. "
++             "You have a one o'clock appointment by video.")
++
++    def test_the_script_words_are_delivered_not_the_turns_retelling(self, cron_env):
++        from cron.scheduler import _compose_run_delivery
++
++        job = {"id": "text0001", "name": "Morning voice briefing", "_script_text": self.WORDS}
++        text, *_ = _compose_run_delivery(
++            job, success=True, error=None,
++            final_response="Here is a summary of your morning, in my own words.", output_file=None)
++
++        assert text == self.WORDS, text
++
++    def test_a_script_without_words_still_delivers_the_turn(self, cron_env):
++        """Jobs that declare no words keep the old behaviour -- this must not change them."""
++        from cron.scheduler import _compose_run_delivery
++
++        job = {"id": "text0002", "name": "Some other job"}
++        text, *_ = _compose_run_delivery(
++            job, success=True, error=None, final_response="Done: 3 files synced.",
++            output_file=None)
++
++        assert text == "Done: 3 files synced.", text
++
++    def test_a_broken_audio_step_costs_the_voice_never_the_words(self, cron_env):
++        """Exit 3 means the audio failed, not the briefing: the words still reach him."""
++        from cron.scheduler import _compose_run_delivery
++
++        job = {"id": "text0003", "name": "Morning voice briefing", "_script_text": self.WORDS}
++        text, *_ = _compose_run_delivery(
++            job, success=False, error="Script exited with code 3\nstdout:\nSTAGE: audio",
++            final_response="", output_file=None)
++
++        assert "failed" in text.lower(), text
++        assert self.WORDS in text, text
++        # The notice first, the briefing under it.
++        assert text.index("failed") < text.index("open base event"), text
++
++    def test_the_words_come_out_of_the_script_that_ran(self, cron_env, monkeypatch):
++        """End to end through run_job: the block the script printed is what gets composed."""
++        (cron_env / "scripts" / "brief.py").write_text(
++            "print('HEADLINE: an open base event today')\n"
++            f"print('SCRIPT:')\nprint({self.WORDS!r})\nprint('END SCRIPT')\n"
++            "raise SystemExit(3)\n")
++        from cron import scheduler
++
++        monkeypatch.setattr("cron.scheduler_authority.job_executes_in_gateway", lambda _job: False)
++        monkeypatch.setattr("terminal_backends.local._HERMES_BIN_DIR", None)
++        monkeypatch.setattr("gateway.status.cli_launcher_names", lambda: frozenset({"hermes"}))
++        job = {"id": "text0004", "name": "Morning voice briefing", "prompt": "Brief him.",
++               "script": "brief.py", "interpreter": sys.executable,
++               "schedule_display": "0 7 * * *"}
++
++        success, _output, _final, error = scheduler.run_job(job)
++
++        assert success is False, "the audio step failed, so the run failed"
++        assert "Script exited with code 3" in (error or ""), error
++        assert job.get("_script_text") == self.WORDS, job.get("_script_text")
++
++    def test_only_a_declared_block_counts(self):
++        """A 'SCRIPT:' inside a sentence is not a block; no block, no words."""
++        from cron.scheduler import _script_words
++
++        assert _script_words("no block here\n") == ""
++        assert _script_words("see the SCRIPT: marker\nEND SCRIPT\n") == ""
++        assert _script_words("SCRIPT:\nhello\nEND SCRIPT\n") == "hello"
++        # Trailing stage lines after the block (the shell wrapper's failure path) are ignored.
++        assert _script_words("SCRIPT:\nhello\nEND SCRIPT\nSTAGE: audio\n") == "hello"
+
+-- 
+2.54.0 (Apple Git-157)

@@ -171,7 +171,7 @@ and the other profiles, which is where the real relief on an 8 GB machine comes 
   tokens; never two hosts on the same tokens.
 - **Dashboard (:9119)** — a web surface over a PTY; follows whichever gateway serves his bots.
 - **WebUI / Hermex (:8787)** — same; the iPhone reaches it over Tailscale either way.
-- **TencentDB memory stores (:8420 default, :8421 ttrpg, :8422 ssdi)** — Node + tsx, portable.
+- **TencentDB memory stores (:8420 default, :8421 ttrpg, :8422 case-support)** — Node + tsx, portable.
   A store belongs to its profile, so it moves with its profile and not separately. Note that the
   store on :8421 is the TTRPG one and therefore follows whatever the TTRPG decision is.
 - **LLM router (:8430)** — Python fallback router for memory extraction; portable.
@@ -279,7 +279,7 @@ sweep is evidence, not a blind spot. The box has never been on this network.
    wrote, and only then the profiles. `provision.sh` prints its plan and touches nothing until
    given `--apply`; it refuses a non-Linux host and a non-Debian distro.
    Profiles move one at a time: `hermes profile export <name>` on the Mac, import on the B100,
-   then rewrite every absolute `/Users/chriscoon` path to `/home/chriscoon` — the MCP server
+   then rewrite every absolute `$HOME` path to `/home/chriscoon` — the MCP server
    command, the bridge working directory and the external skills directory all carry absolute
    paths and fail silently if missed. Stop that profile's gateway on the Mac in the same step,
    never after.

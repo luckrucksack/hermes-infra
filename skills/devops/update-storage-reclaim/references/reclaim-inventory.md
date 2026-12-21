@@ -171,7 +171,7 @@ expectations, never as a substitute for measuring.
   the stealth browser and forces a re-download. Check before you act.
 - **`~/.hermes/{config.yaml,.env,skills,plugins,profiles,state.db}`** — agent
   state and secrets. Never part of a space sweep.
-- **All user data** — `~/ssdi_case`, `~/ttrpg_gm`, `~/workspace`, `~/Documents`,
+- **All user data** — `~/case-support-docs`, `~/ttrpg_gm`, `~/workspace`, `~/Documents`,
   `~/Desktop`, the Photos library, `~/Library/Messages` and its `Attachments`,
   and `~/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings`.
   Voice Memos and Messages attachments are the two elephants that look like

@@ -50,7 +50,7 @@ Each exclusion in `~/.hermes/recovery-excludes.txt` names where the thing still 
 
 **Irreplaceable, and only in this copy.** This is the list that matters:
 
-    ~/ssdi_case                 the SSDI case file, evidence and deadlines
+    ~/case-support-docs                 the case-support case file, evidence and deadlines
     ~/workspace/cratedoctor     git repo with NO remote - local history only
     ~/Coding                    git repo with NO remote
     ~/workspace/electrum-archive, ~/workspace/*.md notes
@@ -129,17 +129,17 @@ remote (`rclone config`, new remote named `gdrive`, type drive, scope drive), pu
 
     restic restore latest --target ~/restore
 
-**1. SSDI material and deadlines (do this first).**
+**1. case-support material and deadlines (do this first).**
 
-    restic restore latest --target ~/restore --include /Users/chriscoon/ssdi_case
-    cp -a ~/restore/Users/chriscoon/ssdi_case ~/ssdi_case
+    restic restore latest --target ~/restore --include $HOME/case-support-docs
+    cp -a ~/restore$HOME/case-support-docs ~/case-support-docs
 
 Nothing needs to start for this. It is the case file, and it is readable as soon
 as it is on disk.
 
 **2. Book editing.**
 
-    restic restore latest --target ~/restore --include /Users/chriscoon/workspace/book-editor
+    restic restore latest --target ~/restore --include $HOME/workspace/book-editor
     git clone https://github.com/luckrucksack/book-editor   # then copy back any
                                                             # file the clone lacks
 
@@ -150,11 +150,11 @@ restore is the safety net for anything uncommitted.
 
     brew install --cask hermes        # or: curl -fsSL https://hermes-agent.nousresearch.com/install.sh | sh
     restic restore latest --target ~/restore \
-      --include /Users/chriscoon/.hermes --include /Users/chriscoon/.config \
-      --include /Users/chriscoon/Library/LaunchAgents
-    cp -a ~/restore/Users/chriscoon/.hermes/. ~/.hermes/
-    cp -a ~/restore/Users/chriscoon/.config/. ~/.config/
-    cp -a ~/restore/Users/chriscoon/Library/LaunchAgents/. ~/Library/LaunchAgents/
+      --include $HOME/.hermes --include $HOME/.config \
+      --include $HOME/Library/LaunchAgents
+    cp -a ~/restore$HOME/.hermes/. ~/.hermes/
+    cp -a ~/restore$HOME/.config/. ~/.config/
+    cp -a ~/restore$HOME/Library/LaunchAgents/. ~/Library/LaunchAgents/
     hermes --version
     hermes gateway start
 
@@ -310,7 +310,7 @@ Grouping by tag is what stops a `state` run from evicting the `critical` one.
 
 **It must not carry what can be re-fetched.** The exclude list is the whole of
 that rule, and it is matched against absolute paths, so every path in it has to
-be written the way this Mac spells it (`/Users/chriscoon/...`). An earlier
+be written the way this Mac spells it (`$HOME/...`). An earlier
 version used a `/home/chriscoon/` prefix throughout, so none of its 52 lines
 matched anything, and the copy carried 1.5 GB of old config backups plus 1.4 GB
 of per-profile caches and node runtimes it had been told to leave out. With the

@@ -19,7 +19,7 @@ Exit 3 = the store or sidecar is unreachable.
 
 | Dependency | Where it comes from | Used by |
 | --- | --- | --- |
-| `~/.memory-tencentdb/memory-tdai/vectors.db` | sidecar data dir; `$MEMORY_STORE_DB` overrides (profile stores: `~/.memory-tencentdb/{ssdi,ttrpg}-memory/`) | every script |
+| `~/.memory-tencentdb/memory-tdai/vectors.db` | sidecar data dir; `$MEMORY_STORE_DB` overrides (profile stores: `~/.memory-tencentdb/{case-support,ttrpg}-memory/`) | every script |
 | `l1_records(record_id, content, type, priority, scene_name, metadata_json, timestamp_start)` | sidecar schema | supersede, live_rows, eval |
 | `l1_fts(record_id, …, metadata_json UNINDEXED)` | sidecar FTS5 index | live_rows search, keyword recall |
 | `l1_vec` / `l0_vec` + `*_rowids` (sqlite-vec, 2048-dim float32) | sidecar vector index | recall (currently dead, see embedding-health) |

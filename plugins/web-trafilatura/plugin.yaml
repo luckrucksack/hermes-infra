@@ -1,0 +1,7 @@
+name: web-trafilatura
+version: 1.0.0
+description: "Trafilatura web extraction — open-source, self-hosted boilerplate removal. No API key required; the trafilatura Python package is an optional dependency."
+author: NousResearch
+kind: backend
+provides_web_providers:
+  - trafilatura

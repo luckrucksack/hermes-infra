@@ -1,0 +1,105 @@
+# Exclude list for recovery-backup (restic).
+# Rule of the recovery baseline: if a thing can be re-fetched or re-built from a
+# public source with no local input, it does not belong in the off-machine copy.
+# Patterns are restic patterns, matched against the full path.
+#
+# The upload is the bottleneck on this machine (~0.25 MB/s up through rclone's
+# shared Google client_id), so anything already off-machine elsewhere is left
+# out on purpose. Each exclusion below names where the thing still exists.
+
+# --- Hermes install and re-installable tooling -----------------------------
+$HOME/.hermes/hermes-agent
+$HOME/.hermes/installs
+$HOME/.hermes/node
+$HOME/.hermes/tools
+$HOME/.hermes/lsp
+$HOME/.hermes/models
+$HOME/.hermes/venvs
+$HOME/.hermes/environments
+$HOME/.hermes/runtime
+$HOME/.hermes/bootstrap-cache
+$HOME/.hermes/webui
+$HOME/.hermes/camofox-browser
+$HOME/.hermes/camofox-profiles
+$HOME/.hermes/searxng-src
+$HOME/.hermes/searxng-venv
+$HOME/.hermes/cache
+$HOME/.hermes/logs
+$HOME/.hermes/audio_cache
+$HOME/.hermes/attachments
+$HOME/.hermes/.disk_reserve
+$HOME/.hermes/.hermes
+
+# --- Hermes bin: the scripts are ours, the downloaded binaries are not -----
+$HOME/.hermes/bin/uv
+$HOME/.hermes/bin/uvx
+$HOME/.hermes/bin/bws
+$HOME/.hermes/bin/tirith
+$HOME/.hermes/bin/__pycache__
+
+# --- The password that unlocks this repository must not travel inside it ---
+$HOME/.hermes/.restic-password
+
+# --- Live session stores: captured by the "state" tier as VACUUM INTO
+# --- snapshots.
+$HOME/.hermes/state.db
+$HOME/.hermes/profiles/*/state.db
+$HOME/.hermes/sessions
+
+# --- The pre-update tarball pile. It is a set of OLDER copies of the same
+# --- state, it is already off-machine in Drive, and it is the concentrated
+# --- credential risk this baseline exists to remove. The credentials inside it
+# --- are preserved (encrypted) in ~/.hermes/secret-vault/.
+$HOME/.hermes/backups
+
+# --- Other rebuildable trees ------------------------------------------------
+$HOME/.cache
+$HOME/.local
+$HOME/.nvm
+$HOME/.cargo
+$HOME/.cpanm
+$HOME/.npm
+$HOME/.pm2
+$HOME/.cua-driver
+$HOME/.antigravity-ide
+$HOME/.ttrpg_gm
+$HOME/.config/opencode
+$HOME/.gemini
+$HOME/Applications
+$HOME/Library/Application Support/FoundryClient
+$HOME/Library/Application Support/Codex
+$HOME/Library/Application Support/Google
+$HOME/Library/Caches
+$HOME/GoogleDrive
+
+# --- Per-profile rebuildable trees. Each profile keeps its own copy of the
+# --- Hermes cache (pruned turns, web pages, model and tool metadata) and, where
+# --- it runs a node-based tool, its own node runtime. Both are re-fetched by
+# --- the profile on first use; neither holds anything typed or produced here.
+$HOME/.hermes/profiles/*/cache
+$HOME/.hermes/profiles/*/node
+
+# --- Model weights and audio corpora inside repos ---------------------------
+$HOME/workspace/dj-set-maker/models
+$HOME/workspace/dj-set-maker/.venv
+$HOME/Music
+
+# --- Generic noise ----------------------------------------------------------
+**/node_modules
+**/.venv
+**/venv
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/*.pyc
+**/.DS_Store
+**/*.log
+**/logs
+**/build
+**/dist
+**/.tox
+**/*.tmp
+**/*.lock
+**/*.wal
+**/*-shm

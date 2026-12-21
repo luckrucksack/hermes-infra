@@ -86,7 +86,7 @@ that still does tool calling** (L2/L3 scene/persona run file read/write/edit too
   strength. As a CHAT model it would be a real downgrade from v4-flash: keep
   it on background/fallback duty, not the front line.
 - **Local (Ollama) is the privacy play** — zero rate limits, nothing leaves the
-  machine (matters for the ssdi legal/medical store), but an 8 GB M1 running the
+  machine (matters for the case-support legal/medical store), but an 8 GB M1 running the
   full stack caps you at ~7–8B Q4 and competes for RAM; Groq wins on this box.
 - **OpenAI has no permanent free production tier** — signup credits died; the
   remaining "free" is an opt-in program gifting daily tokens in exchange for

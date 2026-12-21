@@ -62,7 +62,7 @@ BOT_NOTES = {
     "music": "DJ set maker and mashup products (~/workspace/dj-set-maker) plus the "
              "YouTube Music bridge. Apple Music is permanently banned here.",
     "research": "Web research and deep dives with source vetting. Cost-first, zero bloat.",
-    "ssdi": "SSDI/SSI advocate: claim and appeal strategy, SSA forms, medical evidence, "
+    "case-support": "case-support/SSI advocate: claim and appeal strategy, SSA forms, medical evidence, "
             "deadline tracking, hearing prep.",
     "ttrpg": "AI Game Master for the TTRPG campaign. Foundry VTT bridge on :30000, "
              "campaign repo ~/ttrpg_gm, isolated memory store.",
@@ -75,7 +75,7 @@ SERVICE_HINTS = {
           "Webapp bundle is NOT served here) — Chris's daily chat surface",
     8420: "memory store gateway (default profile)",
     8421: "memory store gateway (ttrpg)",
-    8422: "memory store gateway (ssdi)",
+    8422: "memory store gateway (case-support)",
     8430: "LLM router — 3-deep chain for memory extraction",
     9377: "camofox stealth browser",
     8080: "searxng self-hosted search",
@@ -762,7 +762,7 @@ def render(state: dict) -> str:
     a("## Services")
     a("")
     a("Probed live at generation time. `down` is not automatically a fault — several are")
-    a("spawned on demand (the ttrpg and ssdi memory stores start when their profile runs).")
+    a("spawned on demand (the ttrpg and case-support memory stores start when their profile runs).")
     a("")
     for svc in state["services"]:
         a(f"- **:{svc['port']}** — {'UP' if svc['up'] else 'down'} — {svc['role']}")

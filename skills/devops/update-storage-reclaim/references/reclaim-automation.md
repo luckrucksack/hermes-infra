@@ -317,7 +317,7 @@ audio, the same command the live `stt.providers.metal.command` wrapper issues.
   twin), Spotlight `.store.db`/`store.db` 50.3 MB, Keychain `keychain-2.db`
   44.8 MB, `~/.local/bin/agy` 297.8 MB, `Photos.sqlite` 28.6 MB,
   `ids-query.db` 23.7 MB, and `state.db` for the music (250.7 MB),
-  extremophilia-actual-play (40.1 MB), ssdi (23.0 MB) and book-editor profiles.
+  extremophilia-actual-play (40.1 MB), case-support (23.0 MB) and book-editor profiles.
 
 **The swap path on this build is `/System/Volumes/VM`, not `/private/var/vm`.**
 `/private/var/vm` contains only `sleepimage` (2 GiB); listing `swapfile*` there

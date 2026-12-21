@@ -1,0 +1,77 @@
+From: luckrucksack <120098804+luckrucksack@users.noreply.github.com>
+Subject: [PATCH] desktop: flush a typed chat draft when the app is backgrounded
+
+Field failure 2026-12-13: an hour of typed text vanished. The composer persists a
+draft on a 400 ms debounce plus a rAF, and flushes on beforeunload and pagehide.
+iOS fires neither when the user switches apps: it fires visibilitychange with the
+document hidden, then may jettison the webview later. Everything typed inside the
+debounce window before backgrounding was therefore never written, and a chat the
+OS reclaimed came back empty.
+
+A visibilitychange listener now flushes the same pending persist when the document
+becomes hidden, and is removed with the others. The test types without letting the
+rAF run, hides the document, dispatches the event, and asserts both the session
+draft and localStorage carry the text.
+
+Built against v1.0.4 (3158e0779add), which changed use-composer-draft.ts under this
+hunk (advanceMainDraftGeneration, mainComposerScope, attachEditor) but not the test.
+
+Hermes-Patch-Marker: apps/desktop/src/app/chat/composer/hooks/use-composer-draft.ts:document.addEventListener('visibilitychange', flushWhenHidden)
+
+---
+diff --git a/apps/desktop/src/app/chat/composer/hooks/use-composer-draft.persist-window.test.tsx b/apps/desktop/src/app/chat/composer/hooks/use-composer-draft.persist-window.test.tsx
+index 4afb3c2aa6..264776186a 100644
+--- a/apps/desktop/src/app/chat/composer/hooks/use-composer-draft.persist-window.test.tsx
++++ b/apps/desktop/src/app/chat/composer/hooks/use-composer-draft.persist-window.test.tsx
+@@ -126,6 +126,22 @@ describe('useComposerDraft — the draft stash window starts at the keystroke',
+     expect(takeSessionDraft(SCOPE).text).toBe('hello closing')
+   })
+ 
++  it('stashes the latest keystroke when the app is backgrounded (iOS fires no pagehide)', () => {
++    stashSessionDraft(SCOPE, 'hello', [])
++    const { getByTestId } = render(<Harness />)
++    const typed = editorText(getByTestId('editor'))
++
++    // Typed, and not even the rAF flush has run: only the DOM has the text.
++    typed.appendData(' backgrounded')
++    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
++    document.dispatchEvent(new Event('visibilitychange'))
++    visibility.mockRestore()
++
++    expect(takeSessionDraft(SCOPE).text).toBe('hello backgrounded')
++    // And on disk before the app can be reclaimed: the whole point of the flush.
++    expect(window.localStorage.getItem('hermes:composer-drafts:v4') ?? '').toContain('hello backgrounded')
++  })
++
+   it('does not write a draft another window sent back when this untouched window closes', () => {
+     stashSessionDraft(SCOPE, 'sent from the other window', [])
+     render(<Harness />)
+diff --git a/apps/desktop/src/app/chat/composer/hooks/use-composer-draft.ts b/apps/desktop/src/app/chat/composer/hooks/use-composer-draft.ts
+index cd2a8a31a5..8e6247c96b 100644
+--- a/apps/desktop/src/app/chat/composer/hooks/use-composer-draft.ts
++++ b/apps/desktop/src/app/chat/composer/hooks/use-composer-draft.ts
+@@ -970,9 +970,24 @@ export function useComposerDraft({
+     window.addEventListener('beforeunload', flushPendingDraftPersist)
+     window.addEventListener('pagehide', flushPendingDraftPersist)
+ 
++    // iOS never fires pagehide or beforeunload when the user switches apps: it
++    // fires visibilitychange (hidden) and may later jettison the tab/webview
++    // outright. Without this flush, anything typed inside the debounce window
++    // before backgrounding is never written, and a chat the OS reclaims while
++    // the user is reading a page elsewhere comes back empty. Flush on the way
++    // out, so the draft is on disk before the app can be taken away.
++    const flushWhenHidden = () => {
++      if (document.visibilityState === 'hidden') {
++        flushPendingDraftPersist()
++      }
++    }
++
++    document.addEventListener('visibilitychange', flushWhenHidden)
++
+     return () => {
+       window.removeEventListener('beforeunload', flushPendingDraftPersist)
+       window.removeEventListener('pagehide', flushPendingDraftPersist)
++      document.removeEventListener('visibilitychange', flushWhenHidden)
+       flushPendingDraftPersist()
+     }
+   }, [syncDraftFromEditor])

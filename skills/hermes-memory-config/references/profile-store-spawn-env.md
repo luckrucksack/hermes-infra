@@ -2,7 +2,7 @@
 
 ## Profile stores: the spawn env is the parent's, not the profile's (verified 2026-09-25)
 
-Only the DEFAULT store is launchd-supervised. A profile store (ttrpg :8421, ssdi :8422)
+Only the DEFAULT store is launchd-supervised. A profile store (ttrpg :8421, case-support :8422)
 is spawned ON DEMAND by the plugin's `GatewaySupervisor`, which does
 `env = os.environ.copy()` — it passes the *Hermes process's* environment and adds only
 port/host. It does NOT read the profile `.env`.
@@ -77,14 +77,14 @@ curl -s http://127.0.0.1:8420/health | python3 -c "import json,sys;d=json.load(s
 tail -5 ~/.hermes/logs/memory_tencentdb/gateway.stdout.log | grep 'run() start'
 ```
 
-Profile stores (ttrpg :8421, ssdi :8422) must be killed individually — they restart
+Profile stores (ttrpg :8421, case-support :8422) must be killed individually — they restart
 on-demand with the updated parent env. Note: orphaned gateway trees survive their parent's
 death (PPID → 1) still holding the port; kill by port (`lsof -ti :8421`) not just by PID.
 
 ## Belt-and-suspenders: explicit `llm:` block in every tdai-gateway.yaml
 
 Add an explicit `llm:` block to every `tdai-gateway.yaml` (per store: `memory-tdai/`,
-`ttrpg-memory/`, `ssdi-memory/`):
+`ttrpg-memory/`, `case-support-memory/`):
 
 ```yaml
 llm:

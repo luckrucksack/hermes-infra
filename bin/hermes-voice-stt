@@ -41,7 +41,7 @@ OUT="$2"
 LANG_CODE="${3:-en}"
 
 MODEL="$HOME/.hermes/models/whisper/ggml-large-v3-turbo-q5_0.bin"
-PROMPT="Hermes, SearXNG, Tailscale, Foundry, OpenCode, SSDI, DeepSeek, OpenRouter, launchd, camofox, webui, DeepInfra."
+PROMPT="Hermes, SearXNG, Tailscale, Foundry, OpenCode, case-support, DeepSeek, OpenRouter, launchd, camofox, webui, DeepInfra."
 FFMPEG=/opt/homebrew/bin/ffmpeg
 WHISPER=/opt/homebrew/bin/whisper-cli
 

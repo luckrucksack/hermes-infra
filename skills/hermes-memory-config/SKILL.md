@@ -141,8 +141,8 @@ When switching Hermes from one provider to another (e.g., DeepSeek native → Op
 **The TDAI LLM vars live in FOUR env files, and all four must change together** (verified 2026-10-25 while killing the last direct-DeepSeek calls):
 1. `~/.hermes/.env` — launchd default store (:8420)
 2. `~/.hermes/profiles/ttrpg/.env` — cloned at profile creation; independently stale
-3. `~/.hermes/profiles/ssdi/.env` — same
-4. `~/hermes-webui/.env` — the WebUI backend spawns profile gateways too and sources ONLY its own repo `.env`, NOT `~/.hermes/.env`; a webui-hosted ttrpg/ssdi session inherits stale provider env from here alone.
+3. `~/.hermes/profiles/case-support/.env` — same
+4. `~/hermes-webui/.env` — the WebUI backend spawns profile gateways too and sources ONLY its own repo `.env`, NOT `~/.hermes/.env`; a webui-hosted ttrpg/case-support session inherits stale provider env from here alone.
 
 Miss any one file and that spawn path keeps billing the old key. Each set has six vars to flip: `TDAI_LLM_{BASE_URL,API_KEY,MODEL}` + `MEMORY_TENCENTDB_LLM_{BASE_URL,API_KEY,MODEL}`. Update `.env` via `patch` in the terminal — the `patch`/`write_file` tools refuse credential stores.
 

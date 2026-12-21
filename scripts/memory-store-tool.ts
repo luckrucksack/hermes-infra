@@ -20,11 +20,11 @@
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
 
-const DB_PATH = process.env.MEMORY_STORE_DB ?? "/Users/chriscoon/.memory-tencentdb/memory-tdai/vectors.db";
+const DB_PATH = process.env.MEMORY_STORE_DB ?? "$HOME/.memory-tencentdb/memory-tdai/vectors.db";
 const MODEL = "gemini-embedding-001";
 const DIMS = 2048;
 const API = "https://generativelanguage.googleapis.com/v1beta/openai/embeddings";
-const sqliteVec = require("/Users/chriscoon/.memory-tencentdb/node_modules/sqlite-vec");
+const sqliteVec = require("$HOME/.memory-tencentdb/node_modules/sqlite-vec");
 
 async function openDb(writable = false) {
   const { DatabaseSync } = await import("node:sqlite");
@@ -97,7 +97,7 @@ async function cmdDeleteOrphans(db: any) {
 
 async function cmdReindex(db: any, key: string) {
   const { VectorStore } = await import(
-    "/Users/chriscoon/.memory-tencentdb/node_modules/@tencentdb-agent-memory/memory-tencentdb/src/core/store/sqlite.ts"
+    "$HOME/.memory-tencentdb/node_modules/@tencentdb-agent-memory/memory-tencentdb/src/core/store/sqlite.ts"
   );
   const store = new VectorStore(DB_PATH, DIMS);
   const init = store.init({ provider: "openrouter", model: MODEL, dimensions: DIMS });

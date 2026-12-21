@@ -1,0 +1,19 @@
+name: memory-dream-guard
+label: Memory Dream Guard
+kind: standalone
+version: 1.0.0
+description: >
+  Surfaces memory health on the first turn of every session and makes the
+  in-band memory-dream trigger real. memory-dream documented three trigger
+  layers, but only the weekly cron was wired: the boot job writes
+  ~/.hermes/memory-dream/due.flag and nothing ever read it, and the cron's
+  equality gate suppressed itself (verified 2026-11-10 — 9 days due, zero
+  passes, MEMORY.md at 99%). This plugin computes the same signals the guard
+  script uses (MEMORY.md chars vs budget, last_consolidated_at, due.flag) and
+  injects one line into the first user message of each session: an explicit
+  instruction to run the skill when due, a one-line status when healthy, so
+  staleness is visible before it becomes a failure. No LLM, no subprocess,
+  one bounded read per session, fail-open.
+author: Hermes
+provides_hooks:
+  - pre_llm_call

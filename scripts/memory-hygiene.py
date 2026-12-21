@@ -16,7 +16,7 @@ redact is read from DISCORD_BOT_TOKEN (env) or ~/.hermes/.env at runtime.
 """
 import json, os, re, sqlite3, shutil, subprocess, sys, datetime
 
-DB = "/Users/chriscoon/.memory-tencentdb/memory-tdai/vectors.db"
+DB = "$HOME/.memory-tencentdb/memory-tdai/vectors.db"
 BACKUP = DB + ".pre-hygiene-" + datetime.date.today().isoformat() + ".bak"
 TODAY = "2026-08-03"
 

@@ -17,7 +17,7 @@ RCLONE_ARGS="serve restic --stdio --b2-hard-delete --drive-chunk-size 16M --driv
 OPT=(-r "$RESTIC_REPOSITORY" --option "rclone.args=$RCLONE_ARGS")
 STAMP="$(date +%Y%m%d-%H%M%S)"
 TARGET="$HOME/.hermes/cache/scratch/recovery-drill/$STAMP"
-RESTORED="$TARGET/Users/chriscoon"
+RESTORED="$TARGET$HOME"
 RECORD="$HOME/.hermes/recovery-drill.json"
 ROUTER_PORT="${DRILL_ROUTER_PORT:-8431}"
 KEEP=0
@@ -47,10 +47,10 @@ say ""
 say "--- 2. restore the configuration layer ---"
 RESTORE_T0=$(date +%s)
 restic "${OPT[@]}" restore "$SNAP" --target "$TARGET" \
-  --include /Users/chriscoon/.hermes \
-  --include /Users/chriscoon/Library/LaunchAgents \
-  --include /Users/chriscoon/.config/rclone \
-  --include /Users/chriscoon/ssdi_case 2>&1 | tail -5
+  --include "$HOME/.hermes" \
+  --include "$HOME/Library/LaunchAgents" \
+  --include "$HOME/.config/rclone" \
+  --include "$HOME/case-support-docs" 2>&1 | tail -5
 RESTORE_SECS=$(( $(date +%s) - RESTORE_T0 ))
 
 RESTORED_HERMES="$RESTORED/.hermes"

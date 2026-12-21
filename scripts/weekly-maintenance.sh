@@ -15,7 +15,7 @@
 
 set -uo pipefail
 
-HH=/Users/chriscoon/.hermes
+HH=$HOME/.hermes
 GUARD="$HH/scripts/disk-guard.sh"
 DIGEST="$HH/scripts/memory-dream-digest.py"
 

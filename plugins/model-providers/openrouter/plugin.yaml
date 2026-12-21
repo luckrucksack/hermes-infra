@@ -1,0 +1,5 @@
+name: openrouter-usage-cost
+kind: model-provider
+version: 1.0.0
+description: OpenRouter profile that requests usage.include and records the provider-reported per-call cost
+author: chriscoon

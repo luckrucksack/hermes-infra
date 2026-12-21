@@ -211,6 +211,6 @@ IDs, not dollar amounts). See `references/store-pricing-research.md`.
   module catalog (Simulacrum, Noodlr, Familiar, FoundryAI, etc.)
 - `references/store-pricing-research.md` — JSON-LD price extraction
   for foundryvtt.store
-- `/Users/chriscoon/ttrpg_gm/docs/ttrpg-gm-architecture-2026-08-27.md`
+- `$HOME/ttrpg_gm/docs/ttrpg-gm-architecture-2026-08-27.md`
   — previous architecture document (Bot Mode + NPC bots + Foundry +
   TencentDB)

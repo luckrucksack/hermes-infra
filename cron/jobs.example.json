@@ -1,0 +1,21 @@
+{
+  "_note": "Sanitized cron template. One-shot jobs, job IDs, runtime state, and delivery targets removed.",
+  "jobs": [
+    {
+      "name": "memory-dream weekly fallback",
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 6 * * 0",
+        "display": "every sunday 6am"
+      },
+      "enabled": true,
+      "deliver": "PLACEHOLDER_DELIVERY_TARGET",
+      "script": "weekly-maintenance.sh",
+      "prompt": "Memory consolidation pass (memory-dream skill) \u2014 you were woken because the weekly guard reports a pass is due. Follow the skill: consolidate builtin memory (~/.hermes/memories/MEMORY.md and USER.md) \u2014 merge duplicates, prune stale/contradicted entries, convert relative dates to absolute \u2014 in ONE atomic batch per target. Then run should-dream.sh mark. If the TDAI store also looks due (per the skill: high L1 near-duplicates or embedding drift), do a read-only orient and report it rather than mutating. Reply with a one-line summary of what changed, or 'memory already tight' if a pass proved unnecessary. The pre-run output now ends with a weekly disk sweep: if it freed something worth mentioning, fold that into the same one-line summary; if it did not, say nothing about it.",
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "skills": [
+        "memory-dream"
+      ]
+    }
+  ]
+}

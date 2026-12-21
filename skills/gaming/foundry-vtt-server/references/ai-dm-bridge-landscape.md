@@ -117,7 +117,7 @@ registers `mcp_foundry_*`. Pass the password as `"${MCP_FOUNDRY_PASSWORD}"`
 server calls `dotenv.config()`, which reads `.env` from its *cwd* — the repo
 `.env` carried `LOG_LEVEL=INFO`, which the package's lowercase enum rejects,
 so the process exited with an opaque "Connection closed". Fix: pin
-`cwd: /Users/chriscoon/ttrpg_gm/bridge` in the `mcp_servers.foundry` block and
+`cwd: $HOME/ttrpg_gm/bridge` in the `mcp_servers.foundry` block and
 keep stray vars out of that `.env`. Verify with
 `hermes mcp test foundry --profile ttrpg` — it must list all `mcp_foundry_*`
 tools (33 as of the 1.5.2 audit; the count can drift with the package).

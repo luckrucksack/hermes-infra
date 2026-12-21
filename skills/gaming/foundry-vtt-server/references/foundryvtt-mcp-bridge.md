@@ -84,7 +84,7 @@ only lowercase, so `INFO` killed the process before the handshake.
 
 Two-part fix (do both):
 
-1. Pin `cwd: /Users/chriscoon/ttrpg_gm/bridge` in the `mcp_servers.foundry`
+1. Pin `cwd: $HOME/ttrpg_gm/bridge` in the `mcp_servers.foundry`
    block — the bridge never inherits an arbitrary directory again.
 2. `LOG_LEVEL=INFO` → `info` in the repo `.env` (nothing in the repo reads that
    variable; it was orphaned and only ever a trap).

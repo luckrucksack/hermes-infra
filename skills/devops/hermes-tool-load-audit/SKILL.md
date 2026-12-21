@@ -30,7 +30,7 @@ Run `scripts/surface_probe.py` with the bootstrapped runtime (plain `python3` ca
 
 ```bash
 PY=~/.hermes/tools/python-3.14.9*/bin/python3   # or: hermes --print-runtime-command --module x
-$PY -I -c "import os,sys; sys.path.insert(0,'/Users/chriscoon/.hermes/hermes-agent'); import hermes_bootstrap; exec(open('<skill>/scripts/surface_probe.py').read())" desktop --tools
+$PY -I -c "import os,sys; sys.path.insert(0,'$HOME/.hermes/hermes-agent'); import hermes_bootstrap; exec(open('<skill>/scripts/surface_probe.py').read())" desktop --tools
 ```
 
 It prints the live belt: tool count, schema chars, est tokens (chars/4, the repo's own
