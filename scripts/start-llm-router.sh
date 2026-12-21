@@ -6,6 +6,7 @@
 # OLD env after a plist edit (verified 2026-11-10 — the router came back with a
 # single-provider chain). A var set in this script is re-read on every start.
 set -a
+# shellcheck source=/dev/null  # ~/.hermes/.env is generated at runtime, not in the repo
 . "$HOME/.hermes/.env" 2>/dev/null
 set +a
 

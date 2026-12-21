@@ -40,7 +40,7 @@ if [ ! -f "$LOG" ]; then
   echo "missing $LOG"
   exit 0
 fi
-if [ "$(uname)" = "Darwin" ]; then CUT=$(date -v-${HOURS}H '+%Y-%m-%d %H:%M:%S'); else CUT=$(date -d "-${HOURS} hours" '+%Y-%m-%d %H:%M:%S'); fi
+if [ "$(uname)" = "Darwin" ]; then CUT=$(date -v-"${HOURS}"H '+%Y-%m-%d %H:%M:%S'); else CUT=$(date -d "-${HOURS} hours" '+%Y-%m-%d %H:%M:%S'); fi
 echo "cutoff: $CUT"
 echo
 echo "--- per model/provider ---"
