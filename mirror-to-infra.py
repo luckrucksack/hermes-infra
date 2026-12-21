@@ -33,6 +33,7 @@ import os
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
 
 HOME = pathlib.Path.home()
@@ -73,6 +74,57 @@ REDACT = {
 }
 
 
+# What the mirror writes down about what it wrote. Pruning reads this, so the set
+# of orphans is derived from the last real run rather than from a list somebody
+# has to remember to extend.
+MANIFEST = ".mirror-manifest"
+
+# Hand written, so the mirror must not prune them. Anything else tracked but
+# missing from the manifest is a leftover from an older copy strategy.
+KEEP = {
+    ".gitignore",
+    ".gitleaks.toml",
+    "README.md",
+    "mirror-to-infra.py",
+    MANIFEST,
+    # Documents the env vars an install needs. Hand maintained, no live source.
+    "config/.env.template",
+}
+KEEP_PREFIX = ("docs/",)
+
+# Text is normalised on the way in: trailing whitespace stripped, line endings
+# unified to LF, exactly one final newline. Without this the repo slowly fills
+# with no-op diffs that bury the real change in `git log -p`.
+BINARY_SUFFIX = {
+    ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".icns", ".zip", ".gz",
+    ".woff", ".woff2", ".ttf", ".otf", ".so", ".dylib", ".dmg", ".mp3", ".mp4",
+}
+
+
+def normalize(rel: str, raw: bytes) -> bytes:
+    """Strip trailing whitespace and settle the line ending. Binary passes through."""
+    if pathlib.Path(rel).suffix.lower() in BINARY_SUFFIX:
+        return raw
+    if b"\x00" in raw[:8192]:
+        return raw
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw
+    return ("\n".join(line.rstrip() for line in text.split("\n")).rstrip("\n") + "\n").encode()
+
+
+def prune_empty_dirs(start: pathlib.Path) -> None:
+    """Walk up from a removed file, deleting directories that pruning emptied."""
+    parent = start.parent
+    while parent != DST and DST in parent.parents:
+        try:
+            parent.rmdir()
+        except OSError:
+            return
+        parent = parent.parent
+
+
 def update_managed() -> set[str]:
     """Skill directory names the updater owns, so we do not fork them."""
     names: set[str] = set()
@@ -110,19 +162,25 @@ def redact(rel: str, text: str) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument(
+        "--prune",
+        action="store_true",
+        help="delete tracked files the mirror did not produce (run twice: dry-run first)",
+    )
     args = ap.parse_args()
 
     blocked = update_managed()
     copied = changed = skipped = 0
+    produced: set[str] = set()
     plan: list[str] = []
 
     def place(rel: str, data: bytes | str) -> None:
         nonlocal copied, changed
         target = DST / rel
+        produced.add(rel)
+        new = normalize(rel, data if isinstance(data, bytes) else data.encode())
         if target.exists():
-            cur = target.read_bytes()
-            new = data if isinstance(data, bytes) else data.encode()
-            if cur == new:
+            if target.read_bytes() == new:
                 copied += 1
                 return
             changed += 1
@@ -133,10 +191,7 @@ def main() -> int:
             plan.append(f"  add     {rel}")
         if not args.dry_run:
             target.parent.mkdir(parents=True, exist_ok=True)
-            if isinstance(data, bytes):
-                target.write_bytes(data)
-            else:
-                target.write_text(data)
+            target.write_bytes(new)
 
     for src_rel, dest_rel in FLAT:
         src = SRC / src_rel
@@ -171,15 +226,44 @@ def main() -> int:
                     print(f"mirror: unreadable {src}: {e}", file=sys.stderr)
                     skipped += 1
                     continue
+                # A compiled binary is a build artifact of the machine, not part of
+                # the readable setup, and it bloats a public snapshot. Magic number
+                # rather than a name list so nothing has to be remembered.
+                if data[:4] in (b"\x7fELF", b"\xca\xfe\xba\xbe", b"\xcf\xfa\xed\xfe"):
+                    skipped += 1
+                    continue
                 dest_rel = prefix + str(rel)
                 if dest_rel in REDACT:
                     data = redact(dest_rel, data.decode("utf-8", "replace"))
                 place(dest_rel, data)
 
+    if args.prune:
+        tracked = subprocess.run(
+            ["git", "ls-files"], cwd=DST, capture_output=True, text=True, check=False
+        ).stdout.split()
+        orphans = [
+            rel
+            for rel in tracked
+            if rel not in produced and rel not in KEEP and not rel.startswith(KEEP_PREFIX)
+        ]
+        for rel in orphans:
+            changed += 1
+            plan.append(f"  prune   {rel}")
+            if not args.dry_run:
+                target = DST / rel
+                target.unlink(missing_ok=True)
+                prune_empty_dirs(target)
+
+    if not args.dry_run:
+        listing = "\n".join(sorted(produced)) + "\n"
+        manifest = DST / MANIFEST
+        if not manifest.exists() or manifest.read_text() != listing:
+            manifest.write_text(listing)
+
     if plan:
-        print("\n".join(plan[:60]))
-        if len(plan) > 60:
-            print(f"  ... and {len(plan) - 60} more")
+        print("\n".join(plan[:400]))
+        if len(plan) > 400:
+            print(f"  ... and {len(plan) - 400} more")
     verb = "would change" if args.dry_run else "changed"
     print(f"mirror: {copied} files in sync, {changed} {verb}, {skipped} skipped")
     return 0

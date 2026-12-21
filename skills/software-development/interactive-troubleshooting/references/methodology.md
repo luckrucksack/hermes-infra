@@ -64,7 +64,7 @@ From `systematic-debugging`: if 3+ fixes have been attempted without success, th
 
 More subtle than the Rule of Three. The agent may try three different things that are all the same approach:
 - Try Host mode
-- Try Endpoint mode  
+- Try Endpoint mode
 - Try Host mode with http:// prefix
 
 These look like three distinct actions but they're all "tweak the URL configuration in PAL." The approach itself — "fix this by changing PAL settings" — was never questioned. Same-approach detection catches this.

@@ -1,1 +1,0 @@
-/Users/chriscoon/.hermes/scripts/start-hermes-webui.sh

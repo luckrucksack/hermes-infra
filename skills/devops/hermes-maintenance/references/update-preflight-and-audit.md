@@ -8,7 +8,7 @@ Run this before `hermes update` on any install whose services matter. Verified 2
 
 ```bash
 cd ~/.hermes/hermes-agent && git fetch origin
-git log HEAD..origin/main --oneline --grep="BREAKING\|deprecat\|retir" 
+git log HEAD..origin/main --oneline --grep="BREAKING\|deprecat\|retir"
 git log HEAD..origin/main --oneline --grep="deepseek\|provider\|memory\|cron\|gateway\|discord"
 ```
 

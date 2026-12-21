@@ -30,8 +30,8 @@ released as of Oct 2026.
 
 ## Native DeepSeek API
 
-Provider key: `deepseek`. API base: `https://api.deepseek.com/v1`. Auth: `DEEPSEEK_API_KEY`.  
-Native slugs omit the `deepseek/` prefix: `deepseek-v4-flash`, `deepseek-chat`, etc.  
+Provider key: `deepseek`. API base: `https://api.deepseek.com/v1`. Auth: `DEEPSEEK_API_KEY`.
+Native slugs omit the `deepseek/` prefix: `deepseek-v4-flash`, `deepseek-chat`, etc.
 These DO NOT work under the `openrouter` provider and vice versa.
 
 | Model | Slug | Notes |

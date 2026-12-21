@@ -80,7 +80,7 @@ DeepSeek V4: $0.435/M input vs Kimi K3's $3/M. Same activity → ~$1.15.
 ## Prevention
 
 1. **Never assign models priced >$1/M to `background_review` or `kanban_decomposer`**
-2. Set an OpenRouter spending limit (openrouter.ai → Settings → monthly cap)  
+2. Set an OpenRouter spending limit (openrouter.ai → Settings → monthly cap)
 3. Keep `max_turns` at 25-30 for routine work
 4. Disable `kanban.auto_decompose` unless actively using kanban boards
 5. Verify aux task assignment BEFORE restarting the session

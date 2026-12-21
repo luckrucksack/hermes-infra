@@ -71,17 +71,17 @@ mcp_cozyvtt_initiative_manage(action="start")
 while combat_active:
     init = mcp_cozyvtt_initiative_read(refresh=True)
     current = init["state"]["combatants"][init["state"]["currentTurn"]]
-    
+
     if current["isPlayer"]:
         # Player's turn: narrate options, call skill checks
         mcp_cozyvtt_dice_roll(expression="1d100", character_name="Agent Jouse", purpose="Firearms (30%)")
     else:
         # NPC's turn: GM rolls (secret if hidden info)
         mcp_cozyvtt_dice_roll(expression="1d100", is_secret=True, character_name="Creature", purpose="Unnatural attack")
-    
+
     # Apply damage
     mcp_cozyvtt_token_hp_update(character_id="npc_char_id", delta=-6)
-    
+
     # Next turn
     mcp_cozyvtt_initiative_manage(action="next")
 

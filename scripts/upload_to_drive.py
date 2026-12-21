@@ -1,1 +1,0 @@
-/Users/chriscoon/.hermes/scripts/upload_to_drive.py

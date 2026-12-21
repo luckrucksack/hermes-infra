@@ -23,7 +23,7 @@ Hermes supports **profiles** — fully isolated agent configurations with their 
 
 The three-step flow for putting a new model behind a profile:
 
-1. **Create the profile** — `hermes profile create <name> --description "..."` 
+1. **Create the profile** — `hermes profile create <name> --description "..."`
    - ALWAYS use `hermes profile create`, never hand-make the folder. The command scaffolds `config.yaml`, `profile.yaml`, `SOUL.md`, and creates the wrapper alias at `~/.local/bin/<name>`.
    - `--clone` copies the active profile's `config.yaml`, `.env`, `SOUL.md`, and all skills; messaging channels (bot tokens, allowlists) are deliberately left behind so two profiles never fight over one bot token. Use it when the new profile needs working provider credentials — a fresh profile with an empty `.env` has no API key and cannot call a model at all.
    - **Post-clone, rewrite the memory port before first use.** `--clone` copies the source's `.env`, including `MEMORY_TENCENTDB_GATEWAY_PORT` and `TDAI_DATA_DIR` — left alone, the new profile silently reads AND writes the SOURCE profile's memory store. Give it its own (next free port, e.g. `MEMORY_TENCENTDB_GATEWAY_PORT=8422` + `TDAI_DATA_DIR=~/.memory-tencentdb/<name>-memory`, `mkdir -p` the dir) whenever its data must not mix with the source's — medical, legal, or personal case data especially.
