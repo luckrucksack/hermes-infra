@@ -1,6 +1,6 @@
 # hermes-infra
 
-Private, long-term home for Chris's Hermes personal infrastructure — the config, scripts, and docs that keep the stack running. Part of the ongoing "state of the art, ahead of the curve" maintenance project (see the kanban board for the live backlog).
+Public home for Chris's Hermes personal infrastructure: the config, scripts, and docs that keep the stack running. Part of the ongoing "state of the art, ahead of the curve" maintenance project (see the kanban board for the live backlog).
 
 **Secrets never live here.** `.env`, `auth.json`, OAuth artifacts, and runtime state are gitignored and gitleaks-guarded. Copy `config/.env.template` → `~/.hermes/.env` on a fresh machine and fill in values.
 
