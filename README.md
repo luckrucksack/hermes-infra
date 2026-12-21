@@ -42,5 +42,13 @@ Note: the **WebUI stale watchdog** is *not* a cron — it runs as launchd `com.h
 
 ## Maintenance log
 
+- 2026-12-20 — mirror gap closed: `scripts/update-watch.sh`, `scripts/post-update-land.sh` and
+  `bin/canary` were carrying the post-update landing fixes and were in no mirror. Added as
+  symlinks, by the rule above. This repo has **no remote**, so it is the readable record, not the
+  off-machine copy: content leaves the machine through the restic recovery baseline, whose
+  excludes drop only the downloaded binaries in `~/.hermes/bin` (uv, uvx, bws, tirith) and leave
+  `~/.hermes/scripts/` and the bespoke `~/.hermes/bin/` scripts in. `scripts/leak-scan` is a real
+  file rather than a symlink: small, bespoke, and worth carrying whole.
+
 - 2026-10-01 — inbox system retired (both crons removed, `inbox-collect.py` + state + mirror symlink deleted); log-truncate watchdog moved to weekly; cron roster corrected (WebUI stale watchdog is launchd, not cron)
 - 2026-08-09 — repo created; pruning completed (backups, screenshot.py, system-Python bloat 1.6G→357M); inbox system + kanban board + weekly review live; zombie cron retired
