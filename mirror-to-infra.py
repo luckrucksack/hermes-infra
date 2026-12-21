@@ -71,6 +71,13 @@ REDACT = {
     "skills/gaming/foundry-vtt-server/references/license-and-hostname-binding.md": [
         (r"(-H 'Authorization: )APIKey \S+", r"\1APIKey $FOUNDRY_LICENSE"),
     ],
+    # Google's OAuth client, the one the gemini CLI ships with. Not a personal
+    # credential, but republishing it opens a secret alert on the public repo and
+    # reads to a stranger as a leaked key. The local copy keeps working.
+    "bin/ask": [
+        (r'(GEMINI_CLIENT_ID = ")[^"]+', r"\1REDACTED-in-mirror"),
+        (r'(GEMINI_CLIENT_SECRET = ")[^"]+', r"\1REDACTED-in-mirror"),
+    ],
 }
 
 
