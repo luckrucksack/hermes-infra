@@ -1,0 +1,794 @@
+#!/usr/bin/env python3
+"""code-guard — flag code that hides a failure instead of reporting it.
+
+A comment is not a fix. When a comment explains why a shortcut was acceptable,
+it becomes the excuse nobody re-reads, and the shortcut compounds (the case that
+prompted this: locally-justified timers spreading until the app slowed down).
+Debt that is tracked somewhere a machine reads — an issue, an owner, a date — is
+not the same thing and is not flagged.
+
+An `except` whose whole body is pass, continue or break is the same failure in
+its most literal form: the error happened, and nothing anywhere records it.
+
+Outcomes, each its own answer:
+  exit 0  clean — source lines were scanned and none carried an excuse
+  exit 0  nothing to look at — 0 source lines scanned; an empty diff is not a pass
+  exit 0  advisory only — findings printed, none of them blocking
+  exit 1  findings
+  exit 2  could not look (not a repo, no such path, unreadable) — never a verdict
+
+Four kinds of finding, and only some of them can be trusted to be right:
+
+  blocking  silent-swallow — structural. Python's own parser, not a pattern: an
+            ExceptHandler whose body is only pass/continue/break, with no call,
+            raise or return. There is no wording that hides a handler body.
+  blocking  justified-timer — positional. A timer and an explanation of why it is
+            fine, in the same hunk. Position is a fact about the diff.
+  blocking  shellcheck — a shell file staged with an error or a warning on a line
+            the commit touched. A parser that reads the syntax, not a word list.
+  advisory  justification-comment, untracked-debt — lexical. A reworded comment
+            walks straight past a word list, and a word list used as a gate cries
+            wolf on honest prose. These print, and they do not block.
+
+`--help` prints the whole table, from the same CLASSES the checks read, so the two
+cannot disagree about what a class accepts.
+
+The swallow check reads the tree, so it needs the file as committed, and it flags
+a handler only when the diff touched it: an untouched swallow elsewhere in the file
+must not fail an unrelated commit. A file it cannot parse is named in a note rather
+than scanned by some looser rule — a check that could not look says so.
+
+Shell files go to shellcheck when one is installed: an error or a warning blocks, a
+note or a style point prints, and a finding off the lines this commit touched is
+counted into a note instead of reported, because an unrelated commit must not inherit
+debt it never went near. With a shell file staged and no shellcheck to read it, this
+exits 2 and the hook refuses the commit rather than passing it as though the shell had
+been checked.
+
+--severity blocking (what the pre-commit hook passes) lets only the blocking class
+set the exit code. Advisory findings still print every time, so this is a weaker
+gate and never a quieter one. --severity all, the default, counts every finding.
+
+Usage:
+  code-guard                          # staged + unstaged diff of this repo
+  code-guard --commit HEAD~3..HEAD    # a commit range
+  code-guard --paths src/ app.py      # whole files, not a diff
+  code-guard --severity blocking      # only the structural and positional classes block
+  code-guard --json                   # machine-readable
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+# Comment markers by family. Mid-line matches require whitespace before the
+# marker, so "#fff" inside a string or a URL fragment is not read as a comment.
+# A bare "*" is deliberately absent: it is a markdown bullet and a multiplication
+# sign far more often than it is a block-comment continuation.
+LINE_MARKERS = ("#", "//", "--")
+WORD_MARKERS = ("//", "#", "--")
+
+# Only source files are scanned. Prose files (markdown, txt, yml) have their own
+# checker, and reading "**Calibrate the grid**" as a C comment is a false alarm.
+# Only our source files: VENDORED_DIRS below names the trees that are somebody
+# else's code, and they are skipped rather than reported against us.
+CODE_SUFFIXES = {
+    ".py", ".pyi", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".sh", ".bash",
+    ".zsh", ".rb", ".go", ".rs", ".c", ".cc", ".cpp", ".h", ".hpp", ".java", ".kt",
+    ".swift", ".m", ".mm", ".lua", ".sql", ".pl", ".pm", ".cs", ".php", ".ex",
+    ".exs", ".scala", ".r", ".jl", ".ps1",
+}
+CODE_NAMES = {"Makefile", "Dockerfile", "Justfile", "justfile", "Rakefile", "Gemfile"}
+
+
+def is_code(path: str) -> bool:
+    p = Path(path)
+    return p.suffix.lower() in CODE_SUFFIXES or p.name in CODE_NAMES
+
+
+# Trees that are not our source: a vendored interpreter, an installed package set,
+# a build product, somebody else's checkout. Walking them is how a whole-tree count
+# stops meaning anything — measured 2026-12-16, 9,809 of dj-set-maker's 9,839
+# findings sat under .venv, against 28 real ones in the project's own 236 files.
+# Named by directory, never by suffix, so a vendored file is skipped wherever it is
+# and a source file is not skipped for its name.
+VENDORED_DIRS = {
+    ".git", ".hg", ".svn", "__pycache__", ".venv", "venv", ".tox", ".nox",
+    "node_modules", "site-packages", "dist-packages", ".mypy_cache",
+    ".pytest_cache", ".ruff_cache", ".eggs", ".terraform", ".next", ".nuxt",
+    "Pods", ".bundle", "vendor",
+}
+
+
+def is_vendored(path: str) -> bool:
+    return any(part in VENDORED_DIRS for part in Path(path).parts)
+
+# Language that reaches for an excuse instead of doing the work.
+EXCUSE = re.compile(
+    r"""\b(
+    justified?|justify
+    |for\ now|for\ the\ moment|temporar(y|ily)|temp(orary)?\ (fix|hack|workaround)
+    |quick\ fix|quick\ and\ dirty|hack|hacky|workaround|band[- ]?aid|kludge
+    |should\ be\ fine|probably\ fine|fine\ for\ now|good\ enough|acceptable\ for\ now
+    |not\ ideal|ugly\ but|doesn'?t\ matter|no\ one\ will\ notice
+    |we\ (can'?t|cant|won'?t|couldn'?t)\ (easily\ )?(do|fix|change|avoid|help)
+    |because\ the\ (api|library|server|backend|data|format)
+    |leave\ (it|this)\ (alone|for)
+    |don'?t\ (do|touch|repeat)\ this
+    |escape\ hatch|intentional(ly)?\ (broken|wrong|slow)
+    )""",
+    re.I | re.X,
+)
+
+# Markers of debt, which is allowed only when it is tracked where a machine can
+# find it: an issue number, an owner handle, or a date.
+DEBT = re.compile(r"\b(TODO|FIXME|HACK|XXX|WORKAROUND|TEMP)\b")
+OWNER = re.compile(
+    r"(@[A-Za-z0-9_.-]+|\b[A-Z][A-Z0-9]+-\d+\b|#\d+|https?://\S+|\b20\d\d-\d\d-\d\d\b|\bissue\s+\d+\b)",
+    re.I,
+)
+
+# The compounding failure: a new timer with a comment explaining why it is fine.
+TIMER = re.compile(
+    r"(time\.sleep|asyncio\.sleep|setTimeout|setInterval|requestAnimationFrame"
+    r"|\.after\(|schedule\(|Timer\(|poll_interval|sleep_ms|\bsleep\s*\()",
+)
+
+# Which findings may stop a commit. Both classes whose evidence is structural or
+# positional: a handler body is a fact about the parse tree and cannot be reworded
+# away, and a timer beside its own justification is a fact about the diff. A word
+# inside a comment is a fact about vocabulary, and vocabulary can be reworded.
+BLOCKING_KINDS = {"justified-timer", "silent-swallow"}
+
+# Files that exist to CONTAIN the pattern this tool hunts. prove-hook.sh writes
+# an unbound timer with a hand-wave comment into a scratch repo, then asserts the
+# hook blocks it — the pattern is the fixture's whole purpose, so it is permitted
+# here and nowhere else. Adding a path to this set is a deliberate act; the set
+# stays at two entries.
+FIXTURE_PATHS = {"bin/prove-hook.sh", "bin/prove-hook-missing.sh"}
+
+# The classes, each with the severity it carries and the form it accepts. One table,
+# so --help and the checks cannot disagree about what a class permits: a ban whose
+# permitted form lives only in a document gets bypassed rather than satisfied.
+CLASSES = (
+    ("silent-swallow", "blocking",
+     "an except whose body is only pass/continue/break, with no call, raise or return",
+     "log it, re-raise it, or return the outcome"),
+    ("justified-timer", "blocking",
+     "a timer and a comment explaining why it is fine, in the same hunk",
+     "give it a bound — a failing test, an issue, an owner, a date"),
+    ("shellcheck", "blocking for error and warning, advisory for note and style",
+     "a staged shell file whose shellcheck finding sits on a line this commit touched",
+     "fix the finding; shellcheck's own suggested form is the accepted one"),
+    ("justification-comment", "advisory",
+     "a comment that excuses a shortcut",
+     "the same bound as justified-timer; advisory, so it prints and never blocks"),
+    ("untracked-debt", "advisory",
+     "TODO, FIXME, HACK or XXX with no issue, owner, URL or date",
+     "an issue number, an owner handle, a URL, or a date"),
+)
+
+
+def classes_help() -> str:
+    """The class table, rendered for --help from the same tuple the checks read."""
+    out = ["The classes, and the form each one accepts:", ""]
+    for kind, severity, what, accepts in CLASSES:
+        out += [f"  {kind}  [{severity}]", f"      {what}", f"      accepted: {accepts}", ""]
+    out += [
+        "Outcomes, each its own answer:",
+        "  0  clean, or nothing to look at (0 source lines scanned), or advisory only",
+        "  1  findings",
+        "  2  could not look — not a repo, no such path, unreadable, or a staged",
+        "     shell file with no shellcheck to read it. Exit 2 is never a verdict,",
+        "     and the pre-commit hook refuses the commit on it.",
+    ]
+    return "\n".join(out)
+
+
+# Shellcheck's four levels, mapped to this tool's two answers: an error or a warning is
+# a defect and blocks, a note or a style point is advice and prints. `info` is
+# shellcheck's own name for a note.
+SHELLCHECK_LEVELS = {
+    "error": "blocking",
+    "warning": "blocking",
+    "info": "advisory",
+    "style": "advisory",
+}
+
+SHELL_SUFFIXES = {".sh", ".bash", ".zsh", ".ksh", ".bats"}
+SHELL_NAMES = {".bashrc", ".bash_profile", ".bash_aliases", ".zshrc", ".profile", ".kshrc"}
+SHEBANG_SHELL = re.compile(r"^#!.*\b(bash|sh|zsh|ksh|dash)\b")
+
+
+def find_shellcheck() -> str | None:
+    """shellcheck's path, or None.
+
+    PATH first, then the places Homebrew and the system put it. A git hook inherits
+    the PATH of whatever ran git, and a GUI-launched git can hand it a PATH that never
+    saw /opt/homebrew/bin; looking in the known install directories keeps the gate from
+    refusing a commit over where it happened to be launched.
+    """
+    found = shutil.which("shellcheck")
+    if found:
+        return found
+    for directory in ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"):
+        candidate = Path(directory) / "shellcheck"
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return None
+
+
+SHELLCHECK = find_shellcheck()
+SHELLCHECK_MISSING = (
+    "no shellcheck to read the staged shell file(s) — install it (brew install "
+    "shellcheck), or bypass this commit with: git commit --no-verify"
+)
+
+
+def is_shell(path: str, source: str | None = None) -> bool:
+    """True for a shell script.
+
+    A suffix settles most of them, but the fleet's helpers are extensionless with a
+    shebang (`~/.hermes/bin/gui-ready`), so the shebang is read when the name does not
+    answer. `source` is the post-image: what the commit is about to write.
+    """
+    p = Path(path)
+    if p.suffix.lower() in SHELL_SUFFIXES or p.name in SHELL_NAMES:
+        return True
+    if source is None:
+        return False
+    return bool(SHEBANG_SHELL.match(source.split("\n", 1)[0]))
+
+
+def could_be_shell(path: str) -> bool:
+    """Whether the post-image is worth reading to decide.
+
+    A file with some other suffix is not a shell script; a file with no suffix may be
+    one, and only its shebang says. Keeps the diff scan from running `git show` on
+    every path a commit touches.
+    """
+    p = Path(path)
+    return not p.suffix or p.suffix.lower() in SHELL_SUFFIXES or p.name in SHELL_NAMES
+
+
+# A handler body made only of these records nothing when it fires.
+SILENT_NODES = (ast.Pass, ast.Continue, ast.Break)
+
+
+def stmt_records_nothing(stmt: ast.stmt) -> bool:
+    """True for a statement that, on its own, leaves no trace.
+
+    pass/continue/break say "carry on"; a lone string or ellipsis says the same
+    thing in the syntax that reads as a placeholder. All three are the failure
+    this check is about, so all three are caught.
+    """
+    if isinstance(stmt, (ast.Pass, ast.Continue, ast.Break)):
+        return True
+    return (
+        isinstance(stmt, ast.Expr)
+        and isinstance(stmt.value, ast.Constant)
+        and (stmt.value.value is Ellipsis or isinstance(stmt.value.value, str))
+    )
+
+
+def handler_body(node: ast.ExceptHandler) -> list[ast.stmt]:
+    """The handler's statements, with a leading docstring dropped."""
+    body = list(node.body)
+    if (
+        body
+        and isinstance(body[0], ast.Expr)
+        and isinstance(body[0].value, ast.Constant)
+        and isinstance(body[0].value.value, str)
+    ):
+        body = body[1:]
+    return body
+
+
+def handler_is_silent(node: ast.ExceptHandler) -> bool:
+    """True when the handler catches and records nothing."""
+    return all(stmt_records_nothing(stmt) for stmt in handler_body(node))
+
+
+def handler_line(node: ast.ExceptHandler) -> str:
+    """The handler written on one line, for the finding text."""
+    caught = ast.unparse(node.type) if node.type else ""
+    if node.name:
+        caught += f" as {node.name}"
+    head = ast.unparse(node.body[0]).strip() if node.body else "pass"
+    return f"except {caught}: {head}" if caught else f"except: {head}"
+
+
+def scan_python(path: str, source: str, touched: set[int] | None) -> tuple[list[dict], str | None]:
+    """Find silent handlers in Python source.
+
+    `touched` is the set of new-file line numbers the diff added or changed. When
+    it is given, a handler is reported only if its own span meets it, so a swallow
+    that was already there cannot fail a commit that never went near it. When it is
+    None the whole file is in scope, which is what --paths means.
+
+    Returns (findings, note). A note means the file could not be parsed and the
+    check did not run on it; that is reported rather than worked around.
+    """
+    try:
+        tree = ast.parse(source, filename=path)
+    except (SyntaxError, ValueError) as exc:
+        where = getattr(exc, "lineno", None)
+        detail = getattr(exc, "msg", str(exc))
+        return [], f"{path}{f':{where}' if where else ''}: not parseable as Python ({detail})"
+    out: list[dict] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ExceptHandler) or not handler_is_silent(node):
+            continue
+        if touched is not None:
+            span = range(node.lineno, (node.end_lineno or node.lineno) + 1)
+            if not touched.intersection(span):
+                continue
+        out.append(
+            {
+                "path": path,
+                "line": node.lineno,
+                "kind": "silent-swallow",
+                "text": handler_line(node),
+                "why": f"catch records nothing ({handler_line(node)}) — "
+                "log it, re-raise it, or return the outcome",
+            }
+        )
+    return out, None
+
+
+def comment_text(line: str) -> str | None:
+    """Return the comment body of a source line, or None if the line has none."""
+    stripped = line.lstrip()
+    for m in LINE_MARKERS:
+        if stripped.startswith(m):
+            return stripped[len(m):].strip()
+    for m in WORD_MARKERS:
+        for hit in re.finditer(re.escape(m), line):
+            i = hit.start()
+            if i > 0 and line[i - 1].isspace():
+                return line[i + len(m):].strip()
+    return None
+
+
+def scan_line(path: str, lineno: int, line: str, findings: list[dict]) -> None:
+    body = comment_text(line)
+    if body is None or not body:
+        return
+    debt = DEBT.search(body)
+    if debt and not OWNER.search(body):
+        findings.append(
+            {
+                "path": path,
+                "line": lineno,
+                "kind": "untracked-debt",
+                "text": line.rstrip(),
+                "why": f"{debt.group(1)} with no issue, owner or date — a note, not a tracked debt",
+            }
+        )
+        return
+    if debt:
+        return
+    hit = EXCUSE.search(body)
+    if hit:
+        findings.append(
+            {
+                "path": path,
+                "line": lineno,
+                "kind": "justification-comment",
+                "text": line.rstrip(),
+                "why": f'justifies a shortcut ("{hit.group(1)}") — fix it or track the debt',
+            }
+        )
+
+
+def scan_file(path: Path) -> tuple[list[dict], int]:
+    """Scan a whole source file; return (findings, lines looked at)."""
+    findings: list[dict] = []
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        raise CannotLook(f"{path}: {exc.strerror or exc}") from exc
+    lines = text.splitlines()
+    for n, line in enumerate(lines, 1):
+        scan_line(str(path), n, line, findings)
+    return findings, len(lines)
+
+
+def scan_diff(text: str) -> tuple[list[dict], int, int, dict[str, set[int]]]:
+    """Scan a unified diff's added lines.
+
+    Returns (findings, source lines scanned, added lines seen, added line numbers
+    per path). The counts differ when a diff touches only prose, which this tool
+    deliberately skips — so a diff that added 40 lines of markdown reports 0
+    scanned, not 0 added. The per-path line numbers are what the tree check needs:
+    they say which handlers the diff actually went near.
+    """
+    findings: list[dict] = []
+    path: str | None = None
+    lineno = 0
+    added: list[tuple[int, str]] = []
+    added_by_path: dict[str, set[int]] = {}
+    scanned = 0
+    added_total = 0
+
+    def flush() -> None:
+        """A timer plus an excuse in one hunk is the compounding failure."""
+        if not added:
+            return
+        if path in FIXTURE_PATHS:
+            return
+        timers = [(n, line) for n, line in added if TIMER.search(line)]
+        justified = [
+            (n, line)
+            for n, line in added
+            if (body := comment_text(line)) and EXCUSE.search(body)
+        ]
+        if not (timers and justified):
+            return
+        for n, line in timers:
+            findings.append(
+                {
+                    "path": path,
+                    "line": n,
+                    "kind": "justified-timer",
+                    "text": line.rstrip(),
+                    "why": "new timer in a hunk that explains why it is fine — give it a bound, not a note",
+                }
+            )
+
+    for raw in text.splitlines():
+        if raw.startswith("+++ "):
+            flush()
+            added = []
+            candidate = raw[4:].strip()
+            path = candidate[2:] if candidate.startswith("b/") else candidate
+            if path == "/dev/null":
+                path = None
+            continue
+        if raw.startswith("--- "):
+            continue
+        if raw.startswith("@@"):
+            flush()
+            added = []
+            m = re.search(r"\+(\d+)", raw)
+            lineno = int(m.group(1)) if m else 0
+            continue
+        if raw.startswith("+"):
+            content = raw[1:]
+            added_total += 1
+            if path:
+                # Every touched path is recorded, not only the source ones: an
+                # extensionless helper is a shell file and is not in CODE_SUFFIXES, so
+                # the shell loop needs its line numbers to know what the commit went
+                # near. The lexical and timer checks still read source lines only.
+                added_by_path.setdefault(path, set()).add(lineno)
+                if is_code(path):
+                    scan_line(path, lineno, content, findings)
+                    added.append((lineno, content))
+                    scanned += 1
+            lineno += 1
+        elif raw.startswith(" "):
+            lineno += 1
+    flush()
+    return findings, scanned, added_total, added_by_path
+
+
+def scan_shell(path: str, source: str, touched: set[int] | None) -> tuple[list[dict], str | None, bool]:
+    """Shellcheck's findings on one shell file.
+
+    Returns (findings, note, missing). `missing` is True only when there is no
+    shellcheck to run, which the caller turns into "could not look": a staged shell
+    file with nothing to read it is never a pass.
+
+    A finding off the lines this commit touched is counted into the note rather than
+    reported, which is the rule the swallow check already follows — an unrelated
+    commit must not inherit debt it never went near.
+    """
+    if SHELLCHECK is None:
+        return [], SHELLCHECK_MISSING, True
+    run = subprocess.run(
+        [SHELLCHECK, "-f", "json1", "-S", "style", "-"],
+        input=source, capture_output=True, text=True, errors="replace",
+    )
+    # 0 is nothing found and 1 is findings. Anything else is shellcheck failing to
+    # read the file, which is not a verdict about the file.
+    if run.returncode not in (0, 1):
+        first = (run.stderr or "").strip().splitlines()
+        return [], (
+            f"shellcheck exited {run.returncode} on {path} "
+            f"({first[0] if first else 'no message'}), so it did not check it"
+        ), False
+    try:
+        comments = json.loads(run.stdout or "{}").get("comments", [])
+    except json.JSONDecodeError as exc:
+        return [], (
+            f"shellcheck's output on {path} was not JSON ({exc}), so it did not check it"
+        ), False
+
+    findings: list[dict] = []
+    elsewhere = 0
+    for comment in comments:
+        level = str(comment.get("level", "")).lower()
+        mark = SHELLCHECK_LEVELS.get(level)
+        if mark is None:
+            continue
+        line = int(comment.get("line") or 0)
+        if touched is not None and line not in touched:
+            elsewhere += 1
+            continue
+        findings.append({
+            "path": path,
+            "line": line,
+            "kind": "shellcheck",
+            "blocking": mark == "blocking",
+            "text": f"SC{comment.get('code')} (shellcheck {level})",
+            "why": (
+                f"{str(comment.get('message', '')).strip()} — a shellcheck {level} is "
+                f"{mark} here; the accepted form is the fix"
+            ),
+        })
+    note = None
+    if elsewhere:
+        note = (
+            f"{path}: {elsewhere} shellcheck finding(s) sit on lines this commit did not "
+            "touch, so they are not reported — a pre-existing finding must not fail an "
+            "unrelated commit"
+        )
+    return findings, note, False
+
+
+class CannotLook(Exception):
+    """The probe could not see its subject — its own outcome, never a verdict."""
+
+
+def git(args: list[str]) -> tuple[int, str, str]:
+    p = subprocess.run(
+        ["git", *args], capture_output=True, text=True, errors="replace"
+    )
+    return p.returncode, p.stdout, p.stderr
+
+
+def diff_text(args) -> str:
+    if args.paths:
+        raise CannotLook("--paths and a diff mode are mutually exclusive")
+    spec = ["diff", "-U0"]
+    if args.staged:
+        spec.append("--cached")
+    if args.commit:
+        spec.append(args.commit)
+    rc, out, err = git(spec)
+    if rc != 0:
+        raise CannotLook(err.strip() or f"git {' '.join(spec)} failed")
+    return out
+
+
+def _symlink_in_index(path: str) -> bool:
+    """Whether *path* is staged as a symlink.
+
+    ``git show :path`` on a symlink hands back the link's target, not a file, so a linter
+    reads the target path as line 1 and reports whatever it says about a file with no
+    shebang. There is no content of the link's own to check, and inventing a finding about a
+    path is worse than saying nothing.
+    """
+    rc, out, _ = git(["ls-files", "-s", "--", path])
+    return rc == 0 and out.startswith("120000")
+
+
+def post_image(path: str, args) -> str | None:
+    """The file's content after the change — what the tree check has to parse.
+
+    Staged means the index copy, a commit range means the copy at the range's end,
+    and everything else means the file on disk (a bare `--commit REV` is compared
+    against the working tree, so the working tree is the post-image there too).
+    None means it could not be read, which the caller reports as a note.
+    """
+    if args.staged:
+        if _symlink_in_index(path):
+            return None
+        rc, out, _ = git(["show", f":{path}"])
+        return out if rc == 0 else None
+    if args.commit and ".." in args.commit:
+        end = args.commit.split("..", 1)[1] or "HEAD"
+        rc, out, _ = git(["show", f"{end}:{path}"])
+        return out if rc == 0 else None
+    try:
+        p = Path(path)
+        return p.read_text(encoding="utf-8", errors="replace") if p.is_file() else None
+    except OSError:
+        return None
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(
+        description="flag code that hides a failure instead of reporting it",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=classes_help(),
+    )
+    ap.add_argument("--commit", help="commit or range to scan (git diff <rev>)")
+    ap.add_argument("--staged", action="store_true", help="scan the staged diff")
+    ap.add_argument("--paths", nargs="*", help="scan whole files or directories")
+    ap.add_argument(
+        "--severity",
+        choices=("all", "blocking"),
+        default="all",
+        help="all (default): every finding sets the exit code. blocking: only the "
+        "blocking classes do (silent-swallow, justified-timer, shellcheck at error or "
+        "warning); advisory findings still print",
+    )
+    ap.add_argument("--json", action="store_true", help="machine-readable output")
+    ap.add_argument("--quiet", action="store_true", help="summary only")
+    args = ap.parse_args(argv)
+
+    notes: list[str] = []
+    try:
+        if args.paths:
+            findings: list[dict] = []
+            scanned = 0
+            for target in args.paths:
+                p = Path(target)
+                if p.is_dir():
+                    targets = [f for f in sorted(p.rglob("*"))
+                               if f.is_file() and is_code(str(f)) and not is_vendored(str(f))]
+                elif p.is_file():
+                    targets = [p]
+                else:
+                    raise CannotLook(f"no such path: {target}")
+                for f in targets:
+                    found, n = scan_file(f)
+                    findings += found
+                    scanned += n
+                    if f.suffix == ".py":
+                        swallows, note = scan_python(
+                            str(f), f.read_text(encoding="utf-8", errors="replace"), None
+                        )
+                        findings += swallows
+                        if note:
+                            notes.append(note)
+                        continue
+                    if could_be_shell(str(f)):
+                        source = f.read_text(encoding="utf-8", errors="replace")
+                        if is_shell(str(f), source):
+                            found, note, missing = scan_shell(str(f), source, None)
+                            if missing:
+                                raise CannotLook(f"{f}: {note}")
+                            findings += found
+                            if note:
+                                notes.append(note)
+            added_total = scanned
+        else:
+            findings, scanned, added_total, added_by_path = scan_diff(diff_text(args))
+            # The tree check needs the file as committed and the line numbers the
+            # diff touched. Only .py has a tree this reads.
+            vendored_skipped: list[str] = []
+            for path, touched in sorted(added_by_path.items()):
+                if Path(path).suffix != ".py":
+                    continue
+                if is_vendored(path):
+                    vendored_skipped.append(path)
+                    continue
+                source = post_image(path, args)
+                if source is None:
+                    notes.append(
+                        f"{path}: the committed copy could not be read, so the "
+                        "swallow check did not run on it"
+                    )
+                    continue
+                swallows, note = scan_python(path, source, touched)
+                findings += swallows
+                if note:
+                    notes.append(note)
+            if vendored_skipped:
+                trees = sorted({part for p in vendored_skipped
+                                for part in Path(p).parts if part in VENDORED_DIRS})
+                notes.append(
+                    f"{len(vendored_skipped)} staged .py file(s) under a vendored tree "
+                    f"({', '.join(trees)}) — not ours to check, and not read"
+                )
+            # Shell files, read by shellcheck. The post-image is read first because the
+            # name does not always answer: an extensionless helper is a shell script
+            # only by its shebang. Findings are scoped to the lines the commit touched,
+            # the same way a swallow is.
+            for path in sorted(added_by_path):
+                if not could_be_shell(path) or is_vendored(path):
+                    continue
+                source = post_image(path, args)
+                if source is None or not is_shell(path, source):
+                    continue
+                if not is_code(path):
+                    # An extensionless helper is not in CODE_SUFFIXES, so the lexical
+                    # pass never counted its lines. Shellcheck read them, so they are
+                    # scanned lines — without this the summary called a run that held
+                    # a blocking finding "nothing to look at".
+                    scanned += len(added_by_path[path])
+                found, note, missing = scan_shell(path, source, added_by_path[path])
+                if missing:
+                    raise CannotLook(f"{path}: {note}")
+                findings += found
+                if note:
+                    notes.append(note)
+    except CannotLook as exc:
+        msg = f"cannot look: {exc}"
+        print(json.dumps({"outcome": "cannot-look", "reason": str(exc)}) if args.json else msg,
+              file=sys.stderr if not args.json else sys.stdout)
+        return 2
+
+    for f in findings:
+        # A shellcheck finding carries its own answer: its level decides, not the kind,
+        # because one class holds both a blocking error and a printing note. Everything
+        # else is decided by the kind.
+        f.setdefault("blocking", f["kind"] in BLOCKING_KINDS)
+    blocking = sum(1 for f in findings if f["blocking"])
+    advisory = len(findings) - blocking
+    # Only a blocking finding can stop a commit under --severity blocking. Under
+    # the default, every finding does.
+    blocked = bool(blocking) if args.severity == "blocking" else bool(findings)
+    # A whole-file scan reads lines that were never "added"; say which it read.
+    unit = "line(s)" if args.paths else "added line(s)"
+
+    # An empty diff and a clean diff must not read the same, so report what was
+    # seen. "nothing to look at" is its own answer: not a pass, not a failure.
+    # "advisory only" is likewise its own answer: findings were found and none of
+    # them blocked, which is not the same as finding nothing.
+    # Findings decide the outcome before the scanned count does: a run that found
+    # something must never report "nothing to look at", whatever the counter says.
+    if blocked:
+        outcome = "findings"
+    elif findings:
+        outcome = "advisory-only"
+    elif scanned == 0:
+        outcome = "nothing-to-look-at"
+    else:
+        outcome = "clean"
+
+    if args.json:
+        print(json.dumps({
+            "outcome": outcome,
+            "severity": args.severity,
+            "scanned": scanned,
+            "added_lines": added_total,
+            "blocking_findings": blocking,
+            "advisory_findings": advisory,
+            "findings": findings,
+            "notes": notes,
+        }, indent=2))
+    else:
+        if not args.quiet:
+            for f in findings:
+                mark = "blocking" if f["blocking"] else "advisory"
+                print(f"{f['path']}:{f['line']}  [{f['kind']}] [{mark}] {f['why']}")
+                print(f"    {f['text'].strip()}")
+        # A note is not a finding and does not set the exit code, but it must never
+        # be quiet: it says a file went unchecked, and quiet is how that reads as
+        # a pass.
+        for note in notes:
+            print(f"code-guard: not checked — {note}")
+        if findings:
+            line = (
+                f"code-guard: {len(findings)} finding(s) — {blocking} blocking, "
+                f"{advisory} advisory ({scanned} {unit} scanned)"
+            )
+            if not blocked:
+                line += " — advisory only, nothing blocked"
+            elif blocking == 0:
+                line += " — advisory treated as blocking (--severity all)"
+            print(line)
+        elif scanned == 0:
+            extra = (
+                f" ({added_total} {unit} seen; none are source files, which is all this reads)"
+                if added_total else ""
+            )
+            print(f"code-guard: nothing to look at — 0 {unit} scanned{extra}")
+        else:
+            print(f"code-guard: 0 finding(s) — clean ({scanned} {unit} scanned)")
+    return 1 if blocked else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

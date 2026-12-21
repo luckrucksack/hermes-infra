@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+# recovery-drill - restore the configuration layer out of the encrypted
+# off-machine copy and start a real service from what came back.
+#
+# A runbook that has never been run is a claim. This is the run.
+#
+#   recovery-drill            restore into ~/.hermes/cache/scratch/recovery-drill/<stamp>
+#   recovery-drill --keep     keep the restored tree after the drill (default: removed)
+#
+# It writes ~/.hermes/recovery-drill.json, which recovery-status reads, and it
+# leaves nothing behind on the default path.
+set -euo pipefail
+
+export RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-rclone:gdrive:Hermes-recovery-restic}"
+export RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-$HOME/.hermes/.restic-password}"
+RCLONE_ARGS="serve restic --stdio --b2-hard-delete --drive-chunk-size 16M --drive-upload-cutoff 8M --transfers 1 --checkers 2 --tpslimit 4 --tpslimit-burst 4 --drive-pacer-min-sleep 100ms --drive-pacer-burst 20 --retries 20 --low-level-retries 50"
+OPT=(-r "$RESTIC_REPOSITORY" --option "rclone.args=$RCLONE_ARGS")
+STAMP="$(date +%Y%m%d-%H%M%S)"
+TARGET="$HOME/.hermes/cache/scratch/recovery-drill/$STAMP"
+RESTORED="$TARGET/Users/chriscoon"
+RECORD="$HOME/.hermes/recovery-drill.json"
+ROUTER_PORT="${DRILL_ROUTER_PORT:-8431}"
+KEEP=0
+[ "${1:-}" = "--keep" ] && KEEP=1
+
+STARTED=(); NOT_STARTED=(); NOTES=()
+say() { printf '%s\n' "$*"; }
+note() { NOTES+=("$*"); say "NOTE: $*"; }
+
+cleanup() {
+  [ -n "${ROUTER_PID:-}" ] && kill "$ROUTER_PID" 2>/dev/null || true
+  if [ "$KEEP" -eq 0 ]; then rm -rf "$TARGET"; fi
+}
+trap cleanup EXIT
+
+mkdir -p "$TARGET"
+say "drill target: $TARGET"
+
+say ""
+say "--- 1. what the repository holds ---"
+restic "${OPT[@]}" snapshots 2>/dev/null | tail -6
+SNAP=$(restic "${OPT[@]}" snapshots --json --no-lock 2>/dev/null \
+  | python3 -c 'import json,sys; s=json.load(sys.stdin); print(max(s,key=lambda x:x["time"])["short_id"] if s else "")')
+say "restoring snapshot: ${SNAP:-<none>}"
+
+say ""
+say "--- 2. restore the configuration layer ---"
+RESTORE_T0=$(date +%s)
+restic "${OPT[@]}" restore "$SNAP" --target "$TARGET" \
+  --include /Users/chriscoon/.hermes \
+  --include /Users/chriscoon/Library/LaunchAgents \
+  --include /Users/chriscoon/.config/rclone \
+  --include /Users/chriscoon/ssdi_case 2>&1 | tail -5
+RESTORE_SECS=$(( $(date +%s) - RESTORE_T0 ))
+
+RESTORED_HERMES="$RESTORED/.hermes"
+RESTORED_FILES=$(find "$RESTORED" -type f 2>/dev/null | wc -l | tr -d ' ')
+RESTORED_KB=$(du -sk "$RESTORED" 2>/dev/null | cut -f1)
+say "restored file count: $(find "$RESTORED_HERMES" -type f 2>/dev/null | wc -l | tr -d ' ')"
+say "restored tree: ${RESTORED_FILES} files, $(( RESTORED_KB / 1024 )) MB, in ${RESTORE_SECS}s"
+
+say ""
+say "--- 3. integrity of what came back ---"
+FNAMES=""; FLIVE=""; FBACK=""
+for f in config.yaml SOUL.md fleet-rules.md .env; do
+  if [ -f "$RESTORED_HERMES/$f" ]; then
+    live=$(shasum -a 256 "$HOME/.hermes/$f" 2>/dev/null | cut -c1-16)
+    back=$(shasum -a 256 "$RESTORED_HERMES/$f" 2>/dev/null | cut -c1-16)
+    [ "$live" = "$back" ] && say "  $f matches live (${back}...)" || say "  $f differs from live (live=${live}... restored=${back}...)"
+  else
+    live=""; back=""
+    say "  $f NOT in the restore"
+  fi
+  FNAMES="$FNAMES$f
+"; FLIVE="$FLIVE$live
+"; FBACK="$FBACK$back
+"
+done
+SKILLS=$(find "$RESTORED_HERMES/skills" -name SKILL.md 2>/dev/null | wc -l | tr -d ' ')
+AGENTS=$(find "$RESTORED/Library/LaunchAgents" -name '*.plist' 2>/dev/null | wc -l | tr -d ' ')
+say "  skills restored: $SKILLS"
+say "  launch agents restored: $AGENTS"
+
+say ""
+say "--- 4. start a real service from the restored copy ---"
+
+# 4a. the Hermes CLI, reading the restored home and nothing else.
+if HERMES_HOME="$RESTORED_HERMES" hermes config get model >/tmp/drill-model.txt 2>&1; then
+  STARTED+=("hermes CLI against restored HERMES_HOME (config get model answered)")
+  say "  hermes CLI: OK - $(head -1 /tmp/drill-model.txt)"
+else
+  NOT_STARTED+=("hermes CLI against restored HERMES_HOME")
+  say "  hermes CLI: FAILED"
+fi
+rm -f /tmp/drill-model.txt
+
+# 4b. the LLM router: a real long-running service, from the restored script and
+#     the restored environment, on a spare port so nothing live is touched.
+ROUTER="$RESTORED_HERMES/scripts/llm-router.py"
+if [ -f "$ROUTER" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$RESTORED_HERMES/.env" 2>/dev/null || true
+  set +a
+  LLM_ROUTER_PORT="$ROUTER_PORT" LLM_ROUTER_CHAIN="${LLM_ROUTER_CHAIN:-openrouter:openrouter/free}" \
+    python3 "$ROUTER" > "$TARGET/router.log" 2>&1 &
+  ROUTER_PID=$!
+  sleep 3
+  if kill -0 "$ROUTER_PID" 2>/dev/null; then
+    CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:$ROUTER_PORT/" || echo 000)
+    STARTED+=("llm-router on 127.0.0.1:$ROUTER_PORT from the restored script (HTTP $CODE)")
+    say "  llm-router: OK on port $ROUTER_PORT (HTTP $CODE) - $(grep -m1 '\[router\] chain' "$TARGET/router.log" | cut -c1-120)"
+  else
+    NOT_STARTED+=("llm-router from the restored script")
+    say "  llm-router: FAILED - $(tail -2 "$TARGET/router.log" | tr '\n' ' ')"
+  fi
+else
+  NOT_STARTED+=("llm-router (script not present in the restore)")
+  say "  llm-router: script not present in the restore"
+fi
+
+# 4c. what is deliberately not started, and why.
+NOT_STARTED+=("the messaging gateway (a second gateway would double-connect to Discord/Telegram; restore it on the replacement Mac, not beside the live one)")
+
+say ""
+say "--- 5. result ---"
+say "started: ${#STARTED[@]}"
+for s in "${STARTED[@]}"; do say "  + $s"; done
+say "not started: ${#NOT_STARTED[@]}"
+for s in "${NOT_STARTED[@]}"; do say "  - $s"; done
+
+python3 - "$RECORD" "$SNAP" "$TARGET" "$(printf '%s\n' "${STARTED[@]}")" "$(printf '%s\n' "${NOT_STARTED[@]}")" \
+  "$RESTORED_FILES" "$RESTORED_KB" "$RESTORE_SECS" "$SKILLS" "$AGENTS" \
+  "$FNAMES" "$FLIVE" "$FBACK" <<'PY'
+import json, sys, time
+
+(rec, snap, target, started, not_started, files, kb, secs, skills, agents,
+ names, lives, backs) = sys.argv[1:14]
+
+def num(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+integrity = {}
+for n, l, b in zip(names.splitlines(), lives.splitlines(), backs.splitlines()):
+    if not n.strip():
+        continue
+    integrity[n] = {
+        "present": bool(b.strip()),
+        "live": l.strip() or None,
+        "restored": b.strip() or None,
+        "match": bool(l.strip()) and l.strip() == b.strip(),
+    }
+
+data = {
+    "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+    "snapshot": snap,
+    "target": target,
+    "restored": {
+        "files": num(files),
+        "megabytes": (num(kb) or 0) // 1024,
+        "seconds": num(secs),
+        "skills": num(skills),
+        "launch_agents": num(agents),
+    },
+    "integrity": integrity,
+    "services_started": [l for l in started.splitlines() if l.strip()],
+    "services_not_started": [l for l in not_started.splitlines() if l.strip()],
+}
+with open(rec, "w") as fh:
+    json.dump(data, fh, indent=2)
+print(f"record written: {rec}")
+PY
+
+# The reliability page reads its own record; write it from this run, never by hand.
+if [ -x "$HOME/.hermes/bin/recovery-status" ]; then
+  "$HOME/.hermes/bin/recovery-status" >/dev/null 2>&1 || true
+  say "status written: ~/.hermes/state/backup-status.json"
+fi

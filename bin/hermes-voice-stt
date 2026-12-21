@@ -1,0 +1,76 @@
+#!/bin/sh
+# Hermes STT command provider: transcribe a voice note with whisper.cpp on Metal.
+#
+#   hermes-voice-stt <input> <output> [language]
+#
+# Wired from ~/.hermes/config.yaml as stt.providers.metal.command; Hermes passes
+# {input_path} / {output_path} / {language} and reads the transcript back from
+# <output>. Nothing here reimplements Hermes' STT path — it is the shell command
+# the built-in command provider runs instead of loading faster-whisper.
+#
+# Why a wrapper rather than a one-line command in the config:
+#   whisper.cpp reads WAV/MP3/FLAC, and voice notes arrive as WebM/Opus (desktop)
+#   or m4a/AAC (phone). whisper-cli exits "read_audio_data: failed to read audio
+#   data" on both, so the input is transcoded to 16 kHz mono WAV first.
+# Absolute binary paths on purpose: the gateway's PATH carries ~/.hermes/tools and
+# /usr/bin but NOT /opt/homebrew/bin, so a bare `whisper-cli` would not resolve.
+#
+# Decoder settings, both measured on his audio through this wrapper:
+#   --prompt   the live stt.local.initial_prompt. Hermes drops the prompt for
+#              command providers ("prompt unsupported") so it is carried here.
+#              With it SearXNG and DeepSeek come back spelled right and
+#              Foundry/camofox keep their case; without it they do not.
+#   -mc 192    caps the text context at 192 tokens. At whisper.cpp's default
+#              (unlimited) this model looped on a 120 s file — "Leong. Leong."
+#              twelve times, replacing a sentence it then dropped — and the loop
+#              came back at 224. -mc 0 also kills the loop but evicts the prompt
+#              after the first window, losing proper nouns from the prompt.
+#              -mc 128 killed the loop but dropped one sentence of the note.
+#              192 keeps the prompt nouns, keeps the sentence and stays loop-free,
+#              identical across three runs (measured 2026-12-17 on a 120 s note
+#              and the 20 s proper-noun file).
+#
+# Failures are made legible on purpose. whisper-cli answers a missing model file
+# by dumping its help text and exiting 3, which Hermes reports as the useless
+# "exited with code 3: no command output" — so the model is checked up front and
+# whisper-cli's own stderr is surfaced when it does fail.
+set -eu
+
+IN="$1"
+OUT="$2"
+LANG_CODE="${3:-en}"
+
+MODEL="$HOME/.hermes/models/whisper/ggml-large-v3-turbo-q5_0.bin"
+PROMPT="Hermes, SearXNG, Tailscale, Foundry, OpenCode, SSDI, DeepSeek, OpenRouter, launchd, camofox, webui, DeepInfra."
+FFMPEG=/opt/homebrew/bin/ffmpeg
+WHISPER=/opt/homebrew/bin/whisper-cli
+
+for bin in "$FFMPEG" "$WHISPER"; do
+    if [ ! -x "$bin" ]; then
+        echo "hermes-voice-stt: missing binary $bin" >&2
+        exit 1
+    fi
+done
+if [ ! -s "$MODEL" ]; then
+    echo "hermes-voice-stt: missing model $MODEL — fetch it with:" >&2
+    echo "  curl -L -o $MODEL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin" >&2
+    exit 1
+fi
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+if ! "$FFMPEG" -nostdin -y -loglevel error -i "$IN" -ar 16000 -ac 1 "$TMP/a.wav" 2>"$TMP/ff.err"; then
+    echo "hermes-voice-stt: ffmpeg could not decode $IN:" >&2
+    tail -3 "$TMP/ff.err" >&2
+    exit 1
+fi
+
+if ! "$WHISPER" -m "$MODEL" -f "$TMP/a.wav" -l "$LANG_CODE" -t 8 -nt \
+        --prompt "$PROMPT" -mc 192 -otxt -of "$TMP/t" >/dev/null 2>"$TMP/w.err"; then
+    echo "hermes-voice-stt: whisper-cli failed on $IN:" >&2
+    grep -v '^whisper_\|^ggml_\|^load_\|^main:' "$TMP/w.err" | tail -5 >&2
+    exit 1
+fi
+
+cat "$TMP/t.txt" > "$OUT"

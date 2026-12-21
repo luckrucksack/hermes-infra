@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+"""hermes-restart — restart Hermes services from a phone session, unattended.
+
+WHY A HELPER AND NOT A BARE COMMAND:
+    A turn that runs inside the process it restarts dies mid-flight. So the
+    restart is handed to something that outlives this process tree, with a
+    delay, and the turn ends first.
+
+TWO MECHANISMS, PICKED BY CONTEXT (never by dodging the terminal guard):
+    launchctl-submit  the caller is not the supervised gateway, so launchd
+                      takes a one-shot job and owns it: it survives the death
+                      of every process in this tree.
+    detached          the caller IS the supervised gateway (gateway.pid owner
+                      with _HERMES_GATEWAY=1). The terminal guard refuses
+                      `launchctl submit` there regardless of label, so this
+                      helper does not use it: it double-forks, calls setsid(),
+                      and the grandchild sleeps, then kickstarts. The guard's
+                      rule is honoured, not routed around.
+
+SUBCOMMANDS:
+    gateway     restart the supervised gateway (kills a turn running inside it)
+    dashboard   restart ai.hermes.dashboard (kills a turn running inside it)
+    webui       restart ai.hermes.webui
+    desktop     open the built Hermes.app bundle
+    status      pid, start time and code-drift verdict for all three
+
+FLAGS: --now (delay 0), --delay N (default 20s), --dry-run (print, submit nothing)
+
+VERIFY: ~/.hermes/logs/hermes-restart.log gains a scheduled line and, when the
+    job fires, a fired line. `drift-check` proc lines show a start time later
+    than the code date.
+
+NEVER HANGS: every subprocess is bounded; the scheduled job is fire-and-forget.
+"""
+
+from __future__ import annotations
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shlex
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+HOME = Path.home()
+HERMES = HOME / ".hermes"
+LOG = HERMES / "logs" / "hermes-restart.log"
+DRIFT_CHECK = HERMES / "bin" / "drift-check"
+DESKTOP_APP = HERMES / "hermes-agent" / "apps" / "desktop" / "release" / "mac-arm64" / "Hermes.app"
+LAUNCHCTL = "/bin/launchctl"
+LABELS = {"gateway": "ai.hermes.gateway", "dashboard": "ai.hermes.dashboard", "webui": "ai.hermes.webui"}
+DEFAULT_DELAY = 20
+SUBPROCESS_LIMIT = 10
+
+
+def _run(argv: list[str], limit: int = SUBPROCESS_LIMIT) -> tuple[int, str]:
+    try:
+        done = subprocess.run(
+            argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=limit,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 127, f"{type(exc).__name__}: {exc}"
+    return done.returncode, (done.stdout + done.stderr).strip()
+
+
+def _log(line: str) -> None:
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    with LOG.open("a", encoding="utf-8") as fh:
+        fh.write(line.rstrip("\n") + "\n")
+
+
+def _stamp() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def _inside_supervised_gateway() -> bool:
+    """Same identity test as tools/process_registry._is_supervised_gateway_process:
+    the launch marker AND ownership of the live gateway pid file."""
+    if os.environ.get("_HERMES_GATEWAY") != "1":
+        return False
+    try:
+        info = json.loads((HERMES / "gateway.pid").read_text())
+        return int(info.get("pid", 0)) == os.getpid()
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def _job_pid(label: str) -> int | None:
+    rc, out = _run([LAUNCHCTL, "print", f"gui/{os.getuid()}/{label}"])
+    if rc != 0:
+        return None
+    for line in out.splitlines():
+        key, _, value = line.strip().partition(" = ")
+        if key == "pid" and value.strip().isdigit():
+            return int(value.strip())
+    return None
+
+
+def _desktop_pid() -> int | None:
+    rc, out = _run(["ps", "-axo", "pid,command"])
+    if rc != 0:
+        return None
+    needle = str(DESKTOP_APP / "Contents" / "MacOS" / "Hermes")
+    for line in out.splitlines()[1:]:
+        pid_s, _, cmd = line.strip().partition(" ")
+        if cmd.strip().startswith(needle) and pid_s.isdigit():
+            return int(pid_s)
+    return None
+
+
+def _start_epoch(pid: int) -> float | None:
+    rc, out = _run(["ps", "-p", str(pid), "-o", "lstart="])
+    if rc != 0 or not out.strip():
+        return None
+    try:
+        return datetime.strptime(" ".join(out.split()), "%a %b %d %H:%M:%S %Y").timestamp()
+    except ValueError:
+        return None
+
+
+def _pre_pid(action: str) -> int | None:
+    return _desktop_pid() if action == "desktop" else _job_pid(LABELS[action])
+
+
+def _target_argv(action: str) -> list[str]:
+    """The command the scheduled job runs once the delay elapses."""
+    if action == "desktop":
+        return ["/usr/bin/open", "-a", str(DESKTOP_APP)]
+    return [LAUNCHCTL, "kickstart", "-k", f"gui/{os.getuid()}/{LABELS[action]}"]
+
+
+def _inner_shell(action: str, delay: int, label: str) -> str:
+    """The job launchd runs. It REMOVES ITSELF after firing: a submitted job that exits in under
+    launchd's 10s minimum runtime is treated as a crash and respawned, which re-fires the
+    kickstart every 10s and turns one restart into a kill loop (observed on macOS 26.6)."""
+    fired = (f'echo "$(date -u +%FT%TZ)  {action}  fired  via=launchctl-submit" '
+             f">> {shlex.quote(str(LOG))}")
+    return (f"/bin/sleep {delay}; {shlex.join(_target_argv(action))}; {fired}; "
+            f"{LAUNCHCTL} remove {shlex.quote(label)}")
+
+
+def _submit(action: str, delay: int) -> str:
+    job = f"hermes-restart-{action}-{int(time.time())}"
+    argv = [LAUNCHCTL, "submit", "-l", job, "--", "/bin/sh", "-c", _inner_shell(action, delay, job)]
+    rc, out = _run(argv)
+    if rc != 0:
+        raise RuntimeError(f"launchctl submit failed (rc={rc}): {out[:300]}")
+    return job
+
+
+def _detach(action: str, delay: int) -> str:
+    """Double-fork + setsid: the grandchild survives this process tree's death."""
+    job = f"hermes-restart-{action}-{int(time.time())}-detached"
+    pid = os.fork()
+    if pid > 0:
+        os.waitpid(pid, 0)
+        return job
+    os.setsid()
+    if os.fork() > 0:
+        os._exit(0)
+    devnull = os.open(os.devnull, os.O_RDWR)
+    for fd in (0, 1, 2):
+        os.dup2(devnull, fd)
+    time.sleep(delay)
+    _run(_target_argv(action), limit=30)
+    _log(f"{_stamp()}  {action}  fired  via=detached  label={job}")
+    os._exit(0)
+
+
+def _drift_check():
+    loader = importlib.machinery.SourceFileLoader("drift_check", str(DRIFT_CHECK))
+    spec = importlib.util.spec_from_loader("drift_check", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def _code_date(dc, repo: Path):
+    rc, out = dc.git(repo, "log", "-1", "--format=%ct")
+    if rc != 0 or not out.strip().isdigit():
+        return None
+    return datetime.fromtimestamp(int(out.strip()), timezone.utc).astimezone()
+
+
+def _status() -> int:
+    dc = _drift_check()
+    agent_date = _code_date(dc, dc.AGENT_DIR)
+    webui_date = _code_date(dc, dc.WEBUI_DIR)
+    stale = dc.check_processes(
+        {"committed_at": agent_date}, {"committed_at": webui_date},
+    ).get("stale", [])
+
+    rows = []
+    for action in ("gateway", "dashboard", "webui", "desktop"):
+        pid = _pre_pid(action)
+        code_date = webui_date if action == "webui" else agent_date
+        if pid is None:
+            rows.append((action, None, None, code_date, "not running"))
+            continue
+        started = _start_epoch(pid)
+        layer = "webui" if action == "webui" else "agent"
+        minute = int(started) // 60 if started else None
+        predates = any(s["layer"] == layer and s["started"] ==
+                       datetime.fromtimestamp(minute * 60).strftime("%Y-%m-%d %H:%M")
+                       for s in stale) if minute is not None else False
+        rows.append((action, pid, started, code_date, "PREDATES code — restart" if predates
+                     else "current"))
+
+    width = max(len(r[0]) for r in rows)
+    for action, pid, started, code_date, verdict in rows:
+        when = datetime.fromtimestamp(started).strftime("%a %b %d %H:%M:%S %Y") if started else "-"
+        code = code_date.strftime("%Y-%m-%d %H:%M") if code_date else "?"
+        pid_s = str(pid) if pid else "-"
+        print(f"{action:<{width}}  pid {pid_s:>6}  started {when:24}  code {code}  {verdict}")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0 if argv else 2
+    action = argv[0]
+    if action not in ("gateway", "dashboard", "webui", "desktop", "status"):
+        print(f"unknown action: {action}", file=sys.stderr)
+        return 2
+
+    delay, dry = DEFAULT_DELAY, False
+    rest = argv[1:]
+    i = 0
+    while i < len(rest):
+        arg = rest[i]
+        if arg == "--now":
+            delay = 0
+        elif arg == "--dry-run":
+            dry = True
+        elif arg == "--delay" and i + 1 < len(rest):
+            i += 1
+            delay = int(rest[i])
+        elif arg.startswith("--delay="):
+            delay = int(arg.split("=", 1)[1])
+        else:
+            print(f"unknown flag: {arg}", file=sys.stderr)
+            return 2
+        i += 1
+
+    if action == "status":
+        return _status()
+
+    pre = _pre_pid(action)
+    mechanism = "detached" if _inside_supervised_gateway() else "launchctl-submit"
+    job = f"hermes-restart-{action}-{int(time.time())}"
+
+    if dry:
+        if mechanism == "detached":
+            print(f"[dry-run] would fork+setsid, sleep {delay}s, then run: "
+                  f"{shlex.join(_target_argv(action))}  (label={job})")
+        else:
+            print(f"[dry-run] launchctl submit -l {job} -- /bin/sh -c "
+                  f"{shlex.quote(_inner_shell(action, delay, job))}")
+        return 0
+
+    if mechanism == "detached":
+        job = _detach(action, delay)
+    else:
+        job = _submit(action, delay)
+
+    _log(f"{_stamp()}  {action}  pre-pid={pre if pre is not None else '-'}  "
+         f"delay={delay}s  via={mechanism}  label={job}")
+    print(f"scheduled {action} restart in {delay}s via {mechanism}")
+    print(f"label: {job}")
+    print(f"pre-restart pid: {pre if pre is not None else '(not running)'}")
+    print(f"log: {LOG}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

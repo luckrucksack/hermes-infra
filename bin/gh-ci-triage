@@ -1,0 +1,403 @@
+#!/usr/bin/env python3
+"""gh-ci-triage - survey GitHub Actions across your repos and extract real error signatures.
+
+Usage:
+  gh-ci-triage                      Survey every known repo; compact failure list.
+  gh-ci-triage <owner/repo>         Survey one repo.
+  gh-ci-triage <owner/repo> <run>   Extract error signatures from that run's failed log.
+  gh-ci-triage --all                Survey, then drill into every failing run's log.
+  gh-ci-triage --notifications      Show unread failed-workflow notifications.
+  gh-ci-triage --repos a/b,c/d ...  Override the repo set (works with --all).
+  gh-ci-triage --limit N            Scan N recent runs per repo (default 30).
+  gh-ci-triage --context N          Lines of context per error (default 20).
+
+Exit codes: 0 = no failures, 1 = failures found, 2 = could not run (auth/tooling).
+
+Never hangs: every gh call is bounded by a wall-clock timeout. If the macOS
+timeout shim (~/.hermes/bin/timeout) is present it is used as the outer guard;
+the Python-level timeout is the hard backstop either way.
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+from datetime import datetime, timezone
+
+GH = shutil.which("gh") or "gh"
+TIMEOUT_BIN = os.path.expanduser("~/.hermes/bin/timeout")
+DEFAULT_TIMEOUT = 60
+LOG_TIMEOUT = 120
+OWNER = os.environ.get("GH_TRIAGE_OWNER", "luckrucksack")
+
+# Fallback when `gh repo list` is unavailable.
+FALLBACK_REPOS = [
+    "luckrucksack/ttrpg-gm",
+    "luckrucksack/hermes-infra",
+    "luckrucksack/hermes-agent",
+    "luckrucksack/hermes-webui",
+    "luckrucksack/dnd.dictator",
+    "luckrucksack/Mr.-Ranedeer-AI-Tutor",
+]
+
+BAD_CONCLUSIONS = {"failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"}
+
+# ── error signature patterns ────────────────────────────────────────────────
+# (label, compiled regex). Ordered roughly by specificity.
+PATTERNS = [
+    ("python-traceback", re.compile(r"^Traceback \(most recent call last\):")),
+    ("pytest-fail", re.compile(r"^(FAILED|ERROR) \S+::|^E\s{2,}\S")),
+    ("lint", re.compile(r"^\S+\.(py|js|ts|tsx|jsx|go|rs|rb):\d+:\d*:?\s*[A-Z]?\d*\s*\S|would reformat|ruff check|lint error|eslint")),
+    ("npm", re.compile(r"npm (ERR!|error)|ERR_PNPM|yarn error|node:internal")),
+    ("docker", re.compile(r"docker: Error|failed to solve|COPY failed|executor failed running|Error response from daemon")),
+    ("mkdocs-strict", re.compile(r"WARNING\s+-\s+Doc file|Aborted with|ERROR\s+-\s+Config value|strict mode")),
+    ("permission", re.compile(r"Resource not accessible by integration|403 Forbidden|Permission denied|could not read Username|Bad credentials|not authorized")),
+    ("github-pages", re.compile(r"Get Pages site failed|Pages site|configure-pages|HttpError: Not Found")),
+    ("github-error", re.compile(r"^##\[error\]|^Error: |Process completed with exit code")),
+]
+
+
+def run_gh(args, timeout=DEFAULT_TIMEOUT):
+    """Run gh bounded by a timeout. Returns (rc, stdout, stderr)."""
+    cmd = [GH] + args
+    hard = timeout
+    if os.path.isfile(TIMEOUT_BIN) and os.access(TIMEOUT_BIN, os.X_OK):
+        cmd = [TIMEOUT_BIN, str(timeout)] + cmd
+        hard = timeout + 15
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=hard)
+        return p.returncode, p.stdout, p.stderr
+    except subprocess.TimeoutExpired:
+        return 124, "", "timed out after %ss" % timeout
+    except FileNotFoundError as exc:
+        return 127, "", str(exc)
+
+
+def gh_json(args, timeout=DEFAULT_TIMEOUT, default=None):
+    rc, out, err = run_gh(args, timeout=timeout)
+    if rc != 0 or not out.strip():
+        return default if default is not None else []
+    try:
+        return json.loads(out)
+    except json.JSONDecodeError:
+        return default if default is not None else []
+
+
+def discover_repos(explicit=None):
+    if explicit:
+        return explicit
+    env = os.environ.get("GH_CI_TRIAGE_REPOS")
+    if env:
+        return [r.strip() for r in env.split(",") if r.strip()]
+    data = gh_json(
+        ["repo", "list", OWNER, "--limit", "200", "--json", "nameWithOwner"],
+        default=None,
+    )
+    if data:
+        return sorted({r["nameWithOwner"] for r in data})
+    return list(FALLBACK_REPOS)
+
+
+def age(iso):
+    if not iso:
+        return "?"
+    try:
+        then = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    except ValueError:
+        return "?"
+    delta = datetime.now(timezone.utc) - then
+    secs = int(delta.total_seconds())
+    if secs < 0:
+        return "now"
+    if secs < 3600:
+        return "%dm" % (secs // 60)
+    if secs < 86400:
+        return "%dh" % (secs // 3600)
+    return "%dd" % (secs // 86400)
+
+
+def list_runs(repo, limit=30):
+    return gh_json(
+        [
+            "run", "list", "-R", repo, "--limit", str(limit),
+            "--json", "databaseId,workflowName,status,conclusion,createdAt,headBranch,event,url",
+        ]
+    )
+
+
+def workflow_registration(repo):
+    """Return (total_count, actions_enabled) for a repo."""
+    perms = gh_json(["api", "repos/%s/actions/permissions" % repo], default={})
+    enabled = perms.get("enabled") if isinstance(perms, dict) else None
+    wf = gh_json(["api", "repos/%s/actions/workflows" % repo], default={})
+    count = wf.get("total_count", 0) if isinstance(wf, dict) else 0
+    return count, enabled
+
+
+# ── log fetching ────────────────────────────────────────────────────────────
+def fetch_failed_log(repo, run_id):
+    """Return (text, note). text is '' when unavailable."""
+    rc, out, err = run_gh(
+        ["run", "view", str(run_id), "-R", repo, "--log-failed"], timeout=LOG_TIMEOUT
+    )
+    blob = (out or "") + (err or "")
+    if rc == 0 and out.strip() and "log not found" not in blob.lower():
+        return out, ""
+
+    # Fallback 1: full run log (may still be live when --log-failed is empty).
+    rc2, out2, err2 = run_gh(
+        ["run", "view", str(run_id), "-R", repo, "--log"], timeout=LOG_TIMEOUT
+    )
+    if rc2 == 0 and out2.strip() and "log not found" not in ((out2 or "") + (err2 or "")).lower():
+        return out2, "full log (--log-failed was empty)"
+
+    # Fallback 2: logs zip through the API.
+    tmpdir = tempfile.mkdtemp(prefix="gh-ci-triage-")
+    zpath = os.path.join(tmpdir, "logs.zip")
+    rc3, _, err3 = run_gh(
+        ["api", "repos/%s/actions/runs/%s/logs" % (repo, run_id), "--output", zpath],
+        timeout=LOG_TIMEOUT,
+    )
+    if rc3 == 0 and os.path.exists(zpath) and os.path.getsize(zpath) > 0:
+        try:
+            chunks = []
+            with zipfile.ZipFile(zpath) as zf:
+                for name in zf.namelist():
+                    if name.endswith(".txt"):
+                        chunks.append("=== %s ===\n" % name + zf.read(name).decode("utf-8", "replace"))
+            if chunks:
+                return "\n".join(chunks), "logs zip"
+        except zipfile.BadZipFile:
+            pass
+
+    detail = "logs expired or unavailable"
+    for msg in (err, err2, err3):
+        low = (msg or "").lower()
+        if "log not found" in low:
+            detail = "GitHub returned 'log not found' - logs expired (default retention 90 days)"
+            break
+        if "404" in low or "not found" in low:
+            detail = "logs not found (expired, or no permission)"
+            break
+    return "", detail
+
+
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]|\^\[\[[0-9;]*[A-Za-z]")
+
+
+def strip_prefix(line):
+    """GitHub log lines look like: job\tstep\t2026-11-03T10:36:10.5Z text"""
+    parts = line.split("\t", 2)
+    if len(parts) == 3:
+        job, step, rest = parts
+        ts = ""
+        m = re.match(r"^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)\s?(.*)$", rest)
+        if m:
+            ts, rest = m.group(1), m.group(2)
+        return job, step, rest, ts
+    return "", "", line, ""
+
+
+def extract_signatures(text, context=20, max_hits=40):
+    """Find error lines and return windows of surrounding context."""
+    lines = text.splitlines()
+    clean = [ANSI.sub("", ln) for ln in lines]
+    hits = []
+    for idx, raw in enumerate(clean):
+        job, step, body, ts = strip_prefix(raw)
+        for label, rx in PATTERNS:
+            if rx.search(body):
+                hits.append((idx, label, job, step, body))
+                break
+        if len(hits) >= max_hits:
+            break
+
+    if not hits:
+        return [], 0
+
+    windows = []
+    used = set()
+    for idx, label, job, step, body in hits:
+        lo = max(0, idx - context // 2)
+        hi = min(len(clean), idx + context // 2 + 1)
+        key = (lo, hi)
+        if any(abs(lo - a) < context // 2 and abs(hi - b) < context // 2 for a, b in used):
+            continue
+        used.add(key)
+        windows.append({
+            "label": label,
+            "job": job,
+            "step": step,
+            "line_no": idx + 1,
+            "context": [strip_prefix(clean[i])[2] for i in range(lo, hi)],
+        })
+    return windows, len(hits)
+
+
+def analyze_run(repo, run_id, context=20):
+    text, note = fetch_failed_log(repo, run_id)
+    print("\n=== %s run %s ===" % (repo, run_id))
+    print("https://github.com/%s/actions/runs/%s" % (repo, run_id))
+    if not text:
+        print("  no log available: %s" % note)
+        return False
+    if note:
+        print("  (source: %s)" % note)
+
+    windows, total = extract_signatures(text, context=context)
+    if not windows:
+        print("  no error signature matched; last 25 lines of the log:")
+        for ln in [strip_prefix(l)[2] for l in text.splitlines()][-25:]:
+            print("    " + ANSI.sub("", ln))
+        return True
+
+    print("  %d error signature(s) matched, showing %d window(s) of ~%d lines"
+          % (total, len(windows), context))
+    for w in windows:
+        print("\n  --- [%s] %s / %s (log line %d) ---" % (w["label"], w["job"] or "?", w["step"] or "?", w["line_no"]))
+        for ln in w["context"]:
+            print("    " + ln)
+    return True
+
+
+# ── commands ────────────────────────────────────────────────────────────────
+def survey(repos, limit=30):
+    rows = []
+    problems = []
+    notes = []
+    for repo in repos:
+        runs = list_runs(repo, limit=limit)
+        if not runs:
+            wf_count, enabled = workflow_registration(repo)
+            note = "no runs"
+            if enabled is False:
+                note = "no runs (Actions DISABLED)"
+            elif wf_count == 0:
+                note = "no runs (0 workflows registered)"
+            rows.append((repo, "-", "-", note, "-", ""))
+            notes.append((repo, note))
+            continue
+        for r in runs:
+            concl = r.get("conclusion") or r.get("status") or "?"
+            if concl in BAD_CONCLUSIONS:
+                rows.append((
+                    repo,
+                    str(r.get("databaseId")),
+                    (r.get("workflowName") or "?")[:26],
+                    concl,
+                    age(r.get("createdAt")),
+                    r.get("url") or "",
+                ))
+                problems.append((repo, str(r.get("databaseId"))))
+
+    print("%-34s %-13s %-27s %-15s %-5s" % ("REPO", "RUN ID", "WORKFLOW", "STATUS", "AGE"))
+    print("-" * 98)
+    for repo, rid, wf, concl, ag, _url in rows:
+        print("%-34s %-13s %-27s %-15s %-5s" % (repo, rid, wf, concl, ag))
+    if not rows:
+        print("(nothing to report)")
+    print("\n%d failing/incomplete run(s) across %d repo(s)." % (
+        len(problems), len({r for r, _ in problems})))
+    for repo, note in notes:
+        if "registered" in note or "DISABLED" in note:
+            print("NOTE %s: %s - workflows may need enabling (see --notifications)." % (repo, note))
+    return rows, problems
+
+
+def cmd_notifications():
+    data = gh_json(["api", "notifications", "--paginate"], default=[])
+    if not isinstance(data, list) or not data:
+        print("No unread notifications.")
+        return 0
+    fails = [n for n in data if n.get("reason") == "ci_activity"]
+    other = [n for n in data if n.get("reason") != "ci_activity"]
+    print("Unread notifications: %d total, %d ci_activity" % (len(data), len(fails)))
+    for n in fails:
+        print("  [ci] %-34s %s  (%s)" % (
+            n.get("repository", {}).get("full_name", "?"),
+            n.get("subject", {}).get("title", "?"),
+            n.get("updated_at", "?")[:10],
+        ))
+    for n in other:
+        print("  [%s] %-32s %s" % (
+            n.get("reason"), n.get("repository", {}).get("full_name", "?"),
+            n.get("subject", {}).get("title", "?")))
+    return 1 if fails else 0
+
+
+def main(argv):
+    repos_override = None
+    do_all = False
+    do_notif = False
+    positional = []
+    context = 20
+    limit = 30
+
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("-h", "--help"):
+            print(__doc__)
+            return 0
+        if a == "--all":
+            do_all = True
+        elif a == "--notifications":
+            do_notif = True
+        elif a == "--repos":
+            i += 1
+            repos_override = [r.strip() for r in argv[i].split(",") if r.strip()]
+        elif a in ("--context", "-C"):
+            i += 1
+            context = int(argv[i])
+        elif a in ("--limit", "-n"):
+            i += 1
+            limit = int(argv[i])
+        else:
+            positional.append(a)
+        i += 1
+
+    rc, _, err = run_gh(["auth", "status"], timeout=30)
+    if rc != 0:
+        print("gh is not authenticated: %s" % (err.strip() or "run `gh auth login`"), file=sys.stderr)
+        return 2
+
+    if do_notif:
+        return cmd_notifications()
+
+    # Drill into one run: <repo> <run-id>
+    if len(positional) == 2 and re.fullmatch(r"\d+", positional[1]):
+        analyze_run(positional[0], positional[1], context=context)
+        return 1
+
+    if repos_override:
+        repos = repos_override
+    elif positional:
+        repos = [positional[0]]
+    else:
+        repos = discover_repos()
+
+    rows, problems = survey(repos, limit=limit)
+
+    if do_all:
+        drill = [(r, rid) for r, rid in problems if rid != "-"]
+        if not drill:
+            print("\n--all: nothing failing to drill into.")
+        for repo, rid in drill:
+            analyze_run(repo, rid, context=context)
+
+    if problems:
+        print("\nNext: gh-ci-triage <repo> <run-id>   |   gh-ci-triage --all")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)

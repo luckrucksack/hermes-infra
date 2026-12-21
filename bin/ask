@@ -1,0 +1,669 @@
+#!/usr/bin/env python3
+"""ask - ask ChatGPT or Gemini a question and read the answer.
+
+Both doors ride plans Chris already pays for; no metered API key is involved.
+
+  chatgpt  the ChatGPT desktop app's own signed-in account (~/.codex/auth.json,
+           auth_mode "chatgpt"). Sends to the endpoint the app itself uses with
+           store=false, so the question does not land in his chat history; if that
+           endpoint refuses, it falls back to the Codex CLI bundled in the app.
+  gemini   the Google AI Pro plan's own account. Mints a short-lived token from the
+           Antigravity sign-in and sends a plain prompt to the backend the Antigravity
+           CLI itself talks to, so no agent harness, workspace or sandbox is loaded;
+           if that refuses, it falls back to the Antigravity CLI (agy).
+
+    ask chatgpt "explain what a WAL file is in one paragraph"
+    ask gemini "same question, one paragraph"
+    ask gemini --model gemini-3.8-flash-tiered --stream "hard question"
+    ask chatgpt --json "question"      # {provider, path, model, answer, usage, seconds}
+    echo "long prompt" | ask gemini
+    ask chatgpt --continue design "and the second question?"
+    ask gemini  --continue research "what follows from that?"
+    ask threads                        # local threads: name, providers, turns
+    ask threads show design            # print a thread's transcript
+    ask threads forget design          # delete one
+    ask doors                          # which doors are present, and plan quota
+    ask models gemini                  # models the Gemini plan offers
+    ask models                         # models the ChatGPT account offers
+
+--continue keeps a conversation: the transcript is held locally under
+~/.local/share/ask/threads/<name>.json (mode 0600) and replayed with every call.
+Neither plan backend offers an id route to thread on (ChatGPT answers 400 for
+previous_response_id and for conversation; Gemini's request.sessionId is accepted
+and ignored), so the local transcript is the thread. The providers' own history
+stays untouched either way; a one-shot ask is unchanged.
+
+A fallback agent CLI runs in a scratch directory with its sandbox on, so an agent
+turn cannot reach the user's repos. No path prints or stores credentials.
+
+Exit codes: 0 answered, 2 door not available, 3 the door failed, 4 timed out.
+"""
+import argparse
+import glob
+import json
+import os
+import shutil
+import ssl
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+SCRATCH = os.path.join(os.path.expanduser("~"), ".hermes", "cache", "scratch", "ask")
+THREADS_DIR = os.path.join(os.path.expanduser("~"), ".local", "share", "ask", "threads")
+AUTH_PATH = os.path.expanduser("~/.codex/auth.json")
+CHATGPT_RESPONSES = "https://chatgpt.com/backend-api/codex/responses"
+CHATGPT_MODELS = "https://chatgpt.com/backend-api/models"
+DEFAULT_CHATGPT_MODEL = "gpt-5.6-terra"
+CODEX_PATHS = [
+    "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
+    os.path.expanduser("~/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"),
+]
+
+GEMINI_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GEMINI_TOKEN_FILE = os.path.expanduser("~/.gemini/jetski-standalone-oauth-token")
+GEMINI_BACKEND = "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent"
+GEMINI_MODELS_RPC = "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels"
+GEMINI_PROJECT = "aicode-consumers"
+GEMINI_CLIENT_ID = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com"
+GEMINI_CLIENT_SECRET = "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"
+DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen-sonar"
+GEMINI_MODEL_LADDER = ["gemini-4-hydrogen-sonar", "gemini-3.8-flash-tiered", "gemini-3-flash"]
+DEFAULT_AGY_MODEL = "gemini-4-hydrogen"
+DEFAULT_AGY_EFFORT = "medium"
+AGY_PATHS = [os.path.expanduser("~/.local/bin/agy")]
+EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
+
+DEFAULT_TIMEOUT = 300
+DEFAULT_INSTRUCTIONS = "Answer plainly and briefly."
+
+
+class DoorError(Exception):
+    pass
+
+
+def die(code, msg):
+    print(f"ask: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def find_binary(env_var, names, paths, glob_pattern=None):
+    cands = [os.environ.get(env_var)] + [shutil.which(n) for n in names] + paths
+    for c in cands:
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            return c
+    return next(iter(glob.glob(glob_pattern)), None) if glob_pattern else None
+
+
+def codex_bin():
+    return find_binary("CODEX_BIN", ["codex"], CODEX_PATHS,
+                       "/Applications/ChatGPT*.app/Contents/Resources/codex-cli/bin/codex")
+
+
+def agy_bin():
+    return find_binary("AGY_BIN", ["agy"], AGY_PATHS)
+
+
+def workdir():
+    os.makedirs(SCRATCH, exist_ok=True)
+    return SCRATCH
+
+
+def run(cmd, timeout):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
+                              cwd=workdir(), stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise DoorError(f"timed out after {timeout}s: {os.path.basename(cmd[0])}")
+
+
+def ssl_context():
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        pass
+    for bundle in ("/etc/ssl/cert.pem", "/usr/local/etc/openssl@3/cert.pem"):
+        if os.path.exists(bundle):
+            return ssl.create_default_context(cafile=bundle)
+    return ssl.create_default_context()
+
+
+def emit(text, opts):
+    if opts.stream:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+
+
+# --- local threads ---------------------------------------------------------
+# A thread is a transcript this script keeps on disk, replayed with each call.
+# Neither plan backend offers an id route to thread on, and store=false is
+# mandatory on the ChatGPT endpoint, so the conversation lives here instead.
+# The probes and answers are in the ask-chatgpt-gemini skill's
+# references/threading-routes.md.
+
+def thread_file(name):
+    safe = "".join(c if (c.isalnum() or c in "._-") else "_" for c in name).strip("._")
+    if not safe:
+        raise DoorError(f"thread name {name!r} has no usable characters")
+    return os.path.join(THREADS_DIR, safe + ".json")
+
+
+def load_thread(name):
+    path = thread_file(name)
+    if not os.path.exists(path):
+        return {"name": name, "turns": []}
+    try:
+        data = json.load(open(path))
+    except (OSError, json.JSONDecodeError) as err:
+        raise DoorError(f"thread {name!r} is unreadable: {err}")
+    if not isinstance(data.get("turns"), list):
+        raise DoorError(f"thread {name!r} has no turns list")
+    data["name"] = name
+    return data
+
+
+def save_thread(data):
+    os.makedirs(THREADS_DIR, exist_ok=True)
+    os.chmod(THREADS_DIR, 0o700)
+    path = thread_file(data["name"])
+    data["updated"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    data.setdefault("created", data["updated"])
+    tmp = path + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(data, fh, indent=1)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+    return path
+
+
+def carried(opts):
+    return getattr(opts, "transcript", None) or []
+
+
+def render_transcript(prompt, opts):
+    """A thread flattened into one prompt, for a fallback CLI that keeps no thread."""
+    turns = carried(opts)
+    if not turns:
+        return prompt
+    lines = ["Earlier turns of this conversation:", ""]
+    for turn in turns:
+        lines.append(("User: " if turn["role"] == "user" else "You: ") + turn["text"])
+        lines.append("")
+    lines.append("Now answer this turn, continuing that conversation:")
+    lines.append(prompt)
+    return "\n".join(lines)
+
+
+def chatgpt_input(prompt, opts):
+    """The input array: the carried transcript, then this turn's question."""
+    items = []
+    for turn in carried(opts):
+        kind = "output_text" if turn["role"] == "assistant" else "input_text"
+        items.append({"type": "message", "role": turn["role"],
+                      "content": [{"type": kind, "text": turn["text"]}]})
+    items.append({"type": "message", "role": "user",
+                  "content": [{"type": "input_text", "text": prompt}]})
+    return items
+
+
+def gemini_contents(prompt, opts):
+    """The contents array: the carried transcript, then this turn's question."""
+    contents = []
+    for turn in carried(opts):
+        role = "model" if turn["role"] == "assistant" else "user"
+        contents.append({"role": role, "parts": [{"text": turn["text"]}]})
+    contents.append({"role": "user", "parts": [{"text": prompt}]})
+    return contents
+
+
+def codex_credentials():
+    if not os.path.exists(AUTH_PATH):
+        raise DoorError("~/.codex/auth.json is missing: open the ChatGPT app and sign in")
+    try:
+        data = json.load(open(AUTH_PATH))
+    except (OSError, json.JSONDecodeError) as err:
+        raise DoorError(f"~/.codex/auth.json is unreadable: {err}")
+    tokens = data.get("tokens") or {}
+    if not tokens.get("access_token"):
+        raise DoorError("~/.codex/auth.json carries no access token; sign in to the app")
+    if data.get("auth_mode") != "chatgpt":
+        raise DoorError(f"auth_mode is {data.get('auth_mode')!r}, which is not the plan path")
+    return tokens["access_token"], tokens.get("account_id") or ""
+
+
+def client_version():
+    exe = codex_bin()
+    if not exe:
+        return "0.0.0"
+    try:
+        out = subprocess.run([exe, "--version"], capture_output=True, text=True,
+                             timeout=30).stdout.strip()
+        return out.split()[-1] if out else "0.0.0"
+    except (OSError, subprocess.SubprocessError):
+        return "0.0.0"
+
+
+def chatgpt_headers(access, account, accept):
+    return {"Authorization": "Bearer " + access,
+            "chatgpt-account-id": account,
+            "User-Agent": "codex-cli/" + client_version(),
+            "originator": "codex_cli_rs",
+            "Accept": accept,
+            "Content-Type": "application/json"}
+
+
+def chatgpt_backend(prompt, opts):
+    """The endpoint the app itself uses; store=false keeps it out of his history."""
+    access, account = codex_credentials()
+    model = opts.model or DEFAULT_CHATGPT_MODEL
+    body = {"model": model,
+            "instructions": opts.instructions,
+            "input": chatgpt_input(prompt, opts),
+            "stream": True, "store": False}
+    url = f"{CHATGPT_RESPONSES}?client_version={client_version()}"
+    req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                 headers=chatgpt_headers(access, account, "text/event-stream"),
+                                 method="POST")
+    chunks, seen, usage, failure = [], None, None, None
+    try:
+        response = urllib.request.urlopen(req, timeout=opts.timeout, context=ssl_context())
+    except urllib.error.HTTPError as err:
+        raise DoorError(f"backend HTTP {err.code}: {err.read()[:200].decode('utf-8', 'replace')}")
+    except (urllib.error.URLError, TimeoutError, OSError) as err:
+        raise DoorError(f"backend unreachable: {err}")
+    with response:
+        for raw in response:
+            line = raw.decode("utf-8", "replace").strip()
+            if not line.startswith("data:"):
+                continue
+            try:
+                event = json.loads(line[5:].strip())
+            except ValueError:
+                continue
+            kind = event.get("type")
+            if kind == "response.output_text.delta":
+                delta = event.get("delta", "")
+                chunks.append(delta)
+                emit(delta, opts)
+            elif kind == "response.completed":
+                done = event.get("response") or {}
+                seen, usage = done.get("model"), done.get("usage")
+            elif kind in ("response.failed", "error"):
+                failure = json.dumps(event)[:300]
+    answer = "".join(chunks).strip()
+    if failure:
+        raise DoorError("backend failed: " + failure)
+    if not answer:
+        raise DoorError("backend returned no text")
+    return {"path": "backend", "model": seen or model, "answer": answer, "usage": usage,
+            "streamed": opts.stream}
+
+
+def chatgpt_cli(prompt, opts):
+    exe = codex_bin()
+    if not exe:
+        raise DoorError("no Codex CLI found on PATH or inside /Applications/ChatGPT.app")
+    cmd = [exe, "exec", "--sandbox", "read-only", "--skip-git-repo-check",
+           "--ephemeral", "--color", "never", "-C", workdir()]
+    if opts.model:
+        cmd += ["-m", opts.model]
+    cmd += [render_transcript(prompt, opts)]
+    p = run(cmd, opts.timeout)
+    answer = (p.stdout or "").strip()
+    if p.returncode != 0 or not answer:
+        tail = "\n".join((p.stderr or "").strip().splitlines()[-4:])
+        raise DoorError(f"codex exec exited {p.returncode}: {tail}")
+    return {"path": "codex-cli", "model": opts.model or "plan default", "answer": answer}
+
+
+def ask_chatgpt(prompt, opts):
+    notes = []
+    for fn in (chatgpt_backend, chatgpt_cli):
+        t0 = time.time()
+        try:
+            result = fn(prompt, opts)
+        except DoorError as err:
+            notes.append(f"{fn.__name__}: {err}")
+            continue
+        result["provider"] = "chatgpt"
+        result["seconds"] = round(time.time() - t0, 2)
+        if notes:
+            result["fell_back_because"] = notes
+        return result
+    raise DoorError("; ".join(notes))
+
+
+def gemini_refresh_token():
+    path = os.environ.get("GEMINI_TOKEN_FILE", GEMINI_TOKEN_FILE)
+    if not os.path.exists(path):
+        raise DoorError(f"{path} is missing (sign in with `agy login`)")
+    try:
+        data = json.load(open(path))
+    except (OSError, json.JSONDecodeError) as err:
+        raise DoorError(f"{path} is unreadable: {err}")
+    token = data.get("token") or {}
+    if not token.get("refresh_token"):
+        raise DoorError(f"{path} carries no refresh token")
+    return token["refresh_token"]
+
+
+def gemini_access_token():
+    form = urllib.parse.urlencode({"client_id": GEMINI_CLIENT_ID,
+                                   "client_secret": GEMINI_CLIENT_SECRET,
+                                   "refresh_token": gemini_refresh_token(),
+                                   "grant_type": "refresh_token"}).encode()
+    req = urllib.request.Request(GEMINI_TOKEN_URL, data=form, method="POST")
+    try:
+        payload = json.load(urllib.request.urlopen(req, timeout=60, context=ssl_context()))
+    except urllib.error.HTTPError as err:
+        detail = err.read()[:160].decode("utf-8", "replace")
+        raise DoorError(f"plan token refresh failed: HTTP {err.code} {detail}")
+    except (urllib.error.URLError, TimeoutError, OSError) as err:
+        raise DoorError(f"plan token refresh unreachable: {err}")
+    if not payload.get("access_token"):
+        raise DoorError("plan token refresh returned no access token")
+    return payload["access_token"]
+
+
+def gemini_post(url, access, body, timeout):
+    req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                 headers={"Authorization": "Bearer " + access,
+                                          "Content-Type": "application/json",
+                                          "User-Agent": "antigravity-cli/1.0 (darwin; arm64)"},
+                                 method="POST")
+    try:
+        return urllib.request.urlopen(req, timeout=timeout, context=ssl_context())
+    except urllib.error.HTTPError as err:
+        detail = err.read()[:200].decode("utf-8", "replace")
+        raise DoorError(f"HTTP {err.code} {detail}")
+    except (urllib.error.URLError, TimeoutError, OSError) as err:
+        raise DoorError(f"unreachable: {err}")
+
+
+def gemini_backend(prompt, opts):
+    """A plain prompt against the backend the Antigravity CLI itself uses."""
+    access = gemini_access_token()
+    ladder = [opts.model] if opts.model else GEMINI_MODEL_LADDER
+    last = None
+    for model in ladder:
+        request = {"contents": gemini_contents(prompt, opts)}
+        if opts.instructions:
+            request["systemInstruction"] = {"parts": [{"text": opts.instructions}]}
+        body = {"model": model, "project": GEMINI_PROJECT, "request": request}
+        try:
+            response = gemini_post(GEMINI_BACKEND + "?alt=sse", access, body, opts.timeout)
+        except DoorError as err:
+            last = f"{model}: {err}"
+            if "HTTP 400" in str(err) or "HTTP 404" in str(err):
+                continue
+            raise DoorError(f"backend {last}")
+        chunks, usage, failure = [], None, None
+        with response:
+            for raw in response:
+                line = raw.decode("utf-8", "replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                try:
+                    payload = json.loads(line[5:].strip())
+                except ValueError:
+                    continue
+                if payload.get("error"):
+                    failure = json.dumps(payload["error"])[:200]
+                    break
+                inner = payload.get("response") or {}
+                if inner.get("usageMetadata"):
+                    usage = inner["usageMetadata"]
+                for cand in inner.get("candidates") or []:
+                    for part in (cand.get("content") or {}).get("parts") or []:
+                        text = part.get("text") or ""
+                        if text:
+                            chunks.append(text)
+                            emit(text, opts)
+        answer = "".join(chunks).strip()
+        if answer:
+            return {"path": "backend", "model": model, "answer": answer, "usage": usage,
+                    "streamed": opts.stream}
+        last = f"{model}: {failure or 'no text returned'}"
+    raise DoorError(f"backend {last}")
+
+
+def gemini_agy(prompt, opts):
+    exe = agy_bin()
+    if not exe:
+        raise DoorError("no Antigravity CLI found (set AGY_BIN to override)")
+    model = opts.model or DEFAULT_AGY_MODEL
+    effort = opts.effort or DEFAULT_AGY_EFFORT
+    pinned = next((e for e in EFFORTS if model.endswith("-" + e)), None)
+    if pinned:
+        model = model[: -(len(pinned) + 1)]
+    cmd = [exe, "-p", render_transcript(prompt, opts), "--output-format", "json", "--sandbox",
+           "--disable-slash-commands", "--model", model, "--effort", effort]
+    p = run(cmd, opts.timeout)
+    out = (p.stdout or "").strip()
+    start = out.find("{")
+    if start < 0:
+        tail = "\n".join((p.stderr or "").strip().splitlines()[-4:])
+        raise DoorError(f"agy exited {p.returncode} with no JSON: {out[:300]} {tail}")
+    try:
+        d = json.loads(out[start:])
+    except json.JSONDecodeError:
+        raise DoorError(f"agy returned unparseable JSON: {out[:300]}")
+    if d.get("status") != "SUCCESS":
+        raise DoorError(f"agy status {d.get('status')}: {str(d)[:200]}")
+    return {"path": "agy-cli", "model": f"{model}/{effort}",
+            "answer": (d.get("response") or "").strip(), "usage": d.get("usage"),
+            "conversation_id": d.get("conversation_id")}
+
+
+def ask_gemini(prompt, opts):
+    notes = []
+    for fn in (gemini_backend, gemini_agy):
+        t0 = time.time()
+        try:
+            result = fn(prompt, opts)
+        except DoorError as err:
+            notes.append(f"{fn.__name__}: {err}")
+            continue
+        result["provider"] = "gemini"
+        result["seconds"] = round(time.time() - t0, 2)
+        if notes:
+            result["fell_back_because"] = notes
+        return result
+    raise DoorError("; ".join(notes))
+
+
+def agy_quota(exe):
+    try:
+        out = subprocess.run([exe, "usage"], capture_output=True, text=True,
+                             timeout=60, cwd=workdir(), stdin=subprocess.DEVNULL).stdout
+    except (OSError, subprocess.SubprocessError):
+        return "quota unavailable"
+    lines = [l.strip() for l in out.splitlines() if l.strip()]
+    return " | ".join(lines[:2]) if lines else "quota unavailable"
+
+
+def cmd_doors(args):
+    lines, ok = [], True
+    mode = None
+    if os.path.exists(AUTH_PATH):
+        try:
+            mode = json.load(open(AUTH_PATH)).get("auth_mode")
+        except (OSError, json.JSONDecodeError):
+            mode = "unreadable"
+    exe = codex_bin()
+    if mode == "chatgpt" and exe:
+        lines.append("chatgpt  ready  chatgpt.com/backend-api/codex/responses "
+                     f"(auth_mode=chatgpt), CLI fallback {exe}")
+    else:
+        ok = False
+        lines.append(f"chatgpt  unavailable  auth={mode or 'missing'} "
+                     f"codex_cli={'found' if exe else 'missing'}")
+    try:
+        gemini_access_token()
+        backend = f"ready  plan token -> daily-cloudcode-pa (default {DEFAULT_GEMINI_MODEL})"
+    except DoorError as err:
+        backend = f"unavailable  {err}"
+    exe = agy_bin()
+    if exe:
+        version = run([exe, "--version"], 60).stdout.strip()
+        lines.append(f"gemini   {backend}; CLI fallback {exe} ({version}); {agy_quota(exe)}")
+    else:
+        lines.append(f"gemini   {backend}; no Antigravity CLI found for the fallback")
+        if not backend.startswith("ready"):
+            ok = False
+    lines.append("read doors: gemini-door (Gemini app conversations); "
+                 "~/.codex/auth.json bearer against chatgpt.com/backend-api (ChatGPT conversations)")
+    print("\n".join(lines))
+    return 0 if ok else 2
+
+
+def cmd_models(args):
+    if args.provider == "gemini":
+        access = gemini_access_token()
+        try:
+            payload = json.load(gemini_post(GEMINI_MODELS_RPC, access,
+                                            {"project": GEMINI_PROJECT}, args.timeout))
+        except DoorError as err:
+            die(3, f"gemini model list failed: {err}")
+        models = payload.get("models") or {}
+        for name, meta in models.items():
+            title = (meta or {}).get("displayName") or "" if isinstance(meta, dict) else ""
+            print(f"{name:<44} {title}")
+        return 0
+    if not codex_bin():
+        die(2, "no Codex CLI found, so the account's model list is unavailable")
+    access, account = codex_credentials()
+    req = urllib.request.Request(CHATGPT_MODELS,
+                                 headers=chatgpt_headers(access, account, "application/json"))
+    try:
+        payload = json.load(urllib.request.urlopen(req, timeout=args.timeout, context=ssl_context()))
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as err:
+        die(3, f"model list failed: {err}")
+    for m in payload.get("models") or []:
+        print(f"{(m.get('slug') or '?'):<44} {m.get('title') or ''}")
+    return 0
+
+
+def cmd_threads(args):
+    if args.action in ("show", "forget") and not args.name:
+        die(2, f"ask threads {args.action} needs a thread name")
+    if args.action == "forget":
+        path = thread_file(args.name)
+        if not os.path.exists(path):
+            die(2, f"no thread named {args.name!r}")
+        os.remove(path)
+        print(f"forgot {args.name}")
+        return 0
+    if args.action == "show":
+        data = load_thread(args.name)
+        if not data["turns"]:
+            print(f"thread {args.name!r} is empty")
+            return 0
+        for turn in data["turns"]:
+            who = "You" if turn["role"] == "user" else "Assistant"
+            print(f"{who}: {turn['text']}\n")
+        return 0
+    if not os.path.isdir(THREADS_DIR):
+        print("no threads yet")
+        return 0
+    rows = []
+    for path in glob.glob(os.path.join(THREADS_DIR, "*.json")):
+        try:
+            data = json.load(open(path))
+        except (OSError, json.JSONDecodeError):
+            continue
+        turns = data.get("turns") or []
+        rows.append((data.get("updated") or "",
+                     data.get("name") or os.path.basename(path)[:-5],
+                     "/".join(data.get("providers") or []),
+                     len(turns) // 2,
+                     sum(len(t.get("text") or "") for t in turns)))
+    if not rows:
+        print("no threads yet")
+        return 0
+    for updated, name, providers, turns, chars in sorted(rows):
+        print(f"{name:<24} {providers or '-':<18} {turns:>3} turns  {chars:>7} chars  {updated}")
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="ask", description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd")
+    for name in ("chatgpt", "gemini"):
+        p = sub.add_parser(name, help=f"ask {name}")
+        p.add_argument("prompt", nargs="?", help="the question (or pipe it on stdin)")
+        p.add_argument("--model", help="model id ('ask models' lists them)")
+        p.add_argument("--instructions", default=DEFAULT_INSTRUCTIONS,
+                       help="system instruction")
+        p.add_argument("--stream", action="store_true", help="print the answer as it arrives")
+        p.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT)
+        p.add_argument("--json", action="store_true")
+        p.add_argument("--continue", dest="cont", metavar="NAME",
+                       help="carry on the local thread NAME, replaying its transcript")
+        if name == "gemini":
+            p.add_argument("--effort", help="fallback CLI effort: none|low|medium|high|xhigh|max")
+    d = sub.add_parser("doors", help="which doors are present")
+    d.set_defaults(timeout=60)
+    m = sub.add_parser("models", help="models an account offers")
+    m.add_argument("provider", nargs="?", default="chatgpt", choices=["chatgpt", "gemini"])
+    m.add_argument("--timeout", type=int, default=60)
+    t = sub.add_parser("threads", help="local conversation threads: list, show, forget")
+    t.add_argument("action", nargs="?", default="list", choices=["list", "show", "forget"])
+    t.add_argument("name", nargs="?", help="thread name, for show and forget")
+    args = ap.parse_args()
+
+    if args.cmd == "doors":
+        return cmd_doors(args)
+    if args.cmd == "models":
+        return cmd_models(args)
+    if args.cmd == "threads":
+        return cmd_threads(args)
+    if not args.cmd:
+        ap.print_help()
+        return 2
+    if args.stream and args.json:
+        die(2, "--stream and --json are mutually exclusive")
+    prompt = args.prompt or sys.stdin.read().strip()
+    if not prompt:
+        die(2, "no prompt given (pass it as an argument or pipe it on stdin)")
+    thread = None
+    if args.cont:
+        try:
+            thread = load_thread(args.cont)
+        except DoorError as err:
+            die(2, str(err))
+        args.transcript = thread["turns"]
+    else:
+        args.transcript = []
+    fn = ask_chatgpt if args.cmd == "chatgpt" else ask_gemini
+    try:
+        result = fn(prompt, args)
+    except DoorError as err:
+        die(4 if str(err).startswith("timed out") else 3, str(err))
+    if thread is not None:
+        thread["turns"] = thread["turns"] + [{"role": "user", "text": prompt},
+                                             {"role": "assistant", "text": result["answer"]}]
+        providers = thread.setdefault("providers", [])
+        if result["provider"] not in providers:
+            providers.append(result["provider"])
+        try:
+            path = save_thread(thread)
+        except (OSError, DoorError) as err:
+            die(3, f"answered, but the thread did not save: {err}")
+        result["thread"] = thread["name"]
+        result["thread_turns"] = len(thread["turns"]) // 2
+        result["thread_file"] = path
+    if args.json:
+        print(json.dumps(result, indent=2))
+    elif result.get("streamed"):
+        print()
+    else:
+        print(result["answer"])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

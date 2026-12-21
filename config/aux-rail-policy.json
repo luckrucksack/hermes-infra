@@ -1,0 +1,56 @@
+{
+ "_what": "Declared auxiliary rail for the whole fleet. `fleet-check --only rail` diffs every profile's live auxiliary.<slot> provider+model against `rail`; a slot listed in `exceptions` may differ, and must say why. `rail-apply` materialises this file into every profile, so the declaration is the source of truth and the 150 slot entries in the profile configs are a cache of it rather than the other way round.",
+ "_updated": "2026-12-21",
+ "_authority": "Routing constitution, 2026-12-20 (user instruction, W111): the primary is unchanged — deepseek/deepseek-v4.1-flash on OpenRouter in the main model and in every auxiliary slot. Behind it sits a five-deep fallback chain, one free provider per leg: nous (upstage/solar-mini-4-5:free), gemini (gemini-3.1-flash-lite), nvidia (nvidia/nemotron-3.5-lightning-30b-a3b), openrouter (nvidia/nemotron-3.5-lightning:free — $0, so a dry balance cannot take it out) and groq (openai/gpt-oss-120b). This supersedes the 2026-12-17 one-model rule, which left the fleet a single leg on the primary's own provider and cost twenty minutes of silence when that balance hit zero.",
+ "rail": {
+  "provider": "openrouter",
+  "model": "deepseek/deepseek-v4.1-flash"
+ },
+ "exceptions": {
+  "background_review": {
+   "provider": "nous",
+   "model": "upstage/solar-mini-4-5:free",
+   "_why": "Chris's call, 2026-12-21 (W112). background_review and compression are 15.1% of the fleet's estimated spend and both are plain text-in/text-out work with no tool use, so they run on the free leg. Edit this file and run `rail-apply --apply` to reverse."
+  },
+  "compression": {
+   "provider": "nous",
+   "model": "upstage/solar-mini-4-5:free",
+   "_why": "Chris's call, 2026-12-21 (W112), same reasoning as background_review. Watch summary quality: compression output feeds session memory."
+  },
+  "title_generation": {
+   "provider": "nous",
+   "model": "upstage/solar-mini-4-5:free",
+   "_why": "Mechanical, no quality risk, and it keeps the free-leg path exercised."
+  }
+ },
+ "fallback_chain": [
+  {
+   "provider": "nous",
+   "model": "upstage/solar-mini-4-5:free"
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.1-flash-lite"
+  },
+  {
+   "provider": "nvidia",
+   "model": "nvidia/nemotron-3.5-lightning-30b-a3b"
+  },
+  {
+   "provider": "openrouter",
+   "model": "nvidia/nemotron-3.5-lightning:free"
+  },
+  {
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  }
+ ],
+ "fallback_legs": [
+  "nous",
+  "gemini",
+  "nvidia",
+  "openrouter",
+  "groq"
+ ],
+ "_fallback_legs_what": "Providers an auxiliary slot's fallback_chain may use: the five free fallback providers of the 2026-12-20 five-deep chain, in leg order. The 2026-12-17 one-model rule restricted this to OpenRouter alone; that left the fleet with no leg the primary's provider could not take down with it. A leg outside this set is drift even when the slot's primary provider/model is right."
+}

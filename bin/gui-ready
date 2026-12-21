@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+# gui-ready — can this machine be driven through the GUI right now?
+#
+# Answers, before any call is spent finding out the hard way:
+#   driver      which binary is selected. Hermes' package manager pins one copy;
+#               a second install of the same bundle id (an /Applications update,
+#               say) puts two versions behind one socket and every call then
+#               fails with "contract version does not match" (seen 2026-12-12)
+#   daemon      is a daemon up, and does its version match the binary
+#   locked      is the display locked (macOS hides every window from
+#               accessibility and refuses all input with screen_locked)
+#   permissions Accessibility + Screen Recording the driver actually holds
+#
+# Usage:
+#   gui-ready            report as JSON, exit 0 when healthy
+#   gui-ready --start    start the pinned bundle's daemon, then report
+#   gui-ready --quiet    exit code only
+#
+# Exit codes: 0 ready, 3 display locked, 4 no daemon or no permissions,
+# 5 version split. Never starts anything unless --start is given.
+set -uo pipefail
+
+START=0
+QUIET=0
+RESTART=0
+for arg in "$@"; do
+  case "$arg" in
+    --start) START=1 ;;
+    --restart) START=1; RESTART=1 ;;
+    --quiet) QUIET=1 ;;
+    *) echo "gui-ready: unknown argument $arg" >&2; exit 2 ;;
+  esac
+done
+
+# Resolve the same binary Hermes resolves: its package manager's pinned entry.
+# Do not trust PATH here; an /Applications copy can outrank it by order alone.
+BIN=""
+APP=""
+FACTS="$HOME/.hermes/tools/facts.json"
+if [ -f "$FACTS" ]; then
+  RESOLVED="$(python3 - "$FACTS" <<'PY' 2>/dev/null
+import json, os, sys
+facts = json.load(open(sys.argv[1]))
+entry = ((facts.get("packages") or {}).get("cua-driver") or {}).get("entry") or ""
+base = os.path.join(os.path.expanduser("~/.hermes/tools"), entry) if entry else ""
+binp = os.path.join(base, "CuaDriver.app/Contents/MacOS/cua-driver")
+appp = os.path.join(base, "CuaDriver.app")
+print(binp if os.path.exists(binp) else "")
+print(appp if os.path.isdir(appp) else "")
+PY
+)"
+  BIN="$(sed -n 1p <<<"$RESOLVED")"
+  APP="$(sed -n 2p <<<"$RESOLVED")"
+fi
+[ -n "$BIN" ] || BIN="$(command -v cua-driver || true)"
+if [ -z "$BIN" ]; then
+  [ "$QUIET" = 1 ] || echo '{"ready":false,"reason":"no cua-driver binary found"}'
+  exit 4
+fi
+
+# One read of daemon state, used for every decision below. A `status | grep -q`
+# pipeline under `set -o pipefail` reports failure the moment grep exits early,
+# which reads as "no daemon" on a healthy one.
+STATUS="$("$BIN" status 2>/dev/null || true)"
+case "$STATUS" in *"daemon is running"*) RUNNING=1 ;; *) RUNNING=0 ;; esac
+
+if [ "$RESTART" = 1 ]; then
+  # A split has to be broken from outside: a mismatched client cannot ask that
+  # daemon to stand down, so use the pidfile the driver publishes.
+  PIDFILE="$HOME/Library/Caches/cua-driver/cua-driver.pid"
+  if [ -f "$PIDFILE" ]; then
+    OLDPID="$(cat "$PIDFILE" 2>/dev/null || true)"
+    if [ -n "$OLDPID" ] && kill -0 "$OLDPID" 2>/dev/null; then
+      kill -TERM "$OLDPID" 2>/dev/null || true
+      for _ in $(seq 1 40); do kill -0 "$OLDPID" 2>/dev/null || break; sleep 0.25; done
+      kill -KILL "$OLDPID" 2>/dev/null || true
+    fi
+  fi
+  rm -f "$HOME/Library/Caches/cua-driver/cua-driver.sock" 2>/dev/null || true
+  RUNNING=0
+fi
+
+if [ "$START" = 1 ] && [ "$RUNNING" = 0 ]; then
+  # Start the pinned bundle by path, never by bundle id: LaunchServices may
+  # resolve com.trycua.driver to the other install.
+  if [ -n "$APP" ]; then
+    open -g -a "$APP" --args serve >/dev/null 2>&1 || true
+  else
+    "$BIN" serve >/dev/null 2>&1 &
+  fi
+  for _ in $(seq 1 60); do
+    STATUS="$("$BIN" status 2>/dev/null || true)"
+    case "$STATUS" in *"daemon is running"*) RUNNING=1; break ;; esac
+    sleep 0.25
+  done
+fi
+
+VERSION="$("$BIN" --version 2>/dev/null | head -1 | awk '{print $2}')"
+if [ "$RUNNING" = 1 ]; then DAEMON=true; else DAEMON=false; fi
+
+LOCKED=false
+grep -q "CGSSessionScreenIsLocked=Yes" < <(ioreg -n Root -d1 2>/dev/null) && LOCKED=true
+
+ACCESSIBILITY=unknown
+SCREEN=unknown
+DAEMON_VERSION=""
+SPLIT=false
+
+# A driver call that cannot hang this gate. The MCP tools are reached through `call`:
+# `health_report` invoked bare never returns — measured 2026-12-16, it held this script
+# past four minutes while `call health_report '{}'` answers in 70ms — and a gate that
+# hangs is worse than one that says it could not look. The bound is on the client, never
+# on the daemon: the TCC grants belong to CuaDriver.app, so killing a stuck client
+# strips nothing.
+bounded() {
+  local secs="$1"; shift
+  local pid i=0
+  "$@" & pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    i=$(( i + 1 ))
+    if [ "$i" -ge $(( secs * 10 )) ]; then
+      kill -KILL "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; return 1
+    fi
+    sleep 0.1
+  done
+  wait "$pid"
+}
+
+HEALTH_STATE=ok
+if [ "$DAEMON" = true ]; then
+  PERMS="$("$BIN" permissions status 2>/dev/null || true)"
+  case "$PERMS" in *"Accessibility"*"✅ on"*) ACCESSIBILITY=on ;; esac
+  case "$PERMS" in *"Accessibility"*"❌"*|*"Accessibility"*"off"*) [ "$ACCESSIBILITY" = on ] || ACCESSIBILITY=off ;; esac
+  case "$PERMS" in *"Screen Recording"*"✅ on"*) SCREEN=on ;; esac
+  case "$PERMS" in *"Screen Recording"*"❌"*|*"Screen Recording"*"off"*) [ "$SCREEN" = on ] || SCREEN=off ;; esac
+  HEALTH="$(bounded 10 "$BIN" call health_report '{}' 2>/dev/null)" \
+    || { HEALTH=""; HEALTH_STATE="no answer in 10s"; }
+  DAEMON_VERSION="$(python3 -c '
+import json, sys
+try:
+    print((json.loads(sys.stdin.read()).get("build") or {}).get("version", ""))
+except Exception:
+    print("")
+' <<<"$HEALTH" 2>/dev/null)"
+  case "$HEALTH" in
+    *incompatible*) SPLIT=true; DAEMON_VERSION="a different build" ;;
+  esac
+  if [ "$SPLIT" = false ]; then
+    PROBE="$(bounded 10 "$BIN" call list_windows '{}' 2>&1)" || PROBE=""
+    case "$PROBE" in
+      *incompatible*) SPLIT=true; DAEMON_VERSION="a different build" ;;
+    esac
+  fi
+  if [ -n "$DAEMON_VERSION" ] && [ "$DAEMON_VERSION" != "$VERSION" ] && [ "$SPLIT" = false ]; then
+    SPLIT=true
+  fi
+fi
+
+CODE=0
+REASON=ready
+if [ "$LOCKED" = true ]; then
+  CODE=3; REASON="display locked: windows are hidden from accessibility and all input is refused"
+elif [ "$DAEMON" != true ]; then
+  CODE=4; REASON="no Cua Driver daemon: run gui-ready --start"
+elif [ "$SPLIT" = true ]; then
+  CODE=5; REASON="version split: binary $VERSION, daemon $DAEMON_VERSION, one socket"
+elif [ "$ACCESSIBILITY" = off ] || [ "$SCREEN" = off ]; then
+  CODE=4; REASON="permissions not granted: cua-driver permissions grant needs a click from the user"
+fi
+
+if [ "$QUIET" = 0 ]; then
+  printf '{"driver":"%s","version":"%s","daemon":%s,"daemon_version":"%s","locked":%s,"accessibility":"%s","screen_recording":"%s","ready":%s,"reason":"%s","health":"%s"}\n' \
+    "$BIN" "$VERSION" "$DAEMON" "$DAEMON_VERSION" "$LOCKED" "$ACCESSIBILITY" "$SCREEN" \
+    "$([ "$CODE" = 0 ] && echo true || echo false)" "$REASON" "$HEALTH_STATE"
+fi
+
+exit "$CODE"

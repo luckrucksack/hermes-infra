@@ -1,0 +1,49 @@
+#!/bin/bash
+# mac-banner — the one place this machine posts a macOS banner.
+#
+# Every banner this machine has posted came from `osascript -e 'display
+# notification'`, which macOS attributes to Script Editor. That is why the
+# notification store holds 60-odd entries a day under com.apple.scripteditor2
+# and none at all under any Hermes or Conduit bundle id. Four callers used to
+# hold that osascript inline; it lives here now, so the decision has one home.
+#
+# He reads on his phone. A banner on the Mac interrupts the desk and carries
+# nothing the phone path does not, so banners are OFF unless
+# ~/.hermes/config.yaml says `display.mac_notifications: 'on'` (the key sits
+# under `display:`, beside memory_notifications and background_process_
+# notifications). An absent or unreadable key means off: the quiet default, so
+# a config rewrite that drops the line cannot turn the banners back on.
+#
+# --force is the last-resort path for a time-critical alert whose phone push
+# the relay refused — the fleet rule keeps the machine's own notification
+# centre as the second path for exactly that case. Routine chatter never
+# passes it.
+#
+# Usage: mac-banner TITLE BODY [--force]
+# Exit:  0 posted · 3 suppressed by setting · 4 osascript failed · 2 usage
+set -u
+
+[ "$#" -ge 2 ] || { printf 'usage: mac-banner TITLE BODY [--force]\n' >&2; exit 2; }
+title="$1"; body="$2"; force=0
+[ "${3:-}" = "--force" ] && force=1
+
+CONFIG="$HOME/.hermes/config.yaml"
+
+allowed=0
+if [ "$force" = "1" ]; then
+    allowed=1
+else
+    setting=$(sed -n 's/^[[:space:]]*mac_notifications:[[:space:]]*//p' "$CONFIG" 2>/dev/null | tail -1)
+    setting=${setting//[[:space:]]/}
+    setting=${setting//\"/}
+    setting=${setting//\'/}
+    [ "${setting:-off}" = "on" ] && allowed=1
+fi
+
+[ "$allowed" = "1" ] || exit 3
+
+osascript -e 'on run argv' \
+    -e 'display notification (item 2 of argv) with title (item 1 of argv)' \
+    -e 'end run' "$title" "$body" >/dev/null 2>&1 || exit 4
+
+exit 0

@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""ci-decide - turn a real GitHub Actions failure into one routing decision.
+
+Companion to gh-ci-triage. Triage extracts the error signature windows; this
+sends those windows to Gemini Decision 1 (Decisions API) and applies a
+deterministic policy to pick the next action.
+
+  ci-decide <owner/repo> [run-id] [--limit N] [--json] [--dry-run]
+
+Verdicts (also exit codes):
+  0  ignore_noise    nothing actually failed
+  10 retry           transient / infrastructure - rerun the jobs
+  11 auto_fix        cause and fix are both in the log - patch and push
+  12 escalate_human  real failure, cause not nameable from the log
+  2  tool error
+
+Design note: the model answers evidence questions only (failed, kind,
+deterministic, owner, fix_visible). The ACTION is derived in code, because a
+model that is asked for both produces internally inconsistent pairs
+(auto_fix at 0.71 confidence while fix_visible is 0.25).
+
+Stdlib only. Key: GEMINI_API_KEY from the environment or ~/.hermes/.env.
+Pricing: $0.10 per 1M input tokens, zero output tokens.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+API = "https://generativelanguage.googleapis.com/v1beta/decisions"
+MODEL = "gemini-decision-1"
+PRICE_PER_TOKEN = 0.10 / 1_000_000
+TRIAGE = os.path.expanduser("~/.hermes/bin/gh-ci-triage")
+TIMEOUT_BIN = os.path.expanduser("~/.hermes/bin/timeout")
+LEDGER = os.path.expanduser("~/.hermes/logs/ci-decide.jsonl")
+MAX_CHARS = 42000
+
+QUESTIONS = {
+    "failed": {
+        "type": "noul",
+        "instructions": "Did any job in this workflow run end in a non-success conclusion, "
+                        "such as failure, cancelled, or timed out?",
+    },
+    "kind": {
+        "type": "choice",
+        "instructions": "What is the primary cause of this CI failure?",
+        "criteria": {
+            "code_test": "A unit/integration test failed on an assertion or exception.",
+            "docs_build": "A documentation or static-site generator failed, e.g. broken links or strict-mode warnings.",
+            "dependency_install": "A package manager could not install a dependency.",
+            "permissions": "A token, permission, or repository setting denied an action.",
+            "infra_timeout": "A runner, network, or service timed out, was canceled, or lost communication.",
+            "lint_format": "A linter or formatter rejected the code style.",
+            "setup_config": "Workflow YAML, env vars, paths, or tool setup in the job itself is wrong.",
+            "none": "Nothing in the excerpt shows a failure.",
+        },
+    },
+    "deterministic": {
+        "type": "noul",
+        "instructions": "Is this a deterministic failure that would reproduce on a rerun, "
+                        "as opposed to an intermittent or infrastructure-caused one?",
+    },
+    "owner": {
+        "type": "choice",
+        "instructions": "Whose problem is this to fix?",
+        "criteria": {
+            "my_code": "Code, tests, docs, or config committed in this repository.",
+            "third_party_dependency": "An upstream package, action, or external service.",
+            "workflow_config": "Repository settings, secrets, or workflow permissions.",
+            "runner_infrastructure": "GitHub-hosted runner or network infrastructure.",
+        },
+    },
+    "fix_visible": {
+        "type": "noul",
+        "instructions": "Can a developer name the specific fix to make using only the evidence "
+                        "in this excerpt, without opening any source file it does not show?",
+        "criteria": {
+            "true_description": "The excerpt names the offending file, package, link, or setting "
+                                "and the required change is unambiguous.",
+            "false_description": "Identifying the fix requires reading source code, a script, or "
+                                 "a file that the excerpt does not show.",
+        },
+    },
+}
+
+
+def die(msg, code=2):
+    print("ci-decide: %s" % msg, file=sys.stderr)
+    return code
+
+
+def api_key():
+    key = os.environ.get("GEMINI_API_KEY")
+    if key:
+        return key
+    path = os.path.expanduser("~/.hermes/.env")
+    if os.path.exists(path):
+        for line in open(path, errors="replace"):
+            m = re.match(r'\s*GEMINI_API_KEY\s*=\s*["\']?([^"\'#\n]+)', line)
+            if m:
+                return m.group(1).strip()
+    return None
+
+
+def run(cmd, timeout=180):
+    if os.path.exists(TIMEOUT_BIN):
+        cmd = [TIMEOUT_BIN, str(timeout)] + cmd
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout + 20)
+        return p.returncode, p.stdout, p.stderr
+    except Exception as exc:
+        return 2, "", str(exc)
+
+
+def latest_failed_run(repo, limit, since_hours=24):
+    rc, out, err = run(["gh", "run", "list", "-R", repo, "--limit", str(limit),
+                        "--json", "databaseId,workflowName,conclusion,headBranch,createdAt"])
+    if rc != 0:
+        return None
+    try:
+        runs = json.loads(out)
+    except Exception:
+        return None
+    from datetime import datetime, timezone
+    cutoff = time.time() - since_hours * 3600
+    for r in runs:
+        if r.get("conclusion") not in ("failure", "timed_out", "startup_failure"):
+            continue
+        stamp = r.get("createdAt") or ""
+        try:
+            created = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
+        except ValueError:
+            created = cutoff
+        if created >= cutoff:
+            return r
+    return None
+
+
+def signature_window(repo, run_id):
+    """gh-ci-triage output is the production extractor; fall back to the raw failed log."""
+    rc, out, err = run([sys.executable, TRIAGE, repo, str(run_id)], timeout=240)
+    if rc in (0, 1) and out.strip():
+        return out, "gh-ci-triage"
+    rc2, out2, _ = run(["gh", "run", "view", str(run_id), "-R", repo, "--log-failed"], timeout=180)
+    if rc2 == 0 and out2.strip():
+        return out2[-MAX_CHARS:], "raw-log-tail"
+    return None, "unavailable"
+
+
+def ssl_context():
+    """macOS framework pythons ship no CA bundle; try certifi, then the system one."""
+    import ssl
+    for cafile in (_certifi_path(), "/etc/ssl/cert.pem", "/private/etc/ssl/cert.pem"):
+        if cafile and os.path.exists(cafile):
+            try:
+                return ssl.create_default_context(cafile=cafile)
+            except Exception:
+                continue
+    return ssl.create_default_context()
+
+
+def _certifi_path():
+    try:
+        import certifi
+        return certifi.where()
+    except Exception:
+        return None
+
+
+def decide(text, key):
+    body = json.dumps({"model": MODEL, "input": text, "questions": QUESTIONS}).encode()
+    req = urllib.request.Request(API, data=body, headers={
+        "x-goog-api-key": key, "Content-Type": "application/json"})
+    last = None
+    for attempt in range(3):
+        try:
+            t0 = time.time()
+            with urllib.request.urlopen(req, timeout=120, context=ssl_context()) as r:
+                out = json.loads(r.read())
+            return out, time.time() - t0
+        except urllib.error.HTTPError as exc:
+            last = exc
+            if exc.code in (429, 500, 503) and attempt < 2:
+                time.sleep(5 * (attempt + 1))
+                continue
+            raise
+        except Exception as exc:
+            last = exc
+            if attempt < 2:
+                time.sleep(3)
+                continue
+            raise
+    raise last
+
+
+def verdict_from(a):
+    """Deterministic policy over evidence answers. Returns (action, why)."""
+    failed = a["failed"]["noul"]
+    kind = a["kind"]
+    det = a["deterministic"]["noul"]
+    owner = a["owner"]["choice"]
+    fixv = a["fix_visible"]["noul"]
+    if failed < 0.5:
+        return "ignore_noise", "the excerpt shows no failed job (P(failed)=%.2f)" % failed
+    if det < 0.5 or owner == "runner_infrastructure" or kind["choice"] == "infra_timeout":
+        return "retry", "looks transient (P(deterministic)=%.2f, owner=%s)" % (det, owner)
+    if fixv >= 0.7 and kind["confidence"] >= 0.5:
+        return "auto_fix", "the log names the fix (P(fix_visible)=%.2f, kind=%s)" % (fixv, kind["choice"])
+    return "escalate_human", ("real %s failure but the fix is not nameable from the log "
+                              "(P(fix_visible)=%.2f)" % (kind["choice"], fixv))
+
+
+def main(argv):
+    args = [a for a in argv[1:] if not a.startswith("--")]
+    flags = {a for a in argv[1:] if a.startswith("--")}
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    repo = args[0]
+    limit = 20
+    since_hours = 24
+    for flag, target in (("--limit", "limit"), ("--since-hours", "since_hours")):
+        if flag in argv:
+            try:
+                value = int(argv[argv.index(flag) + 1])
+            except (ValueError, IndexError):
+                return die("%s needs a number" % flag)
+            args = [a for a in args if a != str(value)]
+            if target == "limit":
+                limit = value
+            else:
+                since_hours = value
+    run_id = args[1] if len(args) > 1 else None
+    meta = {}
+    if not run_id:
+        meta = latest_failed_run(repo, limit, since_hours) or {}
+        if not meta:
+            print("%s: no failing run in the last %d runs / %dh - nothing to decide"
+                  % (repo, limit, since_hours))
+            return 0
+        run_id = meta["databaseId"]
+    else:
+        rc, out, _ = run(["gh", "run", "view", str(run_id), "-R", repo,
+                          "--json", "workflowName,headBranch,conclusion,createdAt"])
+        if rc == 0 and out.strip():
+            meta = json.loads(out)
+
+    text, source = signature_window(repo, run_id)
+    if not text:
+        return die("could not extract a log window for %s run %s" % (repo, run_id))
+    if "--dry-run" in flags:
+        print(text[:2000])
+        print("\n[%d chars from %s]" % (len(text), source))
+        return 0
+
+    key = api_key()
+    if not key:
+        return die("no GEMINI_API_KEY in env or ~/.hermes/.env")
+    try:
+        out, dt = decide(text[:MAX_CHARS], key)
+    except Exception as exc:
+        return die("Decisions API failed: %s: %s" % (type(exc).__name__, str(exc)[:300]))
+
+    a = out["answers"]
+    action, why = verdict_from(a)
+    toks = out.get("usage", {}).get("total_input_tokens", 0)
+    cost = toks * PRICE_PER_TOKEN
+    rec = {
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "repo": repo, "run": run_id,
+        "workflow": meta.get("workflowName"), "branch": meta.get("headBranch"),
+        "source": source, "chars": len(text), "tokens": toks, "cost_usd": round(cost, 6),
+        "latency_s": round(dt, 2), "action": action,
+        "failed": round(a["failed"]["noul"], 3),
+        "kind": a["kind"]["choice"], "kind_conf": round(a["kind"]["confidence"], 3),
+        "deterministic": round(a["deterministic"]["noul"], 3),
+        "owner": a["owner"]["choice"], "fix_visible": round(a["fix_visible"]["noul"], 3),
+    }
+    try:
+        os.makedirs(os.path.dirname(LEDGER), exist_ok=True)
+        with open(LEDGER, "a") as fh:
+            fh.write(json.dumps(rec) + "\n")
+    except OSError:
+        pass
+
+    if "--json" in flags:
+        print(json.dumps(rec, indent=2))
+    else:
+        print("%s run %s  %s  %s" % (repo, run_id, meta.get("workflowName") or "", meta.get("headBranch") or ""))
+        print("VERDICT %s" % action.upper())
+        print("  why: %s" % why)
+        print("  failed %.2f | kind %s %.2f | deterministic %.2f | owner %s | fix_visible %.2f"
+              % (rec["failed"], rec["kind"], rec["kind_conf"], rec["deterministic"],
+                 rec["owner"], rec["fix_visible"]))
+        print("  %.2fs  %d tok  $%.5f  (%s, %d chars)" % (dt, toks, cost, source, len(text)))
+    return {"ignore_noise": 0, "retry": 10, "auto_fix": 11, "escalate_human": 12}[action]
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

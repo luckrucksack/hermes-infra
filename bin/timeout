@@ -1,0 +1,68 @@
+#!/bin/bash
+# timeout — gtimeout with exit-124 event logging.
+#
+# A plain symlink to gtimeout loses the fact that a command was killed for
+# running too long, so nothing downstream can notice. This wrapper keeps
+# gtimeout's exact behaviour and exit code, and on exit 124 appends ONE
+# tab-separated line to ~/.hermes/events/timeouts.log. A launchd WatchPaths
+# job watches that file and raises a notification — no polling, no cron.
+#
+# Cost: the happy path is a single exec into gtimeout. Only the timeout path
+# pays anything: one `date` fork and one append. No Python, no subshell
+# pipeline, no `tr` — the command string is sanitised with pure bash
+# expansion.
+#
+# Log line format:  <ISO8601-UTC> \t <command> \t <cwd>
+
+set -u
+
+GT=/opt/homebrew/bin/gtimeout
+if [ ! -x "$GT" ]; then
+    GT=$(command -v gtimeout 2>/dev/null) || {
+        printf 'timeout: gtimeout not found (brew install coreutils)\n' >&2
+        exit 127
+    }
+fi
+
+# Reconstruct the timed command for the log: walk past gtimeout's options,
+# treat the first bare token as DURATION, and take everything after it as
+# COMMAND [ARG]...  Pure parameter expansion — no external commands.
+args=("$@")
+i=0
+while [ "$i" -lt "${#args[@]}" ]; do
+    a=${args[$i]}
+    case "$a" in
+        --signal=*|--kill-after=*|--preserve-status|--foreground|-v|--verbose)
+            i=$((i + 1)) ;;
+        -s|-k|--signal|--kill-after)
+            i=$((i + 2)) ;;
+        -*)
+            i=$((i + 1)) ;;
+        *)
+            break ;;
+    esac
+done
+cmd=${args[*]:$((i + 1))}
+
+"$GT" "$@"
+rc=$?
+
+if [ "$rc" -eq 124 ]; then
+    ev=${HERMES_EVENTS_DIR:-$HOME/.hermes/events}
+    log=$ev/timeouts.log
+    # Never let bookkeeping change the exit status or write to stderr — but
+    # never swallow its own failure either: a logger that dies quietly is the
+    # exact class of silent failure this wrapper exists to remove.
+    if ! {
+        [ -d "$ev" ] || mkdir -p "$ev"
+        ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+        cmd1=${cmd//$'\t'/ }
+        cmd1=${cmd1//$'\n'/ }
+        printf '%s\t%s\t%s\n' "$ts" "$cmd1" "${PWD:-?}" >>"$log"
+    } 2>/dev/null; then
+        printf '%s\tevent-log-write-FAILED\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$log" \
+            >>"$HOME/.hermes/logs/event-logger.err" 2>/dev/null
+    fi
+fi
+
+exit "$rc"

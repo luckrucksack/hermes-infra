@@ -1,0 +1,20 @@
+#!/bin/sh
+# code-guard — the check itself, one copy; each repo's pre-commit stub runs it.
+#
+# A comment is not a fix. A shortcut carries a bound -- a failing test, an issue,
+# an owner -- never a note explaining itself. Only a timer whose excuse sits in
+# the same hunk blocks a commit; comment and debt findings print as advisory,
+# because a word list read as a gate cries wolf on honest prose. Bypass once with:
+# git commit --no-verify
+out=$("$HOME/.hermes/bin/code-guard" --staged --severity blocking 2>&1); rc=$?
+case $rc in
+  0) [ -n "$out" ] && printf '%s\n' "$out" >&2
+     exit 0 ;;
+  1) printf '%s\n\n' "$out"
+     printf 'code-guard: fix it or track the debt. Bypass with: git commit --no-verify\n'
+     exit 1 ;;
+  *) printf 'code-guard could not look (rc=%s) -- commit REFUSED:\n%s\n' "$rc" "$out" >&2
+     printf 'code-guard: a check that could not look is not a pass. Fix the tool, or\n' >&2
+     printf 'code-guard: bypass this one commit with: git commit --no-verify\n' >&2
+     exit 1 ;;
+esac

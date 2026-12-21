@@ -1,0 +1,1246 @@
+#!/usr/bin/env python3
+"""gen-architecture.py — regenerate ~/.hermes/ARCHITECTURE.md from the live machine.
+
+WHY THIS EXISTS
+    A hand-written architecture doc is stale the moment it is written. The previous
+    one claimed v0.23.1 / three profiles / 2200-char memory caps while the machine
+    was on v0.23.6 with eight profiles and 3000. Every LLM that read it acted on
+    wrong facts. So the facts here are PROBED, never typed. The only hand-maintained
+    content is BOT_NOTES below — one sentence per bot saying what it is for, which
+    is the one thing a probe cannot discover.
+
+WHAT IT WRITES
+    ~/.hermes/ARCHITECTURE.md                  full doc, canonical
+    ~/.hermes/profiles/<p>/ARCHITECTURE.md      copy in every profile so any bot finds it
+    ~/.hermes/ARCHITECTURE.digest.md           compact version for cheap injection
+    ~/.hermes/architecture-state.json          machine-readable, for diffing week to week
+    the ARCH-POINTER block in every SOUL.md     so bots actually READ it
+
+EXIT: 0 when the doc was written. 1 only when it could not be written. A single
+    failed probe degrades that one line to "unavailable" and does not fail the run —
+    an architecture doc missing one port is useful; a crashed generator is not.
+
+CALLED BY: two event-driven launchd agents, never a timer —
+    com.hermes.arch-watch (WatchPaths on config/plugins/scripts/skills/profiles)
+    and com.hermes.update-watch (fires when the checkout's version markers change).
+    A weekly timer was tried and quietly stopped firing while the laptop slept.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+HERMES = Path(os.path.expanduser("~/.hermes"))
+PROFILES = HERMES / "profiles"
+NOW = datetime.now().astimezone()
+
+# ---------------------------------------------------------------------------
+# The one hand-maintained section. Purpose, not state — a probe cannot know this.
+# ---------------------------------------------------------------------------
+BOT_NOTES = {
+    "default": "Root profile and the main chat surface. Owns the shared services "
+               "(gateway, webui, dashboard, memory store, LLM router, camofox, searxng) "
+               "and the fleet-wide cron roster.",
+    "daily-briefing": "Calls Chris every morning at 07:00 Pacific with a spoken briefing "
+                      "built from Calendar, agent conversations, Gemini and Messages. "
+                      "Honesty rules run as automated pre-speech checks.",
+    "extremophilia": "Delta Green GM, original campaign. Foundry VTT is the state layer; "
+                     "engine.json is the canonical ledger.",
+    "extremophilia-actual-play": "Delta Green GM, the live play bot for the Extremophilia campaign. "
+                                 "Fidelity first, Foundry as table, owner directives.",
+    "machinery": "Small-engine, hydraulic and wood/farm processing equipment: identify, "
+                 "spec, maintain, repair. Owns the splitter reference material.",
+    "music": "DJ set maker and mashup products (~/workspace/dj-set-maker) plus the "
+             "YouTube Music bridge. Apple Music is permanently banned here.",
+    "research": "Web research and deep dives with source vetting. Cost-first, zero bloat.",
+    "ssdi": "SSDI/SSI advocate: claim and appeal strategy, SSA forms, medical evidence, "
+            "deadline tracking, hearing prep.",
+    "ttrpg": "AI Game Master for the TTRPG campaign. Foundry VTT bridge on :30000, "
+             "campaign repo ~/ttrpg_gm, isolated memory store.",
+}
+
+SERVICE_HINTS = {
+    8642: "gateway (Discord / API / WebUI connectivity)",
+    8787: "webui — Hermex, reachable from the iPhone over Tailscale",
+    9119: "dashboard — xterm PTY chat served from `hermes_cli/web_dist` (the "
+          "Webapp bundle is NOT served here) — Chris's daily chat surface",
+    8420: "memory store gateway (default profile)",
+    8421: "memory store gateway (ttrpg)",
+    8422: "memory store gateway (ssdi)",
+    8430: "LLM router — 3-deep chain for memory extraction",
+    9377: "camofox stealth browser",
+    8080: "searxng self-hosted search",
+    30000: "Foundry VTT (ttrpg)",
+}
+
+
+def run(cmd: list[str] | str, timeout: int = 15) -> str | None:
+    """Run a command, return stripped stdout or None. Never raises."""
+    try:
+        r = subprocess.run(
+            cmd, shell=isinstance(cmd, str), capture_output=True, text=True, timeout=timeout
+        )
+        return (r.stdout or "").strip() or None
+    except (subprocess.SubprocessError, OSError):
+        return None
+
+
+def port_up(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.6)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+# Lookups that could not be read. The doc renders these instead of leaving a value
+# quietly `unknown`: absence has to read as absence, and a probe that never got to
+# look is not a probe that found nothing. The doc is the channel because arch-watch
+# runs this generator with 2>&1, so a line written to stderr is merged into the
+# summary it greps and then dropped — stderr here is no record at all.
+UNREAD: list[str] = []
+
+
+def unread(what: str, exc: BaseException) -> None:
+    """Record a lookup that failed, for the doc's own report."""
+    UNREAD.append(f"{what} — {type(exc).__name__}: {exc}")
+
+
+def read_yaml_keys(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def section(text: str, key: str) -> str | None:
+    """Grab a top-level YAML block's text. Horizontal whitespace only — a bare \\s
+    in these patterns eats newlines and captures the next key as a value."""
+    m = re.search(rf"^{re.escape(key)}:[ \t]*\n(.*?)(?=^\S)", text, re.M | re.S)
+    return m.group(1) if m else None
+
+
+def scalar(text: str, key: str) -> str | None:
+    m = re.search(rf"^[ \t]*{re.escape(key)}:[ \t]*(\S+)[ \t]*$", text, re.M)
+    return m.group(1).strip("'\"") if m else None
+
+
+def env_keys(path: Path) -> set[str]:
+    keys = set()
+    try:
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                keys.add(line.split("=", 1)[0].strip().replace("export ", ""))
+    except OSError as exc:
+        unread(f"env keys in {path}", exc)
+    return keys
+
+
+def skill_names(root: Path) -> set[str]:
+    """Skill names under `root`, following symlinks.
+
+    Most skills are symlinks into ~/.hermes/skills-canonical (a linker pass rewrites them),
+    and pathlib's rglob() does NOT descend a linked directory — so a plain glob silently
+    undercounts every canonicalised profile and reports the relink as skills disappearing.
+    """
+    out: set[str] = set()
+    if not root.is_dir():
+        return out
+    seen: set[str] = set()
+    stack: list[tuple[Path, int]] = [(root, 0)]
+    while stack:
+        d, depth = stack.pop()
+        if depth > 4:
+            continue
+        try:
+            key = os.path.realpath(d)
+        except OSError as exc:
+            unread(f"realpath of {d}", exc)
+            continue
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            entries = list(os.scandir(d))
+        except OSError as exc:
+            unread(f"listing {d}", exc)
+            continue
+        for e in entries:
+            if e.name.startswith("."):
+                continue
+            if e.is_dir(follow_symlinks=True):
+                stack.append((Path(e.path), depth + 1))
+            elif e.name == "SKILL.md":
+                rel = Path(e.path).relative_to(root)
+                out.add(str(rel.parent) if len(rel.parts) > 1 else rel.stem)
+    return out
+
+
+def du(path: Path) -> str:
+    out = run(["du", "-sh", str(path)])
+    return out.split()[0] if out else "?"
+
+
+def probe_system() -> dict:
+    ver = run(["hermes", "--version"], timeout=25) or ""
+    vm = re.search(r"Hermes Agent (v[\d.]+ \([^)]+\)) · (\w+) · local (\w+)", ver)
+    version, channel, commit = (vm.group(1), vm.group(2), vm.group(3)) if vm else (None, None, None)
+    if not version:
+        # A launchd context has a thin PATH and may not see the CLI shim. The checkout
+        # itself always knows what is installed — read it rather than print "unavailable".
+        root = Path.home() / ".hermes" / "hermes-agent"
+        tag = (run(["git", "-C", str(root), "describe", "--tags", "--abbrev=0"], timeout=20) or "").strip()
+        sha = (run(["git", "-C", str(root), "rev-parse", "--short", "HEAD"], timeout=20) or "").strip()
+        if tag:
+            version, channel, commit = tag, "git", sha or "?"
+    sw = run(["sw_vers", "-productVersion"]) or "?"
+    return {
+        "hermes_version": version or "unavailable",
+        "hermes_channel": channel or "?",
+        "hermes_commit": commit or "?",
+        "macos": sw,
+        "arch": (run(["uname", "-m"]) or "?"),
+        "hostname": socket.gethostname().split(".")[0],
+    }
+
+
+def probe_profile(name: str, root: Path) -> dict:
+    cfg = read_yaml_keys(root / "config.yaml")
+    plugins_block = section(cfg, "plugins") or ""
+    enabled = re.findall(r"^\s*-\s*([\w/.-]+)\s*$", plugins_block.split("disabled:")[0], re.M)
+    disabled = re.findall(r"^\s*-\s*([\w/.-]+)\s*$",
+                          plugins_block.split("disabled:")[-1] if "disabled:" in plugins_block else "", re.M)
+    model_block = section(cfg, "model") or ""
+    # The fallback list is its own top-level block; scanning the whole config also
+    # scooped in the auxiliary section's provider/model pairs (measured 2026-12-17:
+    # 22 matches in default's config, 2 of them the real chain).
+    fb_block = section(cfg, "fallback_providers") or ""
+    fallbacks = []
+    for fm in re.finditer(r"-\s*provider:[ \t]*(\S+)\s*\n\s*model:[ \t]*(\S+)", fb_block):
+        fallbacks.append(f"{fm.group(2)} via {fm.group(1)}")
+    db = root / "state.db"
+    return {
+        "name": name,
+        "model": scalar(model_block, "default") or "inherited",
+        "provider": scalar(model_block, "provider") or scalar(cfg, "provider") or "inherited",
+        "fallbacks": fallbacks,
+        "memory_limit": scalar(cfg, "memory_char_limit") or "?",
+        "user_limit": scalar(cfg, "user_char_limit") or "?",
+        "plugins_enabled": sorted(set(enabled)),
+        "plugins_disabled": sorted(set(disabled)),
+        "env_keys": len(env_keys(root / ".env")),
+        "skills": len(skill_names(root / "skills")),
+        "soul": (root / "SOUL.md").is_file(),
+        "db_size": du(db) if db.is_file() else None,
+        "purpose": BOT_NOTES.get(name, ""),
+    }
+
+
+def probe_cron(profile: str, root: Path) -> list[dict]:
+    try:
+        data = json.loads((root / "cron" / "jobs.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    jobs = data if isinstance(data, list) else data.get("jobs", [])
+    out = []
+    for j in jobs:
+        sched = j.get("schedule") or {}
+        out.append({
+            "profile": profile,
+            "name": j.get("name", "?"),
+            "expr": sched.get("expr") or sched.get("display") or "?",
+            "enabled": bool(j.get("enabled")),
+            "script": j.get("script"),
+            "no_agent": bool(j.get("no_agent")),
+            "deliver": j.get("deliver"),
+            "last_run": (j.get("last_run_at") or "")[:16],
+            "last_status": j.get("last_status"),
+        })
+    return out
+
+
+def probe_cron_all() -> list[dict]:
+    """Every profile's roster. A doc that lists only the root profile's cron jobs is
+    the reason nobody noticed the morning briefing lived somewhere else."""
+    out = probe_cron("default", HERMES)
+    if PROFILES.is_dir():
+        for d in sorted(PROFILES.iterdir()):
+            if d.is_dir() and not d.name.startswith("."):
+                out += probe_cron(d.name, d)
+    return out
+
+
+def probe_software() -> list[dict]:
+    """What is installed, probed. 'Latest' is NOT probed here: the generator runs on
+    every config save, and a registry call in that path would make an edit hang.
+    The last stack-update run carries the latest-known versions instead."""
+    def git_short(p: Path) -> str | None:
+        return run(["git", "-C", str(p), "rev-parse", "--short", "HEAD"], timeout=10)
+
+    mem_pkg = (Path.home() / ".memory-tencentdb" / "node_modules" /
+               "@tencentdb-agent-memory" / "memory-tencentdb" / "package.json")
+    mem_ver = None
+    try:
+        mem_ver = json.loads(mem_pkg.read_text(encoding="utf-8")).get("version")
+    except (OSError, ValueError) as exc:
+        unread(f"memory package version from {mem_pkg}", exc)
+    md_ver = None
+    m = re.search(r"^markitdown v([\d.]+)", run(["uv", "tool", "list"], timeout=25) or "", re.M)
+    if m:
+        md_ver = m.group(1)
+    camo_tag = run(["git", "-C", str(HERMES / "camofox-browser"), "describe", "--tags",
+                    "--abbrev=0"], timeout=10)
+    brew_out = [x for x in (run(["brew", "outdated", "--quiet"], timeout=90) or "").splitlines() if x.strip()]
+    pinned = [x for x in (run(["brew", "list", "--pinned"], timeout=90) or "").splitlines() if x.strip()]
+    brew_unpinned = [x for x in brew_out if x not in pinned]
+    if not brew_out:
+        brew_state = "all current"
+    elif brew_unpinned:
+        brew_state = f"{len(brew_unpinned)} outdated"
+    else:
+        brew_state = f"all current ({len(pinned)} pinned behind)"
+    foundry_ver = None
+    try:
+        foundry_ver = json.loads((Path("/Applications/FoundryVTT.app/Contents/Resources/app/"
+                                        "package.json")).read_text(encoding="utf-8")).get("version")
+    except (OSError, ValueError) as exc:
+        unread("FoundryVTT version", exc)
+
+    return [
+        {"name": "Hermes core", "key": "hermes",
+         "installed": probe_system()["hermes_version"],
+         "source": "git checkout `~/.hermes/hermes-agent`, stable channel",
+         "updater": "`hermes update` (landing owned by post-update-land)"},
+        {"name": "Plugins", "key": "plugins",
+         "installed": f"{len(probe_plugins())} installed",
+         "source": "`~/.hermes/plugins`, catalog/git provenance where recorded",
+         "updater": "`hermes plugins update` (native 24h auto-apply is off: one updater, and it verifies)"},
+        {"name": "Memory gateway", "key": "memory",
+         "installed": mem_ver or "unavailable",
+         "source": "npm `@tencentdb-agent-memory/memory-tencentdb` in `~/.memory-tencentdb`",
+         "updater": "`npm update` + gateway restart + rollback"},
+        {"name": "MarkItDown", "key": "markitdown",
+         "installed": md_ver or "unavailable",
+         "source": "uv tool (`~/.local/bin/markitdown`)",
+         "updater": "`uv tool upgrade markitdown`"},
+        {"name": "SearXNG", "key": "searxng",
+         "installed": git_short(HERMES / "searxng-src") or "unavailable",
+         "source": "git `~/.hermes/searxng-src`, tracks origin/master",
+         "updater": "`scripts/searxng-update.sh` (pull + reinstall + health check)"},
+        {"name": "camofox browser", "key": "camofox",
+         "installed": f"{camo_tag or '?'} ({git_short(HERMES / 'camofox-browser') or '?'})",
+         "source": "git `~/.hermes/camofox-browser` + npm, hand-tuned config",
+         "updater": "fast-forward + npm install + restart; rollback on unhealthy"},
+        {"name": "Hermex webui", "key": "webui",
+         "installed": git_short(Path.home() / "hermes-webui") or "unavailable",
+         "source": "git `~/hermes-webui`, fork of nesquena/hermes-webui",
+         "updater": "fast-forward only; a merge with local commits is a human decision"},
+        {"name": "Homebrew formulae", "key": "brew",
+         "installed": brew_state,
+         "source": "Homebrew (formulae only — casks can prompt)" +
+                   (f"; pinned by hand: {', '.join(pinned)}" if pinned else ""),
+         "updater": "`brew upgrade`"},
+        {"name": "Foundry VTT", "key": "foundry",
+         "installed": foundry_ver or "not installed",
+         "source": "`/Applications/FoundryVTT.app`, run by `com.hermes.foundryvtt` on :30000",
+         "updater": "its own in-app updater",
+         "note": "a GUI app with a GUI updater — the one thing here no script can apply"},
+    ]
+
+
+def probe_updates() -> dict:
+    """The last stack-update verdict, read from disk. Absence is encoded as absence:
+    an empty dict renders 'never run', not a fake all-clear."""
+    try:
+        return json.loads((HERMES / "run" / "stack-update" / "state.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _reading(s: str) -> tuple[str, str] | None:
+    """A comparable token from a probed version string, with its kind.
+
+    'v1.0.4 (2026.9.24)' -> ('version', '1.0.4'); '31376c2' -> ('hash', '31376c2').
+    None when the string carries neither — a summary like '7 outdated' or '8 installed'
+    is not a version and must never be compared as if it were one. The kind matters:
+    camofox probes as 'v1.2.3 (31376c2)' while its verdict records '31376c2', and a
+    version compared against a hash would read as drift when nothing moved.
+    """
+    s = (s or "").strip()
+    m = re.search(r"\bv?(\d+(?:\.\d+)+)", s)
+    if m:
+        return ("version", m.group(1))
+    m = re.fullmatch(r"[0-9a-f]{7,40}", s)
+    if m:
+        return ("hash", s)
+    return None
+
+
+def probe_plugins() -> list[str]:
+    d = HERMES / "plugins"
+    if not d.is_dir():
+        return []
+    return sorted(p.name for p in d.iterdir() if p.is_dir() and not p.name.startswith("."))
+
+
+CLIENT_HINTS = {
+    "Conduit.app": "Conduit for desktop — the notifier client on this Mac; the iPhone app pairs to the same relay",
+}
+
+
+def probe_clients() -> list[dict]:
+    """Third-party desktop clients we deliberately run. They carry their own version
+    and update path, so nothing else in this file would ever notice them appearing,
+    being replaced, or going missing."""
+    out = []
+    for app in sorted((Path("/Applications")).glob("*.app")):
+        hint = CLIENT_HINTS.get(app.name)
+        if not hint:
+            continue
+        plist = app / "Contents" / "Info.plist"
+        version = bundle_id = None
+        try:
+            import plistlib
+            d = plistlib.loads(plist.read_bytes())
+            version = d.get("CFBundleShortVersionString") or d.get("CFBundleVersion")
+            bundle_id = d.get("CFBundleIdentifier")
+        except Exception as exc:  # noqa: BLE001
+            unread(f"{app.name} Info.plist", exc)
+        out.append({"name": app.stem, "path": str(app), "version": version,
+                    "bundle_id": bundle_id, "role": hint})
+    return out
+
+
+def probe_plugin_installs() -> list[dict]:
+    """What each plugin's install records about itself: source, revision, and whether
+    the install still matches the catalog pin it came from. Currency against the LIVE
+    catalog is `hermes plugins check`, a network call, and is deliberately not probed
+    here — this generator runs on every config save and must not wait on a registry."""
+    f = HERMES / "plugins" / ".install-metadata.json"
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    out = []
+    for name, meta in sorted(data.items()):
+        pin = (meta.get("catalog") or {}).get("pin") or ""
+        rev = meta.get("revision") or ""
+        out.append({
+            "name": name,
+            "source": (meta.get("source") or "").split("#")[0],
+            "revision": rev,
+            "pin": pin,
+            "matches_pin": bool(pin) and pin == rev,
+        })
+    return out
+
+
+def probe_plugin_check_receipt() -> dict | None:
+    """The last RECORDED `hermes plugins check` verdict. The update pipeline writes one
+    receipt per check; running the command by hand does not, so this is dated on purpose:
+    a plugin check is only true as of the moment it ran, and stack-update's software line
+    can be a run old (which is how 'conduit_push update-available' outlived the update
+    that landed it)."""
+    d = HERMES / "logs" / "update_receipts"
+    if not d.is_dir():
+        return None
+    best = None
+    for f in d.glob("pm_*-plugin-check-*.json"):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            unread(f"plugin-check receipt {f.name}", exc)
+            continue
+        ts = data.get("started_at") or ""
+        if not ts or (best and ts <= best["at"]):
+            continue
+        checks = data.get("plugin_checks") or []
+        best = {
+            "at": ts,
+            "file": f.name,
+            "outcome": data.get("outcome"),
+            "pending": sorted(c["name"] for c in checks if c.get("update_available")),
+            "total": len(checks),
+        }
+    return best
+
+
+def probe_services() -> list[dict]:
+    out = []
+    for port, hint in sorted(SERVICE_HINTS.items()):
+        out.append({"port": port, "up": port_up(port), "role": hint})
+    return out
+
+
+def probe_launchd() -> list[dict]:
+    txt = run("launchctl list") or ""
+    out = []
+    for ln in txt.splitlines():
+        parts = ln.split("\t")
+        if len(parts) != 3:
+            continue
+        pid, status, label = parts
+        if not re.search(r"(hermes|camofox|tencentdb|llm-router|searxng|foundry)", label, re.I):
+            continue
+        out.append({"label": label,
+                    "pid": pid.strip() if pid.strip() not in ("-", "") else None,
+                    "status": status.strip()})
+    return sorted(out, key=lambda j: j["label"])
+
+
+def probe_launchd_files() -> list[dict]:
+    """Plist files on disk vs labels launchd actually knows about. A plist that is
+    installed but not loaded is invisible to `launchctl list` — and that is exactly
+    the state a job sits in between being written and the next login."""
+    d = Path.home() / "Library" / "LaunchAgents"
+    if not d.is_dir():
+        return []
+    txt = run("launchctl list") or ""
+    loaded = {ln.split("\t")[-1].strip() for ln in txt.splitlines() if "\t" in ln}
+    out = []
+    for p in sorted(d.glob("*.plist")):
+        if not re.search(r"(hermes|camofox|tencentdb|llm-router|searxng|foundry)", p.stem, re.I):
+            continue
+        out.append({"label": p.stem, "loaded": p.stem in loaded})
+    return out
+
+
+def render_fallbacks(items: list[str]) -> str:
+    """Collapse runs of the same entry to `x` ×N. The raw list is what the config says,
+    but a chain that names the same model eight times in a row is a fact about the
+    config, not eight facts about the fleet — and printing it raw hides it."""
+    out, i = [], 0
+    while i < len(items):
+        j = i
+        while j + 1 < len(items) and items[j + 1] == items[i]:
+            j += 1
+        n = j - i + 1
+        out.append(f"`{items[i]}`" + (f" ×{n}" if n > 1 else ""))
+        i = j + 1
+    return " → ".join(out)
+
+
+def probe_disk() -> str:
+    """Free space on the Data volume, stamped with the moment it was read.
+
+    Purgeable space moves without anything being deleted: the same volume read 2.31 GiB
+    available earlier in a session and 4.1 GiB an hour later, with no deletion in between. So a
+    quoted figure without a read time is a number nobody can act on, and 'freed N GiB' needs a
+    df pair around the removal, never a single df line.
+    """
+    out = run(["df", "-h", "/System/Volumes/Data"])
+    if not out:
+        return "unavailable"
+    parts = out.splitlines()[-1].split()
+    return (f"{parts[2]} used of {parts[1]}, {parts[3]} available ({parts[4]}) — read "
+            f"{NOW.strftime('%H:%M %Z')}; free space moves on its own (purgeable), so this is a "
+            f"reading, not a budget")
+
+
+def probe_bespoke() -> dict:
+    """The hand-built layer: the things an update can break without touching config.
+
+    Everything here is probed, never typed. The :8420 embedding-key failover is the
+    sharpest case — its NODE_OPTIONS preload lives in a start script, not the launchd
+    plist, and it proves itself by writing a pid-keyed marker at import. A healthy
+    gateway with no marker for its pid means the preload silently did not load.
+    """
+    scripts, bindir = HERMES / "scripts", HERMES / "bin"
+
+    def describe(p: Path) -> str:
+        """The line the author wrote for the next reader: a # comment or a docstring."""
+        try:
+            lines = p.read_text(encoding="utf-8", errors="replace").splitlines()[:30]
+        except OSError:
+            return ""
+        marks = ('"""', "'''")
+        for i, line in enumerate(lines):
+            s = line.strip()
+            if not s or s.startswith("#!"):
+                continue
+            if s.startswith("#"):
+                body = s[1:].strip()
+                # "#import os" is commented-out code, not a description of the file
+                if body and not body.startswith(("import ", "from ", "def ", "class ")):
+                    # "arch-watch.sh — keep the doc true" reads as a duplicate of the
+                    # name the list already prints; keep only the sentence after it.
+                    for sep in (" — ", " – ", " - ", ": "):
+                        head = body.split(sep, 1)
+                        if len(head) == 2 and head[0].strip().lower() in (p.name.lower(), p.stem.lower()):
+                            body = head[1].strip()
+                            break
+                    return body[:110]
+                continue
+            if s.startswith("//"):
+                return s[2:].strip()[:110]
+            if s.startswith(marks):
+                body = s[3:].strip()
+                if body:
+                    return body.replace(marks[0], "").replace(marks[1], "").strip()[:110]
+                for nxt in lines[i + 1:]:
+                    t = nxt.strip()
+                    if t and not t.startswith(marks):
+                        return t[:110]
+                return ""
+            return ""
+        return ""
+
+    def inventory(d: Path) -> list[dict]:
+        if not d.is_dir():
+            return []
+        return [{"name": p.name, "what": describe(p)}
+                for p in sorted(d.iterdir())
+                if not p.name.startswith(".") and p.name != "__pycache__"
+                and p.is_file() and ".bak" not in p.name]
+
+    failover_mod = scripts / "tencentdb-embed-failover.mjs"
+    start_script = scripts / "start-tencentdb-gateway.sh"
+    declared = None
+    if start_script.exists():
+        try:
+            if "NODE_OPTIONS" in start_script.read_text(encoding="utf-8", errors="replace"):
+                declared = start_script.name
+        except OSError as exc:
+            unread(f"{start_script.name}", exc)
+    marker_dir = HERMES / "run" / "embed-failover"
+    marker_pids = {m.stem for m in marker_dir.glob("*.json")} if marker_dir.is_dir() else set()
+    gw_pids = {ln.strip() for ln in (run("pgrep -f 'tsx src/gateway/server.ts'") or "").splitlines()
+               if ln.strip()}
+
+    # Aux rail: what provider/model the default profile's auxiliary slots actually run on, and
+    # whether a google provider plugin is present. aux_rail stays None when the config could not be
+    # read: a swallowed exception once left it empty and the doc printed a measurement of zero for
+    # a config that had ten slots. Absence must read as absence.
+    aux_rail: dict | None = None
+    probe_error: str | None = None
+    cfg = HERMES / "config.yaml"
+    if cfg.exists():
+        try:
+            try:
+                import hermes_yaml as yaml  # the loader the CLI itself uses
+            except ImportError:
+                import yaml  # type: ignore[no-redef]
+            conf = yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}
+            pairs: dict[str, list[str]] = {}
+            for slot, spec in (conf.get("auxiliary") or {}).items():
+                if not isinstance(spec, dict):
+                    continue
+                key = f"{spec.get('provider') or 'auto'}/{spec.get('model') or '-'}"
+                pairs.setdefault(key, []).append(slot)
+            aux_rail = {"slots": sum(len(v) for v in pairs.values()), "by_pair": pairs}
+            dash = (conf.get("dashboard") or {}).get("sessions")
+            plugins_on = list((conf.get("plugins") or {}).get("enabled") or [])
+            plugins_off = list((conf.get("plugins") or {}).get("disabled") or [])
+        except Exception as exc:  # noqa: BLE001
+            probe_error = f"{type(exc).__name__}: {exc}"
+            aux_rail = None
+            dash, plugins_on, plugins_off = None, [], []
+    else:
+        dash, plugins_on, plugins_off = None, [], []
+
+    google_plugin = None
+    for cand in (HERMES / "plugins" / "google", HERMES / "hermes-agent" / "plugins" / "model-providers" / "google"):
+        if cand.exists():
+            google_plugin = str(cand)
+            break
+
+    # Local patch series: the layer an update drops. Each patch carries a
+    # `Hermes-Patch-Marker: <path>:<needle>` trailer and apply-local-patches.sh
+    # hard-fails without it, so the marker is also the cheapest applied-check —
+    # the needle is present in the tree iff the patch is in. The 1.0.4 update
+    # parked the series in a stash and left the tree clean, and nothing in this
+    # doc said so; hence this probe.
+    patches: list[dict] = []
+    pdir = HERMES / "patches"
+    if pdir.is_dir():
+        for p in sorted(pdir.glob("*.patch")):
+            try:
+                text = p.read_text(encoding="utf-8", errors="replace")
+            except OSError as exc:
+                unread(f"patch {p.name}", exc)
+                continue
+            marker = next((ln.split(":", 1)[1].strip() for ln in text.splitlines()
+                           if ln.startswith("Hermes-Patch-Marker:")), None)
+            target = needle = None
+            applied = None
+            if marker and ":" in marker:
+                target, needle = (x.strip() for x in marker.split(":", 1))
+                try:
+                    applied = needle in (HERMES / "hermes-agent" / target).read_text(
+                        encoding="utf-8", errors="replace")
+                except OSError:
+                    applied = False
+            patches.append({
+                "name": p.name,
+                "files": len(re.findall(r"^diff --git ", text, re.M)),
+                "marker_path": target,
+                "needle": needle,
+                "applied": applied,
+            })
+
+    return {
+        "embed_failover": {
+            "module": str(failover_mod) if failover_mod.exists() else None,
+            "declared_in": declared,
+            "gateway_up": port_up(8420),
+            "marker_pids": sorted(marker_pids),
+            "gateway_pids": sorted(gw_pids),
+            "loaded": bool(gw_pids & marker_pids),
+        },
+        "aux_rail": aux_rail,
+        "probe_error": probe_error,
+        "google_plugin": google_plugin,
+        "dashboard_sessions": dash,
+        "plugins_on": plugins_on,
+        "plugins_off": plugins_off,
+        "patches": patches,
+        "scripts": inventory(scripts),
+        "bin": inventory(bindir),
+    }
+
+
+def render(state: dict) -> str:
+    s, bots = state["system"], state["profiles"]
+    L: list[str] = []
+    a = L.append
+
+    a("# Hermes Architecture — Chris's Setup")
+    a("")
+    a("> **GENERATED FILE — do not hand-edit.** Rebuilt from live probes by")
+    a("> `~/.hermes/scripts/gen-architecture.py` the moment anything it describes changes")
+    a("> (`com.hermes.arch-watch`), and after every update (`com.hermes.update-watch`).")
+    a(">")
+    a("> What this is, in the trade's words: a **CMDB** — a configuration management")
+    a("> database. Not the design of the system (an architecture document) and not the")
+    a("> record of why a choice was made (an ADR, architecture decision record): the live")
+    a("> inventory of what exists, where it runs, what version it is, and who updates it.")
+    a(f"> Generated {state['generated_at']} on {s['hostname']}.")
+    a("> Every fact below was read from the running machine, not from memory.")
+    a("> Hand-maintained content is limited to what a probe cannot know: the one-line")
+    a("> purpose under each bot, and each component's source/updater line.")
+    a("")
+    a("## System")
+    a("")
+    a(f"- macOS {s['macos']} on {s['arch']}, host `{s['hostname']}`, user `chriscoon`")
+    a(f"- Hermes Agent **{s['hermes_version']}** · {s['hermes_channel']} · local `{s['hermes_commit']}`")
+    a(f"- Install: `{HERMES}/hermes-agent` (git)")
+    a(f"- Disk: {state['disk']}")
+    a(f"- **{len(bots)} bot profiles** (see the roster below)")
+    a("")
+
+    a("## Bot roster")
+    a("")
+    a("Each row is a profile directory. `model` is what that bot actually resolves to in its")
+    a("own `config.yaml`; `inherited` means it uses the root profile's model.")
+    a("")
+    for b in bots:
+        a(f"### `{b['name']}`")
+        if b["purpose"]:
+            a(b["purpose"])
+        a("")
+        a(f"- Model: `{b['model']}` via `{b['provider']}`")
+        if b.get("fallbacks"):
+            a(f"- Fallbacks: {render_fallbacks(b['fallbacks'])}")
+        a(f"- Memory caps: MEMORY {b['memory_limit']} / USER {b['user_limit']} chars")
+        a(f"- Skills: {b['skills']} · .env keys: {b['env_keys']} · SOUL.md: {'yes' if b['soul'] else 'no'}")
+        if b["db_size"]:
+            a(f"- Session store: {b['db_size']}")
+        if b["plugins_enabled"]:
+            a(f"- Plugins on: {', '.join('`'+p+'`' for p in b['plugins_enabled'])}")
+        if b["plugins_disabled"]:
+            a(f"- Plugins off: {', '.join('`'+p+'`' for p in b['plugins_disabled'])}")
+        a("")
+
+    a("## Services")
+    a("")
+    a("Probed live at generation time. `down` is not automatically a fault — several are")
+    a("spawned on demand (the ttrpg and ssdi memory stores start when their profile runs).")
+    a("")
+    for svc in state["services"]:
+        a(f"- **:{svc['port']}** — {'UP' if svc['up'] else 'down'} — {svc['role']}")
+    a("")
+    if state["launchd"]:
+        a("Launchd jobs matching the stack (running pid, or last exit status):")
+        a("")
+        for j in state["launchd"]:
+            if j.get("pid"):
+                a(f"- `{j['label']}` — running (pid {j['pid']})")
+            else:
+                a(f"- `{j['label']}` — loaded, last exit {j.get('status') or '?'}")
+        unloaded = [f["label"] for f in state.get("launchd_files") or [] if not f["loaded"]]
+        if unloaded:
+            a(f"- **installed but not loaded:** {', '.join('`'+u+'`' for u in unloaded)}"
+              f" — launchd picks them up at the next login")
+        a("")
+
+    # --- Software inventory + the update pipeline that keeps it current ---------
+    upd = state.get("updates") or {}
+    by_key = {c["name"]: c for c in upd.get("components") or []}
+
+    # A plugin install or update after the last check invalidates that check's verdict:
+    # it named pins, and one of them has since moved. Say what moved rather than repeat
+    # a line the machine already knows is out of date — a CMDB that reports a superseded
+    # answer as today's is worse than one that admits the answer is old.
+    moved_plugins = []
+    _pupd = by_key.get("plugins") or {}
+    if _pupd.get("status") == "update-available" and _pupd.get("at"):
+        try:
+            _checked = time.mktime(time.strptime(_pupd["at"][:16], "%Y-%m-%d %H:%M"))
+        except ValueError:
+            _checked = None
+        if _checked:
+            # The reflog is the signal, not the file mtimes: a fetch rewrites FETCH_HEAD
+            # without moving anything, while an update writes a reflog entry because the
+            # ref actually moved. HEAD's own mtime never changes on a branch checkout.
+            for _pd in sorted((HERMES / "plugins").iterdir()):
+                _logs = _pd / ".git" / "logs"
+                if not _logs.is_dir():
+                    continue
+                _newest = max((f.stat().st_mtime for f in _logs.rglob("*") if f.is_file()), default=0)
+                if _newest > _checked:
+                    moved_plugins.append(_pd.name)
+    a("## Software inventory — every moving part, and who updates it")
+    a("")
+    if upd:
+        a(f"Installed versions are probed live. The verdict under each is that")
+        a(f"component's own last check; the newest check was **{upd.get('last_run') or '?'}** ({upd.get('mode') or '?'} mode).")
+    else:
+        a("Installed versions are probed live. `stack-update` has **never run** on this")
+        a("machine, so no latest-known version is recorded — that is an absence, not an all-clear.")
+    a("")
+    for s in state.get("software") or []:
+        u = by_key.get(s["key"]) or {}
+        latest = u.get("latest") or ""
+        status = u.get("status")
+        verdict_current = u.get("current")
+        # A stored verdict is a claim about the machine as it was when it ran, and two things
+        # stop it describing this one: the update it named has since landed, or the live probe
+        # reads a version the verdict never saw. Neither may print bare — a reader asking "do I
+        # need to update anything" must never find "update available" against the version he is
+        # already on, which is a claim nobody made. Compare like with like (see _reading).
+        r_live, r_verdict, r_latest = _reading(s["installed"]), _reading(verdict_current), _reading(latest)
+        same_kind = bool(r_live and r_verdict and r_live[0] == r_verdict[0])
+        caught_up = bool(r_live and r_latest and r_live[0] == r_latest[0] and r_live[1] == r_latest[1])
+        drifted = bool(same_kind and r_live[1] != r_verdict[1])
+        # Summaries disagree too, and that matters just as much: brew read '7 outdated' when the
+        # check ran and reads '6 outdated' now. Only compare summaries with summaries (never a
+        # summary against a version), and never against the words that mean "nothing here" —
+        # plugins' verdict records 'current', and comparing that to '11 installed' is noise.
+        _neutral = {"", "current", "newer", "ok", "pinned", "all fresh", "all up", "all current"}
+        if (not same_kind and r_live is None and r_verdict is None
+                and (s["installed"] or "").strip().lower() not in _neutral
+                and (verdict_current or "").strip().lower() not in _neutral
+                and (s["installed"] or "").strip() != (verdict_current or "").strip()):
+            drifted = True
+        recheck = None
+        if status == "update-available" and caught_up:
+            recheck = (f"the verdict predates the install: taken {u.get('at') or 'earlier'}, it read "
+                       f"`{verdict_current}` installed; the live probe now reads `{s['installed']}`, "
+                       f"equal to the latest it named")
+            status = None
+        elif drifted:
+            recheck = (f"the verdict was measured on `{verdict_current}`; the live probe reads "
+                       f"`{s['installed']}` — re-check before acting on the stored verdict")
+            if status in ("ok", "updated"):
+                status = None
+        line = f"- **{s['name']}** — installed `{s['installed']}`"
+        if caught_up:
+            line += f" · latest `{latest}`"
+        elif (status in ("update-available", "manual") and latest
+              and latest not in ("-", "newer", "current", "pinned") and latest != s["installed"]):
+            line += f" · latest `{latest}`"
+        if status:
+            mark = {"ok": "current", "updated": "updated", "update-available": "update available",
+                    "manual": "needs a human", "failed": "FAILED", "skipped": "not checked",
+                    "reconnected": "reconnected"}.get(status, status)
+            line += f" · **{mark}**"
+            if u.get("detail") and u["detail"] != mark:
+                line += f" — {u['detail']}"
+        elif s.get("note"):
+            line += f" · **manual** — {s['note']}"
+        if recheck:
+            line += f" · **re-check needed** — {recheck}"
+        if s.get("key") == "plugins" and moved_plugins and u.get("status") == "update-available":
+            line += (f" · **re-check needed** — {', '.join(sorted(set(moved_plugins)))} changed "
+                     f"after that check, so that list is one run old")
+        a(line)
+        a(f"  - source: {s['source']} · updater: {s['updater']}")
+    if state.get("clients"):
+        a("")
+        a("Installed desktop clients (third-party, own update path — probed from `/Applications`):")
+        a("")
+        for c in state["clients"]:
+            v = c.get("version") or "version not readable"
+            bid = f" · `{c['bundle_id']}`" if c.get("bundle_id") else ""
+            a(f"- **{c['name']}** — installed `{v}`{bid} · `{c['path']}`")
+            a(f"  - {c['role']}")
+    if state.get("plugin_installs"):
+        a("")
+        a("Plugin installs (`~/.hermes/plugins/.install-metadata.json`). Currency against the LIVE")
+        a("catalog is `hermes plugins check`, a network call this generator does not make, so what is")
+        a("recorded here is the install's own revision and whether it still matches its install pin.")
+        a("An `update available` line in the software inventory above is the last stack-update run's")
+        a("claim and can be one run old; treat `hermes plugins check` as the authority:")
+        a("")
+        for p in state["plugin_installs"]:
+            if p["matches_pin"]:
+                verdict = f"matches its install pin `{p['pin'][:12]}`"
+            elif p["pin"]:
+                verdict = f"**off its pin** — installed `{p['revision'][:12]}`, pin `{p['pin'][:12]}`"
+            else:
+                verdict = "unpinned install (no catalog pin recorded)"
+            src = p["source"] or "source not recorded"
+            a(f"- `{p['name']}` — {src} · `{p['revision'][:12]}` — {verdict}")
+        if state.get("plugin_check"):
+            pc = state["plugin_check"]
+            pend = ", ".join(f"`{n}`" for n in pc["pending"]) or "none"
+            a("")
+            a(f"- last recorded `hermes plugins check` (`{pc['file']}`) ran {pc['at']} "
+              f"({pc['total']} plugins, outcome `{pc['outcome']}`); updates available at that "
+              f"moment: {pend}")
+            a("  - the check pipeline writes this receipt; running the command by hand does not, "
+              "so an update landed since that timestamp will not show here.")
+    a("")
+
+    a("## Update pipeline — `~/.hermes/bin/stack-update`")
+    a("")
+    a("- Scheduled by `com.hermes.stack-update`: **Sundays 04:00**, launchd (not cron).")
+    a("  Default mode is check-only; the job runs `--apply`.")
+    a("- One pass per component: read the real source (registry, git remote, live process),")
+    a("  apply, then PROVE the service answers. A service that does not answer is rolled")
+    a("  back to the version it came from, not left broken.")
+    a("- Reconnect sweep: any dead port in the Services list is kickstarted once and")
+    a("  re-probed. `:8642` is delegated to `scripts/post-update-land.sh`, launched")
+    a("  detached so it outlives the gateway it replaces; it waits for the fleet to be")
+    a("  idle before restarting — one owner for that restart, and it never cuts a turn.")
+    a("- Stale-process sweep: a port that answers can still be running old code — a")
+    a("  long-lived Python process keeps the modules it imported at start, so an update")
+    a("  that lands new files leaves it broken on the next turn that touches a moved")
+    a("  symbol. Any process that started before the code it loads landed is restarted")
+    a("  and re-probed. `:8642` is excluded by design: the lifecycle guard forbids")
+    a("  restarting the gateway from inside it, and the update path already owns that.")
+    a("- Fast-forward only for git checkouts. A fork that is both ahead and behind")
+    a("  (the webui today) is reported as **needs a human**; merging upstream into local")
+    a("  commits is a decision, not a timer.")
+    if upd:
+        need_human = sum(1 for c in upd.get("components") or [] if c.get("status") == "manual")
+        a(f"- Last run: {upd.get('changed', 0)} changed · {upd.get('failed', 0)} failed · {need_human} needing a human.")
+    a("")
+
+    bx = state.get("bespoke") or {}
+    fo = bx.get("embed_failover") or {}
+    a("## Bespoke add-ons (hand-built — an update can break these silently)")
+    a("")
+    a("Not part of Hermes core: nothing here is restored by an update, so each line is probed.")
+    a("")
+    loaded = "LOADED" if fo.get("loaded") else "**NOT LOADED**"
+    a(f"- **:8420 embedding-key failover** — {loaded}")
+    a(f"  - module: `{fo.get('module') or 'MISSING'}` · NODE_OPTIONS declared in: `{fo.get('declared_in') or 'NOT FOUND'}`")
+    a(f"  - proof: marker `~/.hermes/run/embed-failover/<pid>.json` for a live gateway pid "
+      f"(gateway pids {', '.join(fo.get('gateway_pids') or []) or 'none'}; markers {', '.join(fo.get('marker_pids') or []) or 'none'})")
+    rail = bx.get("aux_rail")
+    if rail is None:
+        a(f"- **Auxiliary rail** — PROBE UNAVAILABLE ({bx.get('probe_error') or 'config unreadable'}); "
+          "not a measurement — do not read this as zero")
+    else:
+        pairs = ", ".join(f"{k} ({len(v)})" for k, v in sorted((rail.get("by_pair") or {}).items()))
+        a(f"- **Auxiliary rail** — {rail.get('slots')} aux slots in the default profile on {pairs or 'none'}; "
+          f"google provider plugin: `{bx.get('google_plugin') or 'MISSING'}`. "
+          "The declared rail and any profile that differs: `fleet-check --only rail`")
+    a(f"- **Dashboard chat routing** — `dashboard.sessions: {bx.get('dashboard_sessions') or 'unset (1.0.0 runs these chats in the profile gateway)'}`")
+    if bx.get("plugins_on") or bx.get("plugins_off"):
+        a(f"- **Plugins on:** {', '.join('`'+p+'`' for p in bx.get('plugins_on') or []) or 'none'}")
+        a(f"- **Plugins off:** {', '.join('`'+p+'`' for p in bx.get('plugins_off') or []) or 'none'}")
+    if bx.get("patches"):
+        a("")
+        a("Local patch series (`~/.hermes/patches`, re-applied after an update by "
+          "`apply-local-patches.sh` — a patch with no `Hermes-Patch-Marker` is a hard failure there):")
+        a("")
+        for p in bx["patches"]:
+            if p["applied"] is True:
+                verdict = "**applied**"
+            elif p["applied"] is False:
+                verdict = "**NOT IN THE TREE — this fix is missing**"
+            else:
+                verdict = "no `Hermes-Patch-Marker` trailer — the applier will refuse it"
+            a(f"- `{p['name']}` — {p['files']} file(s) — {verdict}")
+            if p.get("marker_path"):
+                a(f"  - marker: `{p['marker_path']}` ← `{p['needle']}`")
+    if bx.get("scripts"):
+        a("")
+        a("Scripts in `~/.hermes/scripts`:")
+        a("")
+        for s in bx["scripts"]:
+            a(f"- `{s['name']}` — {s['what'] or 'no description line'}")
+    if bx.get("bin"):
+        a("")
+        a("Helpers in `~/.hermes/bin`:")
+        a("")
+        for s in bx["bin"]:
+            a(f"- `{s['name']}` — {s['what'] or 'no description line'}")
+    a("")
+
+    a("## Cron roster — every profile")
+    a("")
+    if state["cron"]:
+        current = None
+        for j in state["cron"]:
+            if j.get("profile") != current:
+                if current is not None:
+                    a("")
+                current = j.get("profile")
+                a(f"### `{current}`")
+                a("")
+            flags = []
+            if not j["enabled"]:
+                flags.append("DISABLED")
+            if j["no_agent"]:
+                flags.append("script only, no LLM")
+            suffix = f" ({'; '.join(flags)})" if flags else ""
+            a(f"- **{j['name']}** — `{j['expr']}`{suffix}")
+            a(f"  - script: `{j['script'] or '—'}` · delivers to `{j['deliver']}`")
+            a(f"  - last run {j['last_run'] or 'never'} → {j['last_status'] or '?'}")
+    else:
+        a("- no jobs.json readable in any profile")
+    a("")
+
+    a("## Skills and plugins")
+    a("")
+    a(f"- Root skills: {state['skill_counts']['root']}")
+    for name, n in state["skill_counts"]["profiles"].items():
+        a(f"- `{name}`: {n}")
+    a(f"- Plugin directories: {', '.join('`'+p+'`' for p in state['plugins']) or 'none'}")
+    if state.get("clients"):
+        a("- Desktop clients: " + ", ".join(
+            f"{c['name']} {c.get('version') or '?'}" for c in state["clients"]))
+    if state.get("plugin_check"):
+        pc = state["plugin_check"]
+        pend = ", ".join(f"`{n}`" for n in pc["pending"]) or "none"
+        a(f"- Last recorded `hermes plugins check` ({pc['at']}): {pc['total']} plugin(s) checked, "
+          f"updates available then: {pend}")
+    a("")
+
+    a("## How this file stays true")
+    a("")
+    a("- It is **generated**, never edited. Editing it by hand is a bug, not a shortcut.")
+    a("- `com.hermes.arch-watch` fires on WatchPaths (config.yaml, .env, cron rosters,")
+    a("  plugin/script/skill/profile directories) and regenerates it once the inputs go")
+    a("  quiet; `com.hermes.update-watch` regenerates it after every install change. No")
+    a("  timer: the weekly cron version was tried and stopped firing while the laptop slept.")
+    a("- `com.hermes.stack-update` (Sundays 04:00) keeps the versions current and writes")
+    a("  `~/.hermes/run/stack-update/state.json`, which this file reads for latest-known.")
+    a("- Every profile carries a copy, and each `SOUL.md` carries a pointer to it, so any")
+    a("  bot can find it without being told.")
+    a("- If a probe fails, that line reads `unavailable` and the run still succeeds — the")
+    a("  gap stays visible instead of silently freezing old values in place.")
+    a("")
+    if UNREAD:
+        a("## Probes that could not read")
+        a("")
+        a("A value below reads `unknown`, or is missing, for the reason given here — which is")
+        a("not the same as the thing being absent. A probe that could not look has not found")
+        a("nothing.")
+        a("")
+        for note in UNREAD:
+            a(f"- {note}")
+        a("")
+    return "\n".join(L)
+
+
+def render_digest(state: dict) -> str:
+    s = state["system"]
+    up = [f":{x['port']}" for x in state["services"] if x["up"]]
+    down = [f":{x['port']}" for x in state["services"] if not x["up"]]
+    names = ", ".join(b["name"] for b in state["profiles"])
+    extra = []
+    if state.get("clients"):
+        extra.append("- Desktop clients: " + ", ".join(
+            f"{c['name']} {c.get('version') or '?'}" for c in state["clients"]))
+    if state.get("plugin_check"):
+        pc = state["plugin_check"]
+        extra.append(f"- Last recorded `hermes plugins check` ({pc['at']}): updates available "
+                     f"then: {', '.join(pc['pending']) or 'none'}")
+    return "\n".join([
+        "# Fleet digest (generated — do not edit)",
+        "",
+        f"Generated {state['generated_at']}.",
+        f"Hermes {s['hermes_version']} · macOS {s['macos']} · {s['arch']} · {state['disk']}",
+        f"Bots ({len(state['profiles'])}): {names}",
+        f"Services up: {' '.join(up) or 'none'}",
+        f"Services down: {' '.join(down) or 'none'}",
+        *extra,
+        "",
+        "Full detail: ~/.hermes/ARCHITECTURE.md",
+        "",
+    ])
+
+
+POINTER = """<!-- ARCH-POINTER:START (generated by gen-architecture.py — do not edit by hand) -->
+Fleet architecture: `~/.hermes/ARCHITECTURE.md` — generated {when}. Read it before
+answering questions about this machine's services, ports, bot roster, models, cron
+jobs or plugins; it is probed from the live system, so trust it over your recollection.
+<!-- ARCH-POINTER:END -->"""
+
+
+def sync_pointer(soul: Path, when: str) -> bool:
+    """Insert or refresh the ARCH-POINTER block in a SOUL.md. Returns True if changed."""
+    if not soul.is_file():
+        return False
+    try:
+        text = soul.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    block = POINTER.format(when=when)
+    pattern = re.compile(r"<!-- ARCH-POINTER:START.*?<!-- ARCH-POINTER:END -->", re.S)
+    new = pattern.sub(block, text) if pattern.search(text) else text.rstrip() + "\n\n" + block + "\n"
+    if new == text:
+        return False
+    try:
+        soul.write_text(new, encoding="utf-8")
+        return True
+    except OSError:
+        return False
+
+
+def diff_state(new: dict, path: Path) -> list[str]:
+    """Human-readable changes since the previous run."""
+    try:
+        old = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    out = []
+    if old.get("system") != new["system"]:
+        for k in new["system"]:
+            if old.get("system", {}).get(k) != new["system"][k]:
+                out.append(f"{k}: {old.get('system', {}).get(k)} -> {new['system'][k]}")
+    old_bots = {b["name"] for b in old.get("profiles", [])}
+    new_bots = {b["name"] for b in new["profiles"]}
+    if new_bots - old_bots:
+        out.append(f"bots added: {', '.join(sorted(new_bots - old_bots))}")
+    if old_bots - new_bots:
+        out.append(f"bots removed: {', '.join(sorted(old_bots - new_bots))}")
+    for ob, nb in zip(old.get("profiles", []), new["profiles"]):
+        if ob.get("name") != nb.get("name"):
+            continue
+        for k in ("model", "provider", "skills", "env_keys", "plugins_enabled"):
+            if ob.get(k) != nb.get(k):
+                out.append(f"{nb['name']}.{k}: {ob.get(k)} -> {nb.get(k)}")
+    old_svc = {x["port"]: x["up"] for x in old.get("services", [])}
+    for x in new["services"]:
+        if x["port"] in old_svc and old_svc[x["port"]] != x["up"]:
+            out.append(f"port {x['port']}: {'up' if old_svc[x['port']] else 'down'} -> {'up' if x['up'] else 'down'}")
+    old_fo = ((old.get("bespoke") or {}).get("embed_failover") or {}).get("loaded")
+    new_fo = ((new.get("bespoke") or {}).get("embed_failover") or {}).get("loaded")
+    if old_fo is not None and old_fo != new_fo:
+        out.append(f"embed-key failover preload: {'loaded' if old_fo else 'missing'} -> {'loaded' if new_fo else 'missing'}")
+    old_patches = {p["name"]: p.get("applied") for p in ((old.get("bespoke") or {}).get("patches") or [])}
+    new_patches = {p["name"]: p.get("applied") for p in ((new.get("bespoke") or {}).get("patches") or [])}
+    for name in sorted(set(old_patches) | set(new_patches)):
+        if old_patches.get(name) != new_patches.get(name):
+            out.append(f"patch {name}: applied={old_patches.get(name)} -> applied={new_patches.get(name)}")
+    old_clients = {c["name"]: c.get("version") for c in (old.get("clients") or [])}
+    new_clients = {c["name"]: c.get("version") for c in (new.get("clients") or [])}
+    for name in sorted(set(old_clients) | set(new_clients)):
+        if old_clients.get(name) != new_clients.get(name):
+            out.append(f"desktop client {name}: {old_clients.get(name) or 'absent'} -> {new_clients.get(name) or 'absent'}")
+    old_pins = {p["name"]: p.get("matches_pin") for p in (old.get("plugin_installs") or [])}
+    new_pins = {p["name"]: p.get("matches_pin") for p in (new.get("plugin_installs") or [])}
+    for name in sorted(set(old_pins) | set(new_pins)):
+        if old_pins.get(name) != new_pins.get(name):
+            out.append(f"plugin {name} pin match: {old_pins.get(name)} -> {new_pins.get(name)}")
+    old_items = {x["name"] for x in ((old.get("bespoke") or {}).get("scripts") or [])}
+    new_items = {x["name"] for x in ((new.get("bespoke") or {}).get("scripts") or [])}
+    for added in sorted(new_items - old_items):
+        out.append(f"new script in ~/.hermes/scripts: {added}")
+    for gone in sorted(old_items - new_items):
+        out.append(f"script removed from ~/.hermes/scripts: {gone}")
+    old_cron = {j["name"]: j["enabled"] for j in old.get("cron", [])}
+    new_cron = {j["name"]: j["enabled"] for j in new["cron"]}
+    if old_cron != new_cron:
+        for n in set(old_cron) | set(new_cron):
+            if old_cron.get(n) != new_cron.get(n):
+                out.append(f"cron '{n}': {old_cron.get(n)} -> {new_cron.get(n)}")
+    return out
+
+
+def main() -> int:
+    profiles = []
+    if PROFILES.is_dir():
+        for d in sorted(PROFILES.iterdir()):
+            if d.is_dir() and not d.name.startswith("."):
+                profiles.append(probe_profile(d.name, d))
+    # The root profile is a bot too — it just lives at HERMES itself.
+    root = probe_profile("default", HERMES)
+    root["purpose"] = BOT_NOTES["default"]
+    bots = [root] + profiles
+
+    state = {
+        "generated_at": NOW.strftime("%Y-%m-%d %H:%M %Z"),
+        "system": probe_system(),
+        "profiles": bots,
+        "services": probe_services(),
+        "launchd": probe_launchd(),
+        "launchd_files": probe_launchd_files(),
+        "cron": probe_cron_all(),
+        "disk": probe_disk(),
+        "software": probe_software(),
+        "clients": probe_clients(),
+        "plugin_installs": probe_plugin_installs(),
+        "plugin_check": probe_plugin_check_receipt(),
+        "updates": probe_updates(),
+        "bespoke": probe_bespoke(),
+        "plugins": sorted(p.name for p in (HERMES / "plugins").iterdir()
+                          if p.is_dir() and not p.name.startswith(".")) if (HERMES / "plugins").is_dir() else [],
+        "skill_counts": {
+            "root": len(skill_names(HERMES / "skills")),
+            "profiles": {b["name"]: b["skills"] for b in profiles},
+        },
+    }
+
+    state_path = HERMES / "architecture-state.json"
+    changes = diff_state(state, state_path)
+
+    doc = render(state)
+    digest = render_digest(state)
+
+    written = []
+    try:
+        (HERMES / "ARCHITECTURE.md").write_text(doc, encoding="utf-8")
+        written.append(str(HERMES / "ARCHITECTURE.md"))
+        (HERMES / "ARCHITECTURE.digest.md").write_text(digest, encoding="utf-8")
+        written.append(str(HERMES / "ARCHITECTURE.digest.md"))
+        for d in PROFILES.iterdir() if PROFILES.is_dir() else []:
+            if d.is_dir() and not d.name.startswith("."):
+                (d / "ARCHITECTURE.md").write_text(doc, encoding="utf-8")
+                written.append(str(d / "ARCHITECTURE.md"))
+        state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    except OSError as e:
+        print(f"FAILED to write: {e}", file=sys.stderr)
+        return 1
+
+    touched = [p.name for p in [HERMES / "SOUL.md", *PROFILES.glob("*/SOUL.md")]
+               if sync_pointer(p, state["generated_at"])]
+
+    print(f"gen-architecture — {state['generated_at']}")
+    print(f"  {len(bots)} bots · {sum(1 for s in state['services'] if s['up'])}/{len(state['services'])} services up"
+          f" · {len(state['cron'])} cron jobs · {state['disk']}")
+    print(f"  wrote {len(written)} file(s); SOUL.md pointer refreshed in {len(touched)}")
+    if changes:
+        print("  CHANGED since last run:")
+        for c in changes:
+            print(f"    - {c}")
+    else:
+        print("  no change since last run")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

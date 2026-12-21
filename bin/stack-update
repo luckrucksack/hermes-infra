@@ -1,0 +1,795 @@
+#!/bin/bash
+# stack-update — one pass over every moving part on this machine: check, apply,
+# verify, reconnect. The architecture doc is the inventory it works from; this is
+# the thing that keeps that inventory current instead of describing a museum.
+#
+# WHY THIS EXISTS
+#   Hermes core updated itself only when Chris remembered to run `hermes update`.
+#   MarkItDown, the TencentDB memory package, SearXNG, camofox and the Hermex webui
+#   had no updater at all, and the services they back had no reconnect path: an
+#   update that left a port dead stayed dead until someone noticed. Nothing here is
+#   clever — it is the boring, normal shape: check versions from the real source of
+#   truth (the package registry, the git remote, the live process), apply, then
+#   PROVE the service still answers, and put it back the way it was if it does not.
+#
+# USAGE
+#   stack-update                 # check only, change nothing (default)
+#   stack-update --apply         # update, verify, reconnect, roll back on failure
+#   stack-update --apply --only hermes,brew
+#   stack-update --json          # machine-readable result on stdout
+#
+#   exit 0 = nothing wrong (updates applied cleanly, or none available)
+#   exit 1 = at least one component failed; the log says which and why
+#
+# COOLDOWN (release-age gate)
+#   Every path here waits out a 7-day release age before installing anything:
+#     npm   ~/.memory-tencentdb/.npmrc carries min-release-age=7 — DAYS, which is what
+#           npm 11.19.1 actually reads (measured: 1440 put the cutoff at 1/2/2023, i.e.
+#           1440 days back; the advice that says minutes would exclude everything ever
+#           published). Scoped to that directory on purpose, so it gates the memory
+#           package and nothing else on the machine.
+#     uv    `uv tool upgrade markitdown --exclude-newer <7 days ago>`, where the target
+#           is the newest PyPI release whose upload time is older than the window.
+#     brew  Homebrew publishes no release date — `brew info --json=v2` carries none — so
+#           the age is OBSERVED, not invented: a formula that is outdated for the first
+#           time is recorded in run/stack-update/cooldown.tsv and skipped, and only one
+#           already recorded as outdated at an earlier run is upgraded.
+#   Bypass for a security fix that must land now:
+#     STACK_UPDATE_NO_COOLDOWN=1 stack-update --apply
+#   Cost, plainly: updates arrive up to a week late, security fixes included. That is the
+#   trade — the 2026 compromises (axios, LiteLLM, xinference, a Trivy action tag rewrite)
+#   all ran through versions installed within hours of publication.
+#
+# SCHEDULED BY com.hermes.stack-update (launchd, Sundays 04:00). A weekly timer is
+# the normal shape for updates; everything else on this machine is event-driven.
+set -uo pipefail
+
+COOLDOWN_DAYS=7
+BYPASS="${STACK_UPDATE_NO_COOLDOWN:-0}"
+
+H="$HOME/.hermes"
+RUN="$H/run/stack-update"; mkdir -p "$RUN" "$H/logs"
+LOG="$H/logs/stack-update.log"
+RESULTS="$RUN/results.tsv"
+STATE="$RUN/state.json"
+LOCK="$RUN/lock"
+TO="$H/bin/timeout"
+export PATH="$H/bin:$H/hermes-agent/venv/bin:$HOME/.local/bin:$H/node/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
+export NONINTERACTIVE=1
+
+MODE=check; ONLY=""; JSON=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --apply) MODE=apply ;;
+    --check) MODE=check ;;
+    --json)  JSON=1 ;;
+    --only)  ONLY="${2:-}"; shift ;;
+    -h|--help) awk 'NR>1 && /^#/ {sub(/^# ?/,""); print; next} NR>1 {exit}' "$0"; exit 0 ;;
+    *) echo "unknown flag: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+ts() { date '+%Y-%m-%d %H:%M:%S'; }
+# log() writes the durable record AND the live stream. The launchd plist points
+# StandardOutPath at logs/stack-update.out.log, so a line written only to $LOG is
+# invisible to whoever reads the file launchd names — which is how a 45-minute run
+# looked like a hang and got misread twice. Under --json, stdout must stay parseable,
+# so the stream goes to stderr instead of being dropped.
+log() {
+  local line; line="$(ts)  $*"
+  printf '%s\n' "$line" >>"$LOG"
+  if [ "${JSON:-0}" = 1 ]; then printf '%s\n' "$line" >&2; else printf '%s\n' "$line"; fi
+}
+# A stage line is emitted when a step STARTS, not when it ends, so a reader can tell
+# "working on hermes" apart from "wedged in hermes". Long steps say so.
+stage() { log "▸ $*"; }
+: >"$RESULTS"
+# name <TAB> current <TAB> latest <TAB> status <TAB> detail
+rec() { printf '%s\t%s\t%s\t%s\t%s\n' "$1" "${2:--}" "${3:--}" "$4" "${5:-}" >>"$RESULTS"; }
+wanted() { [ -z "$ONLY" ] && return 0; case ",$ONLY," in *",$1,"*) return 0 ;; esac; return 1; }
+port_up() { curl -s -o /dev/null -m 3 "http://127.0.0.1:$1/" 2>/dev/null; }
+
+# One instance at a time; a dead owner's lock is cleared at once (a killed run must
+# not silence every future one).
+if [ -d "$LOCK" ]; then
+  owner=$(cat "$LOCK/pid" 2>/dev/null || echo 0)
+  case "$owner" in ''|*[!0-9]*) owner=0 ;; esac
+  [ "$owner" -gt 0 ] && kill -0 "$owner" 2>/dev/null && { echo "already running (pid $owner)"; exit 0; }
+  rm -rf "$LOCK" 2>/dev/null
+fi
+mkdir "$LOCK" 2>/dev/null || exit 0
+echo $$ >"$LOCK/pid"
+trap 'rm -rf "$LOCK" 2>/dev/null' EXIT
+
+BYPASS_NOTE=""
+[ "$BYPASS" = 1 ] && BYPASS_NOTE=" — COOLDOWN BYPASSED"
+stage "stack-update $MODE starting — pid $$, components=${ONLY:-all}, cooldown=${COOLDOWN_DAYS}d${BYPASS_NOTE}"
+
+# ---------------------------------------------------------------------------
+# Hermes core. `hermes update` owns its own landing: update-watch fires on the
+# checkout change, and post-update-land restarts the gateway when the fleet is idle.
+# We never kickstart the gateway from here — that is the step that beheads a live turn.
+# ---------------------------------------------------------------------------
+hermes_now() { hermes --version 2>/dev/null | sed -n 's/.*Hermes Agent \(v[0-9.]*\).*/\1/p' | head -1; }
+if wanted hermes; then
+  cur=$(hermes_now); [ -z "$cur" ] && cur="unknown"
+  stage "hermes: installed $cur — asking the stable channel for a newer release"
+  out=$("$TO" 180 hermes update --check 2>&1)
+  lat=$(printf '%s\n' "$out" | sed -n 's/.*Selected release available: [a-z]* \(v[0-9.]*\).*/\1/p' | head -1)
+  if [ -z "$lat" ]; then
+    rec hermes "$cur" "$cur" ok "stable channel, no newer release"
+  elif [ "$MODE" = check ]; then
+    rec hermes "$cur" "$lat" update-available "stable release published"
+  else
+    stage "hermes: $cur -> $lat — running 'hermes update' (the long step: 20+ min on a big pull; output is captured and printed when it returns)"
+    # No timeout wrapper on purpose: killing `hermes update` orphans the detached
+    # source_completion.py worker, the receipt stays `running`, and every later update
+    # refuses. Let it finish; the job's own lock is pid-checked, so a dead run is cleared.
+    out=$(hermes update --yes --backup --no-gateway-restart 2>&1); rc=$?
+    printf '%s\n' "$out" | tail -25 >>"$LOG"
+    new=$(hermes_now)
+    # The version is the verdict, not the exit code. `hermes update`'s own contract
+    # (hermes_cli/AGENTS.md) is that everything after the code commits is an owed follow-up, and
+    # the step that still exits 1 is a local-changes stash it could not re-apply onto the new
+    # code (receipt outcome `partial`, user_action local_changes, #122557). Measured twice on
+    # 2026-12-20 (06:16 and 12:15 UTC receipts) while the checkout moved v1.0.4->v1.0.7 and
+    # v1.0.7->v1.0.8: recorded `failed` here, and this job's launchd status with it, for two
+    # updates that landed. So a version that moved IS a landed update, and an rc beside it is an
+    # owed step: `manual`, which the summary prints with its reason and which does not fail the
+    # run. A version that did NOT move is the real failure and stays `failed`.
+    if [ -n "$new" ] && [ "$new" != "$cur" ]; then
+      if [ "$rc" -eq 0 ]; then
+        rec hermes "$cur" "$new" updated "gateway lands on the new code via com.hermes.post-update-land"
+      else
+        owed=""
+        if [ -f "$H/logs/update_receipts/latest-update.json" ]; then
+          owed=$(python3 -c 'import json,sys
+d=json.load(open(sys.argv[1]))
+bits=[(d.get("stop_reason") or "").strip(), ((d.get("user_action") or {}).get("step") or "")]
+print("; ".join(b for b in bits if b))' "$H/logs/update_receipts/latest-update.json" 2>/dev/null)
+        fi
+        rec hermes "$cur" "$new" manual "landed, but 'hermes update' exited $rc — an owed step, not a failed update${owed:+: $owed} (see stack-update.log)"
+      fi
+    else
+      rec hermes "$cur" "${new:-?}" failed "hermes update exit $rc (see stack-update.log)"
+    fi
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# Plugins. Hermes has a native checker and a native updater; use both. Provenance
+# is the gate: a catalog/git plugin updates, a hand-built local one cannot and is
+# reported as manual rather than silently skipped.
+# ---------------------------------------------------------------------------
+if wanted plugins; then
+  # Plugins are PER-PROFILE, and `hermes plugins ...` with no -p acts on ONE profile — the CLI's
+  # active one, the profile `hermes profile list` marks with ◆ — not on the machine. Measured
+  # 2026-12-19: a bare `plugins update --yes` updated one profile while nine others stayed behind,
+  # which is exactly how plugin updates come to look like they never landed. Sweep every profile.
+  profiles="default"
+  for d in "$H"/profiles/*/; do
+    [ -d "$d" ] || continue
+    n=$(basename "$d"); case "$n" in .*) continue ;; esac
+    profiles="$profiles $n"
+  done
+  # Behind-names for one profile, as "real<TAB>linked": a plugin installed as a symlink into the
+  # shared ~/.hermes/plugins tree is not this profile's to update — Hermes refuses it ("is a link
+  # to ... outside the plugins directory, and Hermes does not change files there") and the shared
+  # checkout is the default profile's row. Counting it per profile would report eight profiles
+  # behind on a checkout that is already current, every week, which is how a real alarm gets
+  # ignored. So linked names are reported as linked, not as behind.
+  scan_plugins() {
+    "$TO" 240 hermes -p "$1" plugins check-updates --json 2>/dev/null | python3 -c '
+import json,sys,os
+try: d=json.load(sys.stdin)
+except Exception: print("?\t"); raise SystemExit
+pdir=sys.argv[1]
+b=[p["name"] for p in d if p.get("update_available")]
+real=[n for n in b if not os.path.islink(os.path.join(pdir,n))]
+link=[n for n in b if os.path.islink(os.path.join(pdir,n))]
+print(",".join(real)+"\t"+",".join(link))' "$2" 2>/dev/null
+  }
+  stage "plugins: asking the catalog per profile (${profiles# })"
+  behind=""; allnames=""; linked=""; nbehind=0
+  for p in $profiles; do
+    pdir="$H/plugins"; [ "$p" != default ] && pdir="$H/profiles/$p/plugins"
+    line=$(scan_plugins "$p" "$pdir"); rest=${line%%$'\t'*}; lnk=${line#*$'\t'}
+    case "$rest" in ''|'?') rest="" ;; esac
+    if [ -n "$rest" ]; then
+      behind="$behind $p"; nbehind=$((nbehind+$(printf '%s' "$rest" | tr ',' '\n' | grep -c .)))
+      allnames="$allnames $p:$rest"
+    fi
+    [ -n "$lnk" ] && linked="$linked $p:$lnk"
+  done
+  if [ "$nbehind" = 0 ]; then
+    rec plugins "current" "current" ok "no plugin has an update in any of ${profiles# }${linked:+ (linked into the shared tree, checked there:${linked# })}"
+  elif [ "$MODE" = check ]; then
+    rec plugins "current" "newer" update-available "behind:${allnames# }${linked:+; linked:${linked# }}"
+  else
+    log "plugins: updating behind profiles:${behind}"
+    gated=""; failed=""
+    for p in $behind; do
+      out=$("$TO" 900 hermes -p "$p" plugins update --yes 2>&1); rc=$?
+      printf '%s\n' "$out" | tail -8 >>"$LOG"
+      # The widening gate refuses ONE pin and names it — "Updating '<name>' to <sha> adds hooks:
+      # <hook>". A pre_llm_call hook can change every prompt, so that pin is a decision, not a
+      # timer, and no automation can clear it: the consent prompt needs a terminal. Anything else
+      # still behind after the run is a plain failure.
+      g=$(printf '%s' "$out" | tr '\n' ' ' | tr -s ' ' | grep -oE "Updating +'[^']+' +to +[0-9a-f]+ +adds hooks" \
+          | sed -E "s/Updating +'([^']+)'.*/\1/" | sort -u | paste -sd, -)
+      [ -n "$g" ] && gated="$gated $p:$g"
+      [ "$rc" -ne 0 ] && [ -z "$g" ] && failed="$failed $p(exit $rc)"
+    done
+    left=0; leftnames=""; linked=""
+    for p in $profiles; do
+      pdir="$H/plugins"; [ "$p" != default ] && pdir="$H/profiles/$p/plugins"
+      line=$(scan_plugins "$p" "$pdir"); rest=${line%%$'\t'*}; lnk=${line#*$'\t'}
+      case "$rest" in ''|'?') rest="" ;; esac
+      [ -n "$rest" ] && { left=$((left+$(printf '%s' "$rest" | tr ',' '\n' | grep -c .))); leftnames="$leftnames $p:$rest"; }
+      [ -n "$lnk" ] && linked="$linked $p:$lnk"
+    done
+    if [ "$left" = 0 ]; then
+      rec plugins "old" "current" updated "updated across ${profiles# } — loads in new sessions${linked:+; linked:${linked# }}"
+    elif [ -n "$gated" ] && [ -z "$failed" ]; then
+      rec plugins "old" "${left} left" manual "security gate refused${gated} — it adds a hook; still behind:${leftnames# }. Needs your OK in a terminal (hermes -p <profile> plugins update)${linked:+; linked:${linked# }}"
+    else
+      rec plugins "old" "${left} left" failed "still behind:${leftnames# } (gate:${gated:-none}; failed:${failed:-none})${linked:+; linked:${linked# }}"
+    fi
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# TencentDB memory gateway (npm package in ~/.memory-tencentdb). The version comes
+# from the registry, the health from the running process, and a failed restart rolls
+# the package back — a memory store that will not boot is worse than a stale one.
+# ---------------------------------------------------------------------------
+MEMDIR="$HOME/.memory-tencentdb"
+MEMPKG="@tencentdb-agent-memory/memory-tencentdb"
+if wanted memory; then
+  cur=$(node -e "console.log(require('$MEMDIR/node_modules/$MEMPKG/package.json').version)" 2>/dev/null || echo "?")
+  latest=$("$TO" 90 npm view "$MEMPKG" version 2>/dev/null | tail -1)
+  stage "memory: installed $cur, registry latest ${latest:-unreachable}"
+  if [ -z "$latest" ]; then
+    rec memory "$cur" "?" skipped "npm registry unreachable"
+  elif [ "$latest" = "$cur" ]; then
+    rec memory "$cur" "$latest" ok "current"
+  else
+    # What the cooldown would actually allow: the newest release older than the window.
+    # Registry `latest` can be hours old, and installing it is the exact thing the gate
+    # in ~/.memory-tencentdb/.npmrc exists to stop. Computing the eligible version here
+    # keeps check mode honest too — it reports what --apply would do, not what npm has.
+    if [ "$BYPASS" = 1 ]; then elig="$latest"
+    else
+      elig=$("$TO" 90 npm view "$MEMPKG" time --json 2>/dev/null | python3 -c 'import json,sys,datetime
+cut=datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=7)
+try: d=json.load(sys.stdin)
+except Exception: sys.exit()
+best=None
+for v,t in d.items():
+    if v in ("created","modified"): continue
+    try: ts=datetime.datetime.fromisoformat(t.replace("Z","+00:00"))
+    except Exception: continue
+    if ts<=cut and (best is None or ts>best[1]): best=(v,ts)
+print(best[0] if best else "")' 2>/dev/null)
+    fi
+    [ -n "$elig" ] || elig="$cur"
+    if [ "$elig" = "$cur" ]; then
+      rec memory "$cur" "$latest" deferred "newest release is younger than ${COOLDOWN_DAYS} days (cooldown)"
+      log "memory: holding $cur; registry latest $latest is inside the ${COOLDOWN_DAYS}-day window"
+    elif [ "$MODE" = check ]; then
+      rec memory "$cur" "$elig" update-available "npm package (registry latest $latest held by cooldown)"
+    else
+      log "memory: $cur -> $elig (cooldown; registry latest $latest)"
+      if [ "$BYPASS" = 1 ]; then
+        out=$(cd "$MEMDIR" && "$TO" 900 npm update --no-audit --no-fund --min-release-age=0 "$MEMPKG" 2>&1); rc=$?
+      else
+        out=$(cd "$MEMDIR" && "$TO" 900 npm update --no-audit --no-fund "$MEMPKG" 2>&1); rc=$?
+      fi
+      printf '%s\n' "$out" | tail -10 >>"$LOG"
+      new=$(node -e "console.log(require('$MEMDIR/node_modules/$MEMPKG/package.json').version)" 2>/dev/null || echo "?")
+      launchctl kickstart -k "gui/$(id -u)/com.hermes.tencentdb-gateway" >>"$LOG" 2>&1
+      ok=""; tries=0
+      while [ "$tries" -lt 30 ]; do
+        sleep 2
+        curl -sf -m 3 http://127.0.0.1:8420/health >/dev/null 2>&1 && { ok=1; break; }
+        tries=$(( tries + 1 ))
+      done
+      if [ -n "$ok" ]; then
+        rec memory "$cur" "$new" updated "gateway restarted, /health ok, installed $new"
+      else
+        log "memory: health failed on $new, rolling back to $cur"
+        (cd "$MEMDIR" && "$TO" 900 npm install --no-audit --no-fund "$MEMPKG@$cur" >>"$LOG" 2>&1)
+        launchctl kickstart -k "gui/$(id -u)/com.hermes.tencentdb-gateway" >>"$LOG" 2>&1
+        ok2=""; tries=0
+        while [ "$tries" -lt 30 ]; do
+          sleep 2
+          curl -sf -m 3 http://127.0.0.1:8420/health >/dev/null 2>&1 && { ok2=1; break; }
+          tries=$(( tries + 1 ))
+        done
+        if [ -n "$ok2" ]; then rec memory "$cur" "$new" failed "rolled back to $cur, /health ok"
+        else rec memory "$cur" "$new" failed "ROLLBACK ALSO DEAD — :8420 needs a human"; fi
+      fi
+    fi
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# MarkItDown (uv tool). PyPI is the source of truth; `uv tool upgrade` is the
+# normal updater, and the binary has to answer afterwards or the upgrade failed.
+# ---------------------------------------------------------------------------
+if wanted markitdown; then
+  cur=$(uv tool list 2>/dev/null | sed -n 's/^markitdown v\([0-9.]*\).*/\1/p' | head -1)
+  # One PyPI call, two numbers: the registry's newest release, and the newest release
+  # older than the cooldown window — which is what uv is allowed to install. Comparing
+  # against the registry's newest instead would report an update that the gate refuses,
+  # and the check mode would be lying about what --apply does.
+  pair=$("$TO" 60 curl -s https://pypi.org/pypi/markitdown/json 2>/dev/null | python3 -c 'import json,sys,re,datetime
+try: d=json.load(sys.stdin)
+except Exception: sys.exit()
+latest=d.get("info",{}).get("version","")
+cut=datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=7)
+best=None
+for v,files in (d.get("releases") or {}).items():
+    if not files or re.search(r"(a|b|rc|dev)[0-9]", v): continue
+    ts=None
+    for f in files:
+        try: t=datetime.datetime.fromisoformat(f["upload_time_iso_8601"].replace("Z","+00:00"))
+        except Exception: continue
+        if ts is None or t>ts: ts=t
+    if ts is None or ts>cut: continue
+    if best is None or ts>best[1]: best=(v,ts)
+print(latest+" "+(best[0] if best else ""))' 2>/dev/null)
+  pair=$(printf '%s' "$pair" | head -1)
+  latest=${pair%% *}
+  elig=${pair##* }
+  [ "$elig" = "$latest" ] && [ -z "$latest" ] && elig=""
+  stage "markitdown: installed ${cur:-absent}, PyPI latest ${latest:-unreachable}, installable after the ${COOLDOWN_DAYS}-day gate ${elig:-none}"
+  if [ -z "$cur" ]; then rec markitdown "absent" "${latest:-?}" failed "uv tool list does not show it"
+  elif [ -z "$latest" ]; then rec markitdown "$cur" "?" skipped "PyPI unreachable"
+  elif [ "$cur" = "$latest" ]; then rec markitdown "$cur" "$latest" ok "current"
+  elif [ "$elig" = "$cur" ] || [ -z "$elig" ]; then
+    rec markitdown "$cur" "$latest" deferred "newest release is younger than ${COOLDOWN_DAYS} days (cooldown)"
+    log "markitdown: holding $cur; PyPI latest $latest is inside the ${COOLDOWN_DAYS}-day window"
+  elif [ "$MODE" = check ]; then rec markitdown "$cur" "$elig" update-available "uv tool (PyPI latest $latest held by cooldown)"
+  else
+    log "markitdown: $cur -> $elig (cooldown; PyPI latest $latest)"
+    if [ "$BYPASS" = 1 ]; then
+      out=$("$TO" 600 uv tool upgrade markitdown 2>&1); rc=$?
+    else
+      newer=$(date -u -v-${COOLDOWN_DAYS}d +%Y-%m-%dT%H:%M:%SZ)
+      out=$("$TO" 600 uv tool upgrade markitdown --exclude-newer "$newer" 2>&1); rc=$?
+    fi
+    printf '%s\n' "$out" | tail -8 >>"$LOG"
+    new=$(markitdown --version 2>&1 | sed -n 's/^markitdown \([0-9.]*\).*/\1/p' | head -1)
+    if [ "$rc" -eq 0 ] && [ "$new" = "$elig" ]; then
+      rec markitdown "$cur" "$new" updated "binary answers --version; $latest still inside the cooldown"
+    elif [ "$rc" -eq 0 ] && [ "$new" = "$cur" ]; then
+      rec markitdown "$cur" "$new" deferred "uv resolved nothing newer than the cooldown window"
+    else rec markitdown "$cur" "${new:-?}" failed "upgrade exit $rc"; fi
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# SearXNG (git-only project, tracks origin/master). searxng-update.sh already owns
+# the pull + pip install + restart + health check; this only decides whether to run it.
+# ---------------------------------------------------------------------------
+if wanted searxng; then
+  SRC="$H/searxng-src"
+  if [ -d "$SRC/.git" ]; then
+    git -C "$SRC" fetch -q origin 2>/dev/null
+    cur=$(git -C "$SRC" rev-parse --short HEAD 2>/dev/null)
+    lat=$(git -C "$SRC" rev-parse --short origin/master 2>/dev/null)
+    stage "searxng: $cur vs origin/master $lat"
+    if [ -z "$lat" ]; then rec searxng "$cur" "?" skipped "git fetch failed"
+    elif [ "$cur" = "$lat" ]; then rec searxng "$cur" "$lat" ok "current"
+    elif [ "$MODE" = check ]; then rec searxng "$cur" "$lat" update-available "git origin/master"
+    else
+      log "searxng: $cur -> $lat"
+      out=$("$TO" 1200 "$H/scripts/searxng-update.sh" 2>&1); rc=$?
+      printf '%s\n' "$out" | tail -5 >>"$LOG"
+      if [ "$rc" -eq 0 ]; then rec searxng "$cur" "$lat" updated "service healthy after restart"
+      else rec searxng "$cur" "$lat" failed "updater exit $rc (see stack-update.log)"; fi
+    fi
+  else
+    rec searxng "absent" "-" skipped "$SRC is not a git checkout"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# camofox browser server (git clone + npm). Two local facts shape this: it carries a
+# hand-tuned camofox.config.json, and its /health reports browserRunning — so the
+# check is a real browser, not a listening port. Fast-forward only; a real merge is
+# a human decision. Rollback is mechanical: reset, reinstall, restart, re-probe.
+# ---------------------------------------------------------------------------
+CAMO="$H/camofox-browser"
+if wanted camofox; then
+  if [ -d "$CAMO/.git" ]; then
+    git -C "$CAMO" fetch -q origin 2>/dev/null
+    cur=$(git -C "$CAMO" rev-parse --short HEAD 2>/dev/null)
+    branch=$(git -C "$CAMO" rev-parse --abbrev-ref HEAD 2>/dev/null)
+    lat=$(git -C "$CAMO" rev-parse --short "origin/$branch" 2>/dev/null)
+    ahead=$(git -C "$CAMO" rev-list --count "origin/$branch..HEAD" 2>/dev/null || echo 0)
+    behind=$(git -C "$CAMO" rev-list --count "HEAD..origin/$branch" 2>/dev/null || echo 0)
+    stage "camofox: $cur vs origin/$branch $lat — $behind behind, $ahead local commit(s)"
+    camo_healthy() {
+      local body
+      body=$(curl -s -m 5 http://127.0.0.1:9377/health 2>/dev/null) || return 1
+      [[ $body == *'"browserRunning":true'* ]]
+    }
+    if [ -z "$lat" ]; then rec camofox "$cur" "?" skipped "git fetch failed"
+    elif [ "${behind:-0}" = 0 ]; then rec camofox "$cur" "$lat" ok "current"
+    elif [ "${ahead:-0}" -gt 0 ]; then rec camofox "$cur" "$lat" manual "$behind behind, $ahead local commit(s) — needs a merge decision"
+    elif [ "$MODE" = check ]; then rec camofox "$cur" "$lat" update-available "$behind commits behind"
+    else
+      log "camofox: $cur -> $lat ($behind commits)"
+      git -C "$CAMO" stash push -q -m stack-update -- camofox.config.json 2>>"$LOG"
+      if [ -n "$(git -C "$CAMO" status --porcelain -- camofox.config.json)" ]; then
+        log "camofox: camofox.config.json still dirty after stash — not touching the tree"
+        rec camofox "$cur" "$lat" manual "local config would not stash; update by hand"
+      else
+      out=$(git -C "$CAMO" merge --ff-only "origin/$branch" 2>&1); rc=$?
+      if [ "$rc" -ne 0 ]; then
+        printf '%s\n' "$out" >>"$LOG"
+        git -C "$CAMO" stash pop -q 2>/dev/null
+        rec camofox "$cur" "$lat" failed "fast-forward blocked, left untouched"
+      else
+        git -C "$CAMO" stash pop -q 2>/dev/null || { git -C "$CAMO" checkout -q -- camofox.config.json 2>/dev/null; log "camofox: config stash did not reapply cleanly — kept in git stash"; }
+        (cd "$CAMO" && "$TO" 1200 npm install --no-audit --no-fund >>"$LOG" 2>&1)
+        launchctl kickstart -k "gui/$(id -u)/com.hermes.camofox" >>"$LOG" 2>&1
+        ok=""; tries=0
+        while [ "$tries" -lt 45 ]; do
+          sleep 2; camo_healthy && { ok=1; break; }
+          tries=$(( tries + 1 ))
+        done
+        if [ -n "$ok" ]; then
+          rec camofox "$cur" "$lat" updated "browserRunning after restart"
+        else
+          log "camofox: $lat unhealthy, rolling back to $cur"
+          git -C "$CAMO" reset -q --hard "$cur"
+          (cd "$CAMO" && "$TO" 1200 npm install --no-audit --no-fund >>"$LOG" 2>&1)
+          launchctl kickstart -k "gui/$(id -u)/com.hermes.camofox" >>"$LOG" 2>&1
+          ok2=""; tries=0
+          while [ "$tries" -lt 45 ]; do
+            sleep 2; camo_healthy && { ok2=1; break; }
+            tries=$(( tries + 1 ))
+          done
+          if [ -n "$ok2" ]; then rec camofox "$cur" "$lat" failed "rolled back to $cur, browser healthy"
+          else rec camofox "$cur" "$lat" failed "ROLLBACK ALSO DEAD — :9377 needs a human"; fi
+        fi
+      fi
+      fi
+    fi
+  else
+    rec camofox "absent" "-" skipped "$CAMO is not a git checkout"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# Hermex webui (~/hermes-webui, fork of nesquena/hermes-webui). It is the phone's
+# chat surface, so the rule is strict: fast-forward only. A fork that is both ahead
+# and behind needs a human merge — automating that is how a daily surface goes dark.
+# ---------------------------------------------------------------------------
+WEBUI="$HOME/hermes-webui"
+if wanted webui; then
+  if [ -d "$WEBUI/.git" ]; then
+    git -C "$WEBUI" fetch -q origin 2>/dev/null
+    cur=$(git -C "$WEBUI" rev-parse --short HEAD 2>/dev/null)
+    ahead=$(git -C "$WEBUI" rev-list --count origin/master..HEAD 2>/dev/null || echo 0)
+    behind=$(git -C "$WEBUI" rev-list --count HEAD..origin/master 2>/dev/null || echo 0)
+    lat=$(git -C "$WEBUI" rev-parse --short origin/master 2>/dev/null)
+    stage "webui: $cur vs origin/master $lat — $behind behind, $ahead local commit(s)"
+    if [ -z "$lat" ]; then rec webui "$cur" "?" skipped "git fetch failed"
+    elif [ "${behind:-0}" = 0 ]; then rec webui "$cur" "$lat" ok "current"
+    elif [ "${ahead:-0}" -gt 0 ]; then rec webui "$cur" "$lat" manual "$behind behind, $ahead local commit(s) — needs a merge decision"
+    elif [ "$MODE" = check ]; then rec webui "$cur" "$lat" update-available "$behind commits behind"
+    else
+      log "webui: $cur -> $lat ($behind commits)"
+      out=$(git -C "$WEBUI" pull -q --ff-only origin master 2>&1); rc=$?
+      if [ "$rc" -ne 0 ]; then rec webui "$cur" "$lat" failed "fast-forward blocked, left untouched"
+      else
+        launchctl kickstart -k "gui/$(id -u)/ai.hermes.webui" >>"$LOG" 2>&1
+        ok=""; tries=0
+        while [ "$tries" -lt 45 ]; do
+          sleep 2
+          [ "$(curl -s -o /dev/null -m 3 -w '%{http_code}' http://127.0.0.1:8787/health 2>/dev/null)" = 200 ] && { ok=1; break; }
+          tries=$(( tries + 1 ))
+        done
+        if [ -n "$ok" ]; then rec webui "$cur" "$lat" updated "/health 200 after restart"
+        else
+          log "webui: $lat unhealthy, rolling back"
+          git -C "$WEBUI" reset -q --hard "$cur"
+          launchctl kickstart -k "gui/$(id -u)/ai.hermes.webui" >>"$LOG" 2>&1
+          ok2=""; tries=0
+          while [ "$tries" -lt 45 ]; do
+            sleep 2
+            [ "$(curl -s -o /dev/null -m 3 -w '%{http_code}' http://127.0.0.1:8787/health 2>/dev/null)" = 200 ] && { ok2=1; break; }
+            tries=$(( tries + 1 ))
+          done
+          if [ -n "$ok2" ]; then rec webui "$cur" "$lat" failed "rolled back to $cur, /health 200"
+          else rec webui "$cur" "$lat" failed "ROLLBACK ALSO DEAD — :8787 needs a human"; fi
+        fi
+      fi
+    fi
+  else
+    rec webui "absent" "-" skipped "$WEBUI is not a git checkout"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# Homebrew formulae (not casks: a GUI app upgrade can prompt, and nobody is at the
+# keyboard at 04:00). This is the long step; failures are per-formula and reported.
+# ---------------------------------------------------------------------------
+if wanted brew; then
+  if command -v brew >/dev/null 2>&1; then
+    out=$(brew outdated --quiet 2>/dev/null); n=$(printf '%s\n' "$out" | grep -c . || true)
+    pinned=$(brew list --pinned 2>/dev/null | grep -c . || true)
+    # A pinned formula is a decision, not a backlog: node@24 is pinned because Hermes
+    # runs on it. Count only what brew is actually allowed to move.
+    unpinned_list=$(comm -23 <(printf '%s\n' "$out" | sort) <(brew list --pinned 2>/dev/null | sort) | grep . || true)
+    unpinned=$(printf '%s\n' "$unpinned_list" | grep -c . || true)
+    stage "brew: $n outdated, $pinned pinned, $unpinned allowed to move"
+    if [ "${n:-0}" = 0 ]; then rec brew "current" "current" ok "no outdated formula"
+    elif [ "${unpinned:-0}" = 0 ]; then rec brew "$n outdated" "pinned" ok "$pinned pinned formula(e) left alone: $(brew list --pinned | tr '\n' ' ')"
+    elif [ "$MODE" = check ]; then rec brew "$n outdated" "newer" update-available "$unpinned unpinned of $n outdated"; log "brew outdated: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-400)"
+    else
+      # Cooldown, observed rather than invented. Homebrew publishes no release date
+      # (`brew info --json=v2` carries none), so the age is measured from when THIS job
+      # first saw the formula as outdated. Weekly cadence makes that a week-long gate:
+      # a formula outdated for the first time is recorded and skipped; one already on
+      # record from an earlier run is past the window and upgrades.
+      COOL="$RUN/cooldown.tsv"; touch "$COOL"; cp "$COOL" "$COOL.old" 2>/dev/null || : >"$COOL.old"
+      today=$(date -u +%Y-%m-%d)
+      cutoff=$(date -u -v-${COOLDOWN_DAYS}d +%Y-%m-%d)
+      eligible=""; cooling=""; firstseen=""
+      while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        first=$(awk -F'\t' -v k="$f" '$1==k{print $2}' "$COOL.old" | head -1)
+        if [ "$BYPASS" = 1 ]; then eligible="$eligible $f"; continue; fi
+        if [ -z "$first" ]; then
+          firstseen="$firstseen $f"
+          printf '%s\t%s\n' "$f" "$today" >>"$COOL"
+        elif [[ ! "$first" > "$cutoff" ]]; then
+          eligible="$eligible $f"
+        else
+          cooling="$cooling $f"
+        fi
+      done <<< "$unpinned_list"
+
+      rc=0
+      if [ -n "$eligible" ]; then
+        log "brew: upgrading$(printf '%s' "$eligible") — cooldown satisfied"
+        # shellcheck disable=SC2086
+        out=$("$TO" 3600 brew upgrade $eligible 2>&1); rc=$?
+        printf '%s\n' "$out" | grep -E '^(Error|Warning: .*failed)' | head -10 >>"$LOG"
+      else
+        log "brew: nothing past the ${COOLDOWN_DAYS}-day window; first seen:$firstseen cooling:$cooling"
+      fi
+
+      left_list=$(comm -23 <(brew outdated --quiet 2>/dev/null | sort) <(brew list --pinned 2>/dev/null | sort) | grep . || true)
+      left=$(printf '%s\n' "$left_list" | grep -c . || true)
+      # Rebuild the record from what is still outdated, keeping each formula's original
+      # first-seen date. Formulas that left the list are gone; new ones start today.
+      newcool=""
+      while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        first=$(awk -F'\t' -v k="$f" '$1==k{print $2}' "$COOL.old" | head -1)
+        [ -n "$first" ] || first="$today"
+        newcool="$newcool$f"$'\t'"$first"$'\n'
+      done <<< "$left_list"
+      printf '%s' "$newcool" >"$COOL"
+      rm -f "$COOL.old"
+
+      detail=""
+      [ -n "$eligible" ] && detail="$detail upgraded:$(printf '%s' "$eligible");"
+      [ -n "$firstseen" ] && detail="$detail first seen, deferred:$(printf '%s' "$firstseen");"
+      [ -n "$cooling" ] && detail="$detail still cooling:$(printf '%s' "$cooling");"
+      if [ -n "$eligible" ]; then
+        rec brew "$n outdated" "$left left" updated "${detail# }"
+      elif [ -n "$firstseen" ] || [ -n "$cooling" ]; then
+        rec brew "$n outdated" "$left left" deferred "${detail# } (${COOLDOWN_DAYS}-day release age)"
+      else
+        rec brew "$n outdated" "$left left" failed "brew exit $rc, $left unpinned still outdated (see stack-update.log)"
+      fi
+    fi
+  else
+    rec brew "absent" "-" skipped "brew not on PATH"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# Stale-process sweep. A service can answer HTTP and still be broken: a
+# long-running Python process keeps the modules it imported at start, so an update
+# that lands new files leaves it running old code against new disk. The first turn
+# that touches a moved symbol dies with ImportError — the port check sees nothing.
+# Rule: a process that started before the code it loads landed is stale, whatever
+# its port says. Restart it, then let the sweep below prove it came back.
+# ---------------------------------------------------------------------------
+proc_start_epoch() {
+  local ls; ls=$(ps -o lstart= -p "$1" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//') || return 1
+  [ -n "$ls" ] || return 1
+  date -j -f "%a %b %d %T %Y" "$ls" +%s 2>/dev/null
+}
+pid_of_label() { launchctl list 2>/dev/null | awk -v l="$1" '$3==l{print $1}'; }
+
+if wanted stale; then
+  stale=""; fixed=""; stuck=""
+  # The gateway is deliberately NOT in this list: restarting :8642 from inside the
+  # gateway process is exactly what the lifecycle guard exists to stop, and the
+  # update path already hands it to post-update-land, which waits for idle. The two
+  # services here are the ones no update path ever restarted — the reason a two-day-old
+  # dashboard sat on new code and died with ImportError on the first turn that touched
+  # a moved symbol.
+  for entry in "ai.hermes.dashboard:9119:$H/hermes-agent/.git/index" \
+               "ai.hermes.webui:8787:$H/hermes-webui/.git/index"; do
+    label=${entry%%:*}; rest=${entry#*:}; port=${rest%%:*}; marker=${rest#*:}
+    pid=$(pid_of_label "$label")
+    case "$pid" in ''|-) continue ;; esac
+    started=$(proc_start_epoch "$pid") || continue
+    code=$(stat -f %m "$marker" 2>/dev/null) || continue
+    # 60s of slack: launchd starts the process, the checkout finishes writing.
+    [ "$started" -ge "$((code - 60))" ] && continue
+    stale="$stale $port"
+    log "stale: $label pid $pid started $(date -r "$started" '+%Y-%m-%d %H:%M') but code landed $(date -r "$code" '+%Y-%m-%d %H:%M') — restarting"
+    launchctl kickstart -k "gui/$(id -u)/$label" >>"$LOG" 2>&1
+    # This probe asks ONE question: is the process running code older than itself? A kickstart
+    # answers it as soon as the new pid exists, so re-measure THAT rather than the port. The
+    # port is the services sweep's question, and that sweep already kickstarts and re-probes a
+    # dead port later in this same run. Measured 2026-12-20 05:18:49: this probe reported
+    # `still stale: :9119` because the port had not answered inside 60s; the services sweep
+    # kickstarted the same job again at 05:20:00, the new pid started at 05:20:01 and the port
+    # answered 17s later, with no boot error logged. Nothing was stale and nothing had failed —
+    # a slow boot was read as staleness, and this run's own next sweep was already going to
+    # bring the port back. So wait for a new pid, then judge the new pid against the code.
+    newpid=""; nstarted=""; tries=0
+    while [ "$tries" -lt 30 ]; do
+      sleep 2
+      newpid=$(pid_of_label "$label")
+      case "$newpid" in ''|-) newpid="" ;; esac
+      if [ -n "$newpid" ] && [ "$newpid" != "$pid" ]; then
+        nstarted=$(proc_start_epoch "$newpid") && break
+      fi
+      tries=$(( tries + 1 ))
+    done
+    if [ -n "$nstarted" ] && [ "$nstarted" -ge "$((code - 60))" ]; then
+      fixed="$fixed :$port"
+    else
+      stuck="$stuck :$port"
+    fi
+  done
+  if [ -z "$stale" ]; then rec stale "all fresh" "all fresh" ok "every process this probe owns (:9119, :8787) started after its code — the gateway (:8642) is post-update-land's, not this probe's"
+  elif [ -z "$stuck" ]; then rec stale "$stale stale" "restarted" reconnected "restarted onto new code:$fixed"
+  else rec stale "$stale stale" "partly" failed "a restart did not put the process on the new code:$stuck"; fi
+fi
+
+# ---------------------------------------------------------------------------
+# Reconnect sweep. The inventory is the service list from the architecture doc's
+# probe map: if a port is dead, kick its launchd job once and re-probe. This is the
+# "reconnected if they get disconnected" half — an update that leaves a service
+# down is an update that failed, whatever the package manager said.
+#
+# :8642 is DELEGATED, not kicked directly: post-update-land owns that restart (it
+# waits for the fleet to be idle first). A script that kickstarts the gateway can
+# never run from inside a gateway session, and one owner for that restart is the
+# right shape anyway.
+# ---------------------------------------------------------------------------
+SERVICES="8642:com.hermes.post-update-land 8787:ai.hermes.webui 9119:ai.hermes.dashboard 8420:com.hermes.tencentdb-gateway 8430:com.hermes.llm-router 8080:com.hermes.searxng 9377:com.hermes.camofox 30000:com.hermes.foundryvtt"
+if wanted services; then
+  down=""; reconnected=""; dead=""
+  for pair in $SERVICES; do
+    p=${pair%%:*}; label=${pair#*:}
+    port_up "$p" || down="$down $p"
+  done
+  if [ -z "$down" ]; then
+    rec services "all up" "all up" ok "every port answers"
+  else
+    for pair in $SERVICES; do
+      p=${pair%%:*}; label=${pair#*:}
+      case " $down " in *" $p "*) ;; *) continue ;; esac
+      log "services: :$p down, kickstarting $label"
+      if [ "$label" = "com.hermes.post-update-land" ]; then
+        # post-update-land owns the gateway restart (it waits for idle first). Launched
+        # detached from this launchd-owned job, so it outlives the gateway it replaces.
+        nohup "$H/scripts/post-update-land.sh" >>"$LOG" 2>&1 &
+        disown 2>/dev/null
+      else
+        launchctl kickstart -k "gui/$(id -u)/$label" >>"$LOG" 2>&1
+      fi
+      ok=""; tries=0
+      while [ "$tries" -lt 30 ]; do
+        sleep 2; port_up "$p" && { ok=1; break; }
+        tries=$(( tries + 1 ))
+      done
+      if [ -n "$ok" ]; then reconnected="$reconnected :$p"; else dead="$dead :$p"; fi
+    done
+    if [ -z "$dead" ]; then rec services "$down down" "up" reconnected "restarted:$reconnected"
+    else rec services "$down down" "partly up" failed "still dead:$dead (restarted:$reconnected)"; fi
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# Result: JSON for the doc, a one-message summary for Chris, silence when nothing
+# moved. Notification economy: an all-clear weekly is noise; a change or a failure
+# is news.
+# ---------------------------------------------------------------------------
+python3 - "$RESULTS" "$STATE" "$MODE" <<'EOF'
+import json, sys, datetime
+rows, state_path, mode = sys.argv[1], sys.argv[2], sys.argv[3]
+now = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
+# Components NOT touched by this run keep their own last verdict, stamped with the
+# time it was taken. A partial run (--only) must not erase what the last full one knew.
+try:
+    prev = json.load(open(state_path, encoding="utf-8"))
+except (OSError, ValueError):
+    prev = {}
+kept = {c["name"]: c for c in prev.get("components") or []}
+ran = []
+for line in open(rows, encoding="utf-8"):
+    parts = line.rstrip("\n").split("\t")
+    if len(parts) < 4:
+        continue
+    name, cur, lat, status = parts[:4]
+    detail = parts[4] if len(parts) > 4 else ""
+    kept[name] = {"name": name, "current": cur, "latest": lat,
+                  "status": status, "detail": detail, "at": now}
+    ran.append(kept[name])
+order = ["hermes", "plugins", "memory", "markitdown", "searxng",
+         "camofox", "webui", "brew", "stale", "services"]
+comps = sorted(kept.values(), key=lambda c: order.index(c["name"]) if c["name"] in order else 99)
+out = {
+    "last_run": now,
+    "mode": mode,
+    "failed": sum(1 for c in ran if c["status"] == "failed"),
+    "changed": sum(1 for c in ran if c["status"] in ("updated", "reconnected")),
+    "components": comps,
+}
+json.dump(out, open(state_path, "w", encoding="utf-8"), indent=2)
+EOF
+
+changed=$(cut -f4 "$RESULTS" | grep -cE '^(updated|reconnected)$' || true)
+failed=$(cut -f4 "$RESULTS" | grep -c '^failed' || true)
+manual=$(cut -f4 "$RESULTS" | grep -c '^manual' || true)
+avail=$(cut -f4 "$RESULTS" | grep -c '^update-available' || true)
+
+summary=$(awk -F'\t' '{printf "%s%s %s", (NR>1?" · ":""), ($4=="ok"?"✓":($4=="updated"?"↑":($4=="failed"?"✗":($4=="manual"?"!":($4=="update-available"?"→":"·"))))), $1}' "$RESULTS")
+detail=$(awk -F'\t' '$4=="failed"||$4=="manual"{printf "%s: %s\n", $1, $5}' "$RESULTS")
+
+if [ "$JSON" = 1 ]; then
+  cat "$STATE"
+  if [ "${failed:-0}" -gt 0 ]; then exit 1; fi
+  exit 0
+fi
+
+printf '%s\tchanged=%s failed=%s manual=%s available=%s\n' "$(ts)" "${changed:-0}" "${failed:-0}" "${manual:-0}" "${avail:-0}" >>"$LOG"
+
+# shellcheck source=/dev/null
+[ -f "$H/scripts/notify.sh" ] && . "$H/scripts/notify.sh"
+
+if [ "${changed:-0}" -gt 0 ] || [ "${failed:-0}" -gt 0 ]; then
+  if [ "${failed:-0}" -gt 0 ]; then title="Stack update: ${failed} failure(s)"
+  else title="Stack update: ${changed} change(s) applied"; fi
+  body="$summary"
+  [ -n "$detail" ] && body="$body
+
+$detail"
+  [ "${avail:-0}" -gt 0 ] && body="$body
+
+${avail} update(s) left for a human: webui/camofox merges are decisions, not timers."
+  if [ "${failed:-0}" -gt 0 ]; then
+    command -v notify >/dev/null 2>&1 && notify "$title" "$body"
+  else
+    # A clean landing is bookkeeping: the log and ARCHITECTURE.md already carry the
+    # version it moved to, and the ✓ check list after every update is the stream he
+    # asked to stop. Only a failed update reaches him.
+    printf '%s\t%s — %s\n' "$(ts)" "$title" "$summary" >>"$LOG"
+  fi
+elif [ "$MODE" = apply ] && [ "${avail:-0}" -eq 0 ]; then
+  : # everything current and healthy: say nothing
+fi
+
+stage "stack-update $MODE finished — changed=${changed:-0} failed=${failed:-0} manual=${manual:-0} available=${avail:-0}"
+printf '%s\n' "$summary"
+[ -n "$detail" ] && printf '%s\n' "$detail"
+[ "${failed:-0}" -gt 0 ] && exit 1
+exit 0

@@ -1,0 +1,651 @@
+#!/usr/bin/env python3
+"""low-resource - shed load on purpose, and bring it back.
+
+Three verbs:
+
+  status          what the machine is doing now, and which services are parked
+  check           one line: is a shed warranted, and how deep (exit 0 none, 1 yes, 2 cannot look)
+  shed            park the on-demand tier, with guards
+  restore         bring the tier back and prove each service answers
+
+shed flags:
+
+  --wait S             give the fleet up to S seconds to go quiet before deciding
+  --allow-caller NAME  treat that one profile as the caller asking for this, not as a
+                       bot mid-turn; it is named in the log and in the state file
+  --tier N             shed tier N by hand. May only go deeper than the signals ask,
+                       never shallower, so a hand-picked tier can never hide pressure.
+  --force              shed tier 1 when no threshold is crossed (a drill, or a choice)
+  --dry-run            decide and report, stop nothing
+
+Why the guards exist, in one place, because this is the part that can hurt:
+
+  * A protected service is never parked. The list is fixed in this file and the
+    shed path refuses even if asked. Foundry and its event bridge are on it: a
+    live world session is not something to interrupt, and W99 only just put the
+    licence gate back.
+  * Nothing is parked while another bot is mid-turn *in that service*. A turn
+    only holds a service if it can reach it, so the gate is per service and not
+    one fleet-wide freeze: a service whose own checks are exact (a connected
+    client, a job of its own still running) is judged on those alone, and a
+    service an idle-looking turn could reach without any connection to show for
+    it (a search, a browser call) additionally waits for the fleet to be quiet.
+    A fleet-wide freeze reads safe and is the reason a valve never opens on a
+    busy machine. ~/.hermes/scripts/fleet-idle.sh is the quiet test, and it
+    distinguishes "busy" from "cannot look" - a check that cannot see its
+    subject must not read as a pass.
+  * Nothing is parked while a client is connected to it. An ESTABLISHED socket
+    on the service's own port means someone is using it right now.
+  * Nothing is parked while an unfinished job of its own is running.
+  * Every stop is named: label, pid, port, and the reason, in the log and in
+    the state file, and the restore path reads that same file back.
+
+Parking a KeepAlive job is `launchctl bootout`, not `launchctl stop`: stop kills
+the process and launchd immediately starts it again because KeepAlive still
+holds. bootout removes the service definition from the gui domain, so KeepAlive
+has nothing left to keep alive. `restore` bootstraps the plist back. Nothing is
+written to the persistent disabled list, so a machine that reboots comes back
+with the whole tier running - a shed cannot be lost forever.
+"""
+
+import json
+import os
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime
+
+HOME = os.path.expanduser("~")
+HERMES = os.path.join(HOME, ".hermes")
+UID = os.getuid()
+DOMAIN = f"gui/{UID}"
+AGENTS = os.path.join(HOME, "Library", "LaunchAgents")
+RUN_DIR = os.path.join(HERMES, "run", "low-resource")
+STATE = os.path.join(RUN_DIR, "state.json")
+LOCK = os.path.join(RUN_DIR, "lock")
+LOG = os.path.join(HERMES, "logs", "low-resource.log")
+FLEET_IDLE = os.path.join(HERMES, "scripts", "fleet-idle.sh")
+DATA_VOL = "/System/Volumes/Data"
+
+PRESSURE_LEVEL_SHED = 2
+PRESSURE_LEVEL_CRITICAL = 4
+SWAP_SHED_PCT = 75.0
+SWAP_CRITICAL_PCT = 95.0
+FREE_GB_SHED = 5.0
+FREE_GB_CRITICAL = 3.0
+
+PROTECTED = {
+    "ai.hermes.gateway": "the fleet's brain: every bot's turn runs through it",
+    "ai.hermes.dashboard": "Chris's chat surface: live drafts live in its PTYs",
+    "ai.hermes.webui": "Hermex, reachable from the phone over Tailscale",
+    "com.hermes.tencentdb-gateway": "the memory store",
+    "com.hermes.llm-router": "the memory-extraction fallback chain",
+    "com.hermes.foundryvtt": "Foundry VTT: a world session may be open",
+    "com.hermes.ttrpg-events": "the Foundry event bridge",
+}
+
+TIER1 = [
+    {
+        "label": "com.hermes.bedit-view",
+        "port": 8790,
+        "health": "http://127.0.0.1:8790/",
+        "needs_idle": False,
+        "why": "book viewer, needed only while the book is being edited",
+    },
+    {
+        "label": "com.hermes.gh-ci-watch",
+        "port": None,
+        "health": None,
+        "needs_idle": False,
+        "unfinished_job": ["gh-ci-fixrun"],
+        "why": "GitHub event streams, re-established on start",
+    },
+    {
+        "label": "com.hermes.searxng",
+        "port": 8080,
+        "health": "http://127.0.0.1:8080/",
+        "needs_idle": True,
+        "why": "self-hosted search, short-lived requests, restarts in seconds",
+    },
+]
+
+TIER2 = [
+    {
+        "label": "com.hermes.camofox",
+        "port": 9377,
+        "health": "http://127.0.0.1:9377/health",
+        "needs_idle": True,
+        "why": "stealth browser, the heaviest shed-able process tree",
+    },
+]
+
+
+def now():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def run(cmd, timeout=30):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, p.stdout, p.stderr
+    except subprocess.TimeoutExpired:
+        return 124, "", "timeout"
+    except FileNotFoundError as e:
+        return 127, "", str(e)
+
+
+def log(fields):
+    os.makedirs(os.path.dirname(LOG), exist_ok=True)
+    line = "\t".join(str(fields.get(k, "")) for k in
+                     ("ts", "event", "tier", "label", "pid", "detail"))
+    with open(LOG, "a") as fh:
+        fh.write(line + "\n")
+
+
+def free_gb():
+    rc, out, _ = run(["df", "-k", DATA_VOL])
+    if rc != 0:
+        return None
+    for line in out.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) >= 4:
+            try:
+                return round(int(parts[3]) / 1024 / 1024, 2)
+            except ValueError:
+                continue
+    return None
+
+
+def pressure_level():
+    rc, out, _ = run(["sysctl", "-n", "kern.memorystatus_vm_pressure_level"])
+    if rc != 0:
+        return None
+    try:
+        return int(out.strip())
+    except ValueError:
+        return None
+
+
+def swap_pct():
+    rc, out, _ = run(["sysctl", "-n", "vm.swapusage"])
+    if rc != 0:
+        return None, None, None
+    m = re.search(r"total = ([\d.]+)M\s+used = ([\d.]+)M\s+free = ([\d.]+)M", out)
+    if not m:
+        return None, None, None
+    total, used, free = (float(x) for x in m.groups())
+    return total, used, (100.0 * used / total if total else 0.0)
+
+
+def signals():
+    lvl = pressure_level()
+    total, used, pct = swap_pct()
+    return {
+        "pressure_level": lvl,
+        "swap_total_mb": total,
+        "swap_used_mb": used,
+        "swap_pct": None if pct is None else round(pct, 1),
+        "free_gb": free_gb(),
+    }
+
+
+def verdict(sig):
+    """Return (tier, reason). tier 0 means no shed is warranted."""
+    if sig["pressure_level"] is None or sig["free_gb"] is None:
+        return None, "cannot look: pressure level or free space unreadable"
+    if (sig["pressure_level"] >= PRESSURE_LEVEL_CRITICAL
+            or (sig["swap_pct"] is not None and sig["swap_pct"] >= SWAP_CRITICAL_PCT)
+            or sig["free_gb"] < FREE_GB_CRITICAL):
+        why = []
+        if sig["pressure_level"] >= PRESSURE_LEVEL_CRITICAL:
+            why.append(f"memory pressure level {sig['pressure_level']} (critical)")
+        if sig["swap_pct"] is not None and sig["swap_pct"] >= SWAP_CRITICAL_PCT:
+            why.append(f"swap {sig['swap_pct']}% used")
+        if sig["free_gb"] < FREE_GB_CRITICAL:
+            why.append(f"disk free {sig['free_gb']} GiB")
+        return 2, "; ".join(why)
+    if sig["free_gb"] < FREE_GB_SHED:
+        return 1, f"disk free {sig['free_gb']} GiB, under {FREE_GB_SHED} GiB"
+    if (sig["pressure_level"] >= PRESSURE_LEVEL_SHED
+            and sig["swap_pct"] is not None and sig["swap_pct"] >= SWAP_SHED_PCT):
+        return 1, (f"memory pressure level {sig['pressure_level']} (warn) with swap "
+                   f"{sig['swap_pct']}% used, over {SWAP_SHED_PCT}%")
+    return 0, "no threshold crossed"
+
+
+def plist_path(label):
+    return os.path.join(AGENTS, label + ".plist")
+
+
+def loaded(label):
+    rc, _, _ = run(["launchctl", "print", f"{DOMAIN}/{label}"], timeout=15)
+    return rc == 0
+
+
+def job_pid(label):
+    rc, out, _ = run(["launchctl", "print", f"{DOMAIN}/{label}"], timeout=15)
+    if rc != 0:
+        return None
+    m = re.search(r"^\s*pid = (\d+)", out, re.M)
+    return int(m.group(1)) if m else None
+
+
+def tree_rss_mb(pid):
+    if pid is None:
+        return 0.0
+    rc, out, _ = run(["ps", "-Ao", "pid,ppid,rss"], timeout=20)
+    if rc != 0:
+        return 0.0
+    kids, rss = {}, {}
+    for line in out.splitlines()[1:]:
+        p = line.split()
+        if len(p) != 3:
+            continue
+        try:
+            c, pp, r = int(p[0]), int(p[1]), int(p[2])
+        except ValueError:
+            continue
+        kids.setdefault(pp, []).append(c)
+        rss[c] = r
+    seen, stack = [], [pid]
+    while stack:
+        x = stack.pop()
+        seen.append(x)
+        stack.extend(kids.get(x, []))
+    return round(sum(rss.get(x, 0) for x in seen) / 1024, 1)
+
+
+def established(port):
+    if port is None:
+        return []
+    rc, out, _ = run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:ESTABLISHED"], timeout=20)
+    if rc != 0 or not out.strip():
+        return []
+    rows = []
+    for line in out.splitlines()[1:]:
+        p = line.split()
+        if len(p) >= 2:
+            rows.append((p[0], p[1]))
+    return rows
+
+
+def unfinished_job(patterns):
+    if not patterns:
+        return None
+    for pat in patterns:
+        rc, out, _ = run(["pgrep", "-fl", pat], timeout=15)
+        if rc == 0 and out.strip():
+            return out.strip().splitlines()[0]
+    return None
+
+
+def health(url, port, label):
+    if url:
+        rc, out, _ = run(["curl", "-s", "-m", "5", "-o", "/dev/null",
+                          "-w", "%{http_code}", url], timeout=15)
+        code = out.strip()
+        return code == "200", f"http {code or 'no answer'}"
+    if port:
+        rc, out, _ = run(["bash", "-c", f"exec 3<>/dev/tcp/127.0.0.1/{port}"], timeout=10)
+        return rc == 0, "tcp connect ok" if rc == 0 else "tcp refused"
+    running = loaded(label) and job_pid(label) is not None
+    return running, "launchd job running" if running else "launchd job not running"
+
+
+def fleet_state(allow_caller):
+    rc, out, _ = run(["bash", FLEET_IDLE], timeout=60)
+    live = []
+    for line in out.splitlines():
+        m = re.match(r"^\s+(\S+)\s+\S+\s+(.*)$", line)
+        if m and m.group(1) != "busy":
+            live.append((m.group(1), m.group(2).strip()))
+    if rc == 2:
+        return False, "cannot look: fleet-idle could not read the session stores", live
+    others = [(p, s) for p, s in live if p != allow_caller]
+    if others:
+        return False, "other bots mid-turn: " + ", ".join(f"{p} ({s})" for p, s in others), live
+    exempt = [p for p, _ in live if p == allow_caller]
+    return True, ("fleet idle" if not exempt
+                  else f"fleet idle apart from the caller {allow_caller}, exempted by name"), live
+
+
+def read_state():
+    if not os.path.exists(STATE):
+        return {"parked": [], "history": []}
+    try:
+        with open(STATE) as fh:
+            return json.load(fh)
+    except (json.JSONDecodeError, OSError):
+        return {"parked": [], "history": []}
+
+
+def write_state(state):
+    os.makedirs(RUN_DIR, exist_ok=True)
+    tmp = STATE + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(state, fh, indent=1)
+    os.replace(tmp, STATE)
+
+
+def acquire_lock():
+    os.makedirs(RUN_DIR, exist_ok=True)
+    try:
+        os.mkdir(LOCK)
+        with open(os.path.join(LOCK, "pid"), "w") as fh:
+            fh.write(str(os.getpid()))
+        return True
+    except FileExistsError:
+        try:
+            with open(os.path.join(LOCK, "pid")) as fh:
+                holder = int(fh.read().strip())
+            os.kill(holder, 0)
+            return False
+        except (OSError, ValueError):
+            shutil.rmtree(LOCK, ignore_errors=True)
+            return acquire_lock()
+
+
+def release_lock():
+    shutil.rmtree(LOCK, ignore_errors=True)
+
+
+def cmd_status():
+    sig = signals()
+    state = read_state()
+    parked = {p["label"] for p in state.get("parked", [])}
+    print(f"low-resource status  {now()}")
+    print(f"  memory pressure level {sig['pressure_level']} "
+          f"(1 normal, 2 warn, 4 critical)")
+    print(f"  swap {sig['swap_used_mb']:.0f} MB of {sig['swap_total_mb']:.0f} MB used "
+          f"({sig['swap_pct']}%)")
+    print(f"  disk free {sig['free_gb']} GiB on the Data volume")
+    tier, why = verdict(sig)
+    print(f"  verdict: {'nothing to shed' if tier == 0 else f'shed tier {tier}'} - {why}")
+    print(f"  parked now: {', '.join(sorted(parked)) if parked else 'nothing'}")
+    print("  protected (never shed):")
+    for label, reason in PROTECTED.items():
+        print(f"    {label} - {reason}")
+    for name, tier_list in (("tier 1", TIER1), ("tier 2", TIER2)):
+        print(f"  {name} (shed-able):")
+        for svc in tier_list:
+            label = svc["label"]
+            pid = job_pid(label)
+            where = "parked" if label in parked else ("running" if pid else "not loaded")
+            print(f"    {label} [{where}] pid {pid or '-'} "
+                  f"rss {tree_rss_mb(pid)} MB - {svc['why']}")
+    return 0
+
+
+def cmd_check(args):
+    quiet = "--quiet" in args
+    sig = signals()
+    tier, why = verdict(sig)
+    if tier is None:
+        if not quiet:
+            print(f"low-resource check: cannot look - {why}")
+        return 2
+    state = read_state()
+    if state.get("parked"):
+        if not quiet:
+            print(f"low-resource check: tier already parked "
+                  f"({', '.join(p['label'] for p in state['parked'])}); run restore first")
+        return 0
+    if tier == 0:
+        if not quiet:
+            print(f"low-resource check: nothing to shed - {why}")
+        return 0
+    if not quiet:
+        print(f"low-resource check: shed tier {tier} - {why}")
+    return 1
+
+
+def cmd_shed(args):
+    dry = "--dry-run" in args
+    force = "--force" in args
+    want_tier = None
+    wait = 0
+    caller = None
+    for i, a in enumerate(args):
+        if a == "--wait" and i + 1 < len(args):
+            wait = int(args[i + 1])
+        if a == "--allow-caller" and i + 1 < len(args):
+            caller = args[i + 1]
+        if a == "--tier" and i + 1 < len(args):
+            want_tier = int(args[i + 1])
+    if not acquire_lock():
+        print("low-resource shed: another run holds the lock; nothing done")
+        return 2
+
+    try:
+        sig = signals()
+        tier, why = verdict(sig)
+        if tier is None:
+            print(f"low-resource shed: cannot look - {why}; nothing done")
+            log({"ts": now(), "event": "SHED-REFUSED", "detail": why})
+            return 2
+        if want_tier is not None:
+            if want_tier < tier:
+                print(f"low-resource shed: refused - the signals ask for tier {tier}, "
+                      f"deeper than the tier {want_tier} asked for; a hand-picked tier may "
+                      f"only go deeper, never shallower")
+                return 1
+            why = f"{why} (tier {want_tier} chosen by hand)"
+            tier = want_tier
+        elif tier == 0 and not force:
+            print(f"low-resource shed: nothing to shed - {why}")
+            return 0
+        elif tier == 0 and force:
+            tier = 1
+            why = "forced by hand: the threshold is not crossed, so this is a drill or a deliberate choice"
+        elif force:
+            why = why + " (forced by hand)"
+
+        state = read_state()
+        if state.get("parked"):
+            print("low-resource shed: tier already parked; run restore first")
+            return 0
+
+        deadline = time.time() + wait
+        ok, note, live = fleet_state(caller)
+        while not ok and not note.startswith("cannot look") and time.time() < deadline:
+            time.sleep(5)
+            ok, note, live = fleet_state(caller)
+
+        if note.startswith("cannot look"):
+            print(f"low-resource shed: refused - {note}; nothing done")
+            log({"ts": now(), "event": "SHED-REFUSED", "tier": tier, "detail": note})
+            return 2
+
+        before = {"free_gb": sig["free_gb"], "swap_pct": sig["swap_pct"],
+                  "pressure_level": sig["pressure_level"], "ts": now()}
+        candidates = list(TIER1) + (list(TIER2) if tier >= 2 else [])
+        parked, skipped = [], []
+
+        for svc in candidates:
+            label = svc["label"]
+            if label in PROTECTED:
+                skipped.append((label, "protected"))
+                continue
+            clients = established(svc["port"])
+            if clients:
+                skipped.append((label, "a client is connected: "
+                                + ", ".join(f"{c[0]}(pid {c[1]})" for c in clients)))
+                continue
+            job = unfinished_job(svc.get("unfinished_job"))
+            if job:
+                skipped.append((label, f"unfinished job running: {job}"))
+                continue
+            if svc.get("needs_idle") and not ok:
+                skipped.append((label, "a running turn could reach it with nothing to "
+                                       f"show for it, and the fleet is not quiet ({note})"))
+                continue
+            if not loaded(label):
+                skipped.append((label, "not loaded"))
+                continue
+
+            pid = job_pid(label)
+            rss = tree_rss_mb(pid)
+            path = plist_path(label)
+            if not os.path.exists(path):
+                skipped.append((label, f"plist missing at {path}"))
+                continue
+            if dry:
+                parked.append({"label": label, "pid": pid, "rss_mb": rss,
+                               "port": svc["port"], "why": svc["why"],
+                               "dry_run": True})
+                continue
+
+            rc, _, err = run(["launchctl", "bootout", f"{DOMAIN}/{label}"], timeout=30)
+            gone = False
+            for _ in range(20):
+                if not loaded(label):
+                    gone = True
+                    break
+                time.sleep(0.5)
+            if not gone:
+                parked.append({"label": label, "pid": pid, "rss_mb": rss,
+                               "port": svc["port"], "why": svc["why"],
+                               "stopped": False, "shed_at": now(),
+                               "note": f"bootout returned rc {rc} {err.strip()} but the job "
+                                       f"is still loaded; restore will re-bootstrap it"})
+                skipped.append((label, "bootout did not take; recorded so restore puts it back"))
+                log({"ts": now(), "event": "SHED-UNCLEAR", "tier": tier, "label": label,
+                     "pid": pid, "detail": f"rc {rc}; still loaded after 10s"})
+                continue
+            parked.append({"label": label, "pid": pid, "rss_mb": rss,
+                           "port": svc["port"], "why": svc["why"],
+                           "stopped": True, "shed_at": now()})
+            log({"ts": now(), "event": "SHED", "tier": tier, "label": label,
+                 "pid": pid, "detail": f"{rss} MB, port {svc['port'] or '-'}, {svc['why']}"})
+
+        after = {"free_gb": free_gb(), "swap_pct": swap_pct()[2],
+                 "pressure_level": pressure_level(), "ts": now()}
+        if after["swap_pct"] is not None:
+            after["swap_pct"] = round(after["swap_pct"], 1)
+
+        if not dry:
+            hist = state.get("history", [])
+            hist.append({"tier": tier, "reason": why, "note": note, "forced": force,
+                         "before": before, "after": after,
+                         "parked": [p["label"] for p in parked],
+                         "skipped": [list(s) for s in skipped]})
+            write_state({"parked": parked, "history": hist[-20:]})
+
+        print(f"low-resource shed: tier {tier} - {why}")
+        print(f"  fleet: {note}")
+        stopped = [p for p in parked if p.get("stopped", dry)]
+        print(f"  stopped {len(stopped)} service(s):")
+        for p in parked:
+            mark = "  [dry run]" if dry else ("" if p.get("stopped") else "  [STILL RUNNING]")
+            print(f"    {p['label']}  pid {p['pid']}  {p['rss_mb']} MB  port {p['port'] or '-'}{mark}")
+        if skipped:
+            print("  left alone:")
+            for label, reason in skipped:
+                print(f"    {label} - {reason}")
+        print(f"  disk free {before['free_gb']} -> {after['free_gb']} GiB "
+              f"(delta {0 if None in (before['free_gb'], after['free_gb']) else round(after['free_gb'] - before['free_gb'], 2)})")
+        print(f"  swap {before['swap_pct']}% -> {after['swap_pct']}%  "
+              f"pressure level {before['pressure_level']} -> {after['pressure_level']}")
+        if not dry:
+            print(f"  bring it back with: low-resource restore")
+        return 0
+    finally:
+        release_lock()
+
+
+def cmd_restore(args):
+    if not acquire_lock():
+        print("low-resource restore: another run holds the lock; nothing done")
+        return 2
+    try:
+        state = read_state()
+        parked = state.get("parked", [])
+        if not parked:
+            print("low-resource restore: nothing is parked")
+            return 0
+
+        before = {"free_gb": free_gb(), "swap_pct": swap_pct()[2],
+                  "pressure_level": pressure_level(), "ts": now()}
+        if before["swap_pct"] is not None:
+            before["swap_pct"] = round(before["swap_pct"], 1)
+        restored, failed = [], []
+
+        for entry in parked:
+            label = entry["label"]
+            path = plist_path(label)
+            svc = next((s for s in TIER1 + TIER2 if s["label"] == label), {})
+            if not os.path.exists(path):
+                failed.append((label, f"plist missing at {path}"))
+                continue
+            if loaded(label):
+                pass
+            else:
+                run(["launchctl", "enable", f"{DOMAIN}/{label}"], timeout=15)
+                rc, _, err = run(["launchctl", "bootstrap", DOMAIN, path], timeout=30)
+                if rc != 0 and "already" not in err.lower():
+                    failed.append((label, f"bootstrap failed: {err.strip()}"))
+                    continue
+
+            healthy, detail = False, "not checked"
+            for _ in range(20):
+                healthy, detail = health(svc.get("health"), svc.get("port"), label)
+                if healthy:
+                    break
+                time.sleep(1)
+            if healthy:
+                pid = job_pid(label)
+                restored.append((label, pid, tree_rss_mb(pid), detail))
+                log({"ts": now(), "event": "RESTORE", "label": label, "pid": pid,
+                     "detail": f"answers again: {detail}"})
+            else:
+                failed.append((label, f"came back but does not answer: {detail}"))
+
+        after = {"free_gb": free_gb(), "swap_pct": swap_pct()[2],
+                 "pressure_level": pressure_level(), "ts": now()}
+        if after["swap_pct"] is not None:
+            after["swap_pct"] = round(after["swap_pct"], 1)
+
+        print(f"low-resource restore: {len(restored)} back, {len(failed)} failed")
+        for label, pid, rss, detail in restored:
+            print(f"    {label}  pid {pid}  {rss} MB  answers: {detail}")
+        for label, reason in failed:
+            print(f"    FAILED {label} - {reason}")
+            log({"ts": now(), "event": "RESTORE-FAILED", "label": label, "detail": reason})
+        print(f"  disk free {before['free_gb']} -> {after['free_gb']} GiB")
+        print(f"  swap {before['swap_pct']}% -> {after['swap_pct']}%  "
+              f"pressure level {before['pressure_level']} -> {after['pressure_level']}")
+
+        if failed:
+            keep = [e for e in parked if e["label"] in [f[0] for f in failed]]
+            write_state({"parked": keep, "history": state.get("history", [])})
+            return 1
+        hist = state.get("history", [])
+        hist.append({"restored": [r[0] for r in restored], "at": now()})
+        write_state({"parked": [], "history": hist[-20:]})
+        return 0
+    finally:
+        release_lock()
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    verb, rest = argv[0], argv[1:]
+    if verb == "status":
+        return cmd_status()
+    if verb == "check":
+        return cmd_check(rest)
+    if verb == "shed":
+        return cmd_shed(rest)
+    if verb == "restore":
+        return cmd_restore(rest)
+    print(f"low-resource: unknown verb {verb!r}; try status, check, shed, restore")
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,27 @@
+#!/bin/sh
+# rail-apply — make every profile's auxiliary rail match its declaration.
+#
+# Why this exists: the declared rail (~/.hermes/aux-rail-policy.json) had a checker and no
+# apply path. fleet-check could see drift and nothing could correct it, so a second writer
+# that rewrote auxiliary.*.fallback_chain won every argument — it was the only thing writing.
+# A declaration with no reconciler is a comment. This is the reconciler.
+#
+# It replaces the hand-run `hermes -p <profile> config set auxiliary.<slot>...` loop that
+# stood in for it: 150 slot entries across 11 profiles, written by hand and reverted by hand.
+#
+# Usage:  rail-apply            report drift only (exit 3 when drift exists)
+#         rail-apply --apply    write the declared value where it differs
+#
+# Writes go through `hermes config set`, so the schema, the backups and the pinning rules
+# are the CLI's, not this script's.
+set -u
+H="${HOME}/.hermes"
+for py in "$H/hermes-agent/venv/bin/python" "$H"/tools/python-*/bin/python3 \
+          /opt/homebrew/bin/python3 /usr/bin/python3; do
+    [ -x "$py" ] || continue
+    if "$py" -c 'import yaml' >/dev/null 2>&1; then
+        exec "$py" "$H/bin/rail-apply.py" "$@"
+    fi
+done
+echo "rail-apply: no interpreter with PyYAML (tried venv, tools/python-*, homebrew, system)" >&2
+exit 2

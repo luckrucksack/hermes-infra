@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""set-key — install a secret into a .env var straight from the macOS clipboard.
+
+Never asks for the value on a command line and never prints it. The secret
+travels: clipboard -> this process -> .env. It never enters a chat transcript.
+
+Usage:
+    set-key GEMINI_API_KEY            # from clipboard
+    set-key GEMINI_API_KEY --dry-run  # validate only, write nothing
+
+Exit codes: 0 ok, 2 clipboard empty, 3 value looks wrong, 4 var line not found.
+"""
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+ENV_PATH = os.path.expanduser("~/.hermes/.env")
+
+# Shape checks, so a stray clipboard never clobbers a working key.
+SHAPES = {
+    "GEMINI_API_KEY": re.compile(r"^(AQ\.[A-Za-z0-9_\-]{20,}|AIza[0-9A-Za-z_\-]{30,})$"),
+    "OPENROUTER_API_KEY": re.compile(r"^sk-or-v1-[0-9a-f]{40,}$"),
+    "DEEPSEEK_API_KEY": re.compile(r"^sk-[0-9a-f]{20,}$"),
+    "GROQ_API_KEY": re.compile(r"^gsk_[A-Za-z0-9]{30,}$"),
+}
+
+
+def fail(code: int, msg: str) -> None:
+    print(f"  ✗ {msg}")
+    sys.exit(code)
+
+
+PRUNER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "prune-credential-backups")
+
+
+def prune_family(path: str) -> str:
+    """Trim this family back to the two newest copies. The order lives in one place."""
+    if not os.path.exists(PRUNER):
+        return f"copies: not pruned, {PRUNER} is missing"
+    try:
+        out = subprocess.run([PRUNER, "--apply", "--quiet", "--no-manifest", "--only", path],
+                             capture_output=True, text=True, timeout=60)
+    except Exception as exc:  # noqa: BLE001
+        return f"copies: not pruned ({exc})"
+    if out.returncode != 0:
+        return f"copies: not pruned ({(out.stderr or out.stdout).strip()})"
+    return f"copies: {out.stdout.strip()}"
+
+
+def read_clipboard() -> str:
+    try:
+        out = subprocess.run(["pbpaste"], capture_output=True, timeout=10)
+    except Exception as exc:  # noqa: BLE001
+        fail(2, f"pbpaste failed: {exc}")
+    if out.returncode != 0:
+        fail(2, "pbpaste returned nonzero — clipboard unavailable")
+    return out.stdout.decode("utf-8", "replace").strip()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(add_help=True)
+    ap.add_argument("var")
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+
+    value = read_clipboard()
+    if not value:
+        fail(2, "clipboard is empty — copy the key first")
+    if len(value.split()) > 1:
+        fail(3, f"clipboard holds {len(value.split())} words, not one key — "
+                "copy only the key itself")
+
+    shape = SHAPES.get(args.var)
+    if shape and not shape.match(value):
+        fail(3, f"value does not look like a {args.var} "
+                f"(got {len(value)} chars starting {value[:4]!r})")
+
+    masked = f"{value[:4]}…{value[-4:]}  ({len(value)} chars)"
+    print(f"  clipboard: {masked}")
+
+    with open(ENV_PATH) as fh:
+        original = fh.read()
+
+    pattern = re.compile(rf"^{re.escape(args.var)}=.*$", re.M)
+    if not pattern.search(original):
+        fail(4, f"{args.var} not found in {ENV_PATH} — add the line first")
+
+    if args.dry_run:
+        print("  dry run: validated, nothing written")
+        return
+
+    backup = f"{ENV_PATH}.bak-{time.strftime('%Y%m%d-%H%M%S')}"
+    shutil.copy2(ENV_PATH, backup)
+    updated, count = pattern.subn(f"{args.var}={value}", original, count=1)
+    with open(ENV_PATH, "w") as fh:
+        fh.write(updated)
+    os.chmod(ENV_PATH, 0o600)
+
+    print(f"  ✓ {args.var} replaced ({count} line) in {ENV_PATH}")
+    print(f"  backup: {os.path.basename(backup)} (kept as the newest copy)")
+    print("  verify: run the service's health check")
+    print(f"  {prune_family(ENV_PATH)}")
+
+
+if __name__ == "__main__":
+    main()

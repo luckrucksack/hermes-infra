@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""recovery-status - the machine-readable answer to "is the backup current and
+restore-tested", for the reliability page and for any check that wants it.
+
+Reads the restic repository and the drill record, writes
+~/.hermes/recovery-status.json, prints the same JSON on stdout.
+
+Verdict is one of:
+  current  a snapshot exists, is younger than FRESH_HOURS, and a restore drill
+           has run against it within DRILL_DAYS
+  stale    a snapshot or a drill exists but is older than that
+  unknown  no snapshot, or no drill has ever run - the honest answer when the
+           question cannot be answered, never a pass
+
+  recovery-status            write and print
+  recovery-status --print    print only, write nothing
+"""
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+# The repository restic writes to lives on this machine; Drive holds a mirror of
+# it. Snapshot questions are answered from the local copy, which is the
+# authoritative one, and the mirror is checked separately.
+REPO = os.environ.get("RECOVERY_REPO", os.path.join(HOME, ".hermes", "recovery-repo"))
+OUT = os.path.join(HOME, ".hermes", "recovery-status.json")
+DRILL = os.path.join(HOME, ".hermes", "recovery-drill.json")
+# A copy of the answer for anything that reads a file rather than running this.
+# The reliability page asks this tool directly now, so this record is a
+# convenience, not the page's source. Its shape is fixed by the collector's older
+# reading of it: last_run as an ISO timestamp, restore_tested_at as a truthy
+# value, offsite as a name.
+PAGE_RECORD = os.path.join(HOME, ".hermes", "state", "backup-status.json")
+# Found, not assumed. Under launchd the PATH is /usr/bin:/bin:/usr/sbin:/sbin, so
+# a bare "restic" is missing and this tool answered "restic could not be run" to
+# every launchd caller while working fine in a shell. A tool that needs a binary
+# resolves it itself instead of depending on the caller's environment.
+RESTIC = shutil.which("restic") or "/opt/homebrew/bin/restic"
+OFFSITE = "Google Drive, encrypted restic repository Hermes-recovery-restic"
+FRESH_HOURS = 48
+DRILL_DAYS = 30
+# The tiers the copy is supposed to hold. Naming them here is what turns "the
+# newest snapshot is current" into an answer about the whole copy: a tier that
+# was never run leaves no snapshot behind, and a status that stays quiet about
+# that reads as "everything is backed up".
+EXPECTED_TIERS = ("critical", "state")
+RCLONE_ARGS = ("serve restic --stdio --b2-hard-delete --drive-chunk-size 16M "
+               "--drive-upload-cutoff 8M --transfers 1 --checkers 2 --tpslimit 4 "
+               "--tpslimit-burst 4 --drive-pacer-min-sleep 100ms --drive-pacer-burst 20 "
+               "--retries 20 --low-level-retries 50")
+
+
+def restic_snapshots():
+    env = dict(os.environ)
+    env.setdefault("RESTIC_PASSWORD_FILE", os.path.join(HOME, ".hermes", ".restic-password"))
+    # restic shells out to its own helpers, and this repository's is rclone. The
+    # directory restic was found in goes on the child's PATH as well, so the
+    # helper is found by the same rule that found restic.
+    env["PATH"] = os.pathsep.join([os.path.dirname(RESTIC), env.get("PATH", "")])
+    try:
+        out = subprocess.run(
+            [RESTIC, "-r", REPO, "--option", f"rclone.args={RCLONE_ARGS}",
+             "snapshots", "--json", "--no-lock"],
+            capture_output=True, text=True, timeout=20, env=env)
+    except Exception as exc:
+        return None, f"restic could not be run: {exc}"
+    if out.returncode != 0:
+        return None, f"restic snapshots failed: {out.stderr.strip()[:200]}"
+    try:
+        snaps = json.loads(out.stdout)
+    except Exception as exc:
+        return None, f"restic output was not JSON: {exc}"
+    if not snaps:
+        return [], "the repository holds no snapshots"
+    return snaps, None
+
+
+def newest(snaps, tag=None):
+    cand = [s for s in snaps if tag is None or tag in (s.get("tags") or [])]
+    if not cand:
+        return None
+    return max(cand, key=lambda s: s.get("time") or "")
+
+
+def age_hours(iso):
+    if not iso:
+        return None
+    try:
+        t = time.strptime(iso[:19], "%Y-%m-%dT%H:%M:%S")
+    except Exception:
+        return None
+    return round((time.time() - time.mktime(t)) / 3600.0, 2)
+
+
+def local_iso(value):
+    """Normalise a timestamp to local naive ISO, which is what the reliability
+    page compares against its own clock (it strips tzinfo before subtracting)."""
+    if not value:
+        return None
+    text = str(value).replace("Z", "+00:00")
+    # Python's fromisoformat only takes an offset with a colon; restic's own
+    # timestamps use one, the drill record writes the compact form.
+    if re.search(r"[+-]\d{4}$", text):
+        text = text[:-2] + ":" + text[-2:]
+    try:
+        parsed = dt.datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone().replace(tzinfo=None)
+    return parsed.replace(microsecond=0).isoformat()
+
+
+def write_page_record(record):
+    """Write the record the reliability page reads, from measured values only."""
+    backup = record.get("backup") or {}
+    drill = record.get("restore_drill") or {}
+    page = {
+        "last_run": local_iso(backup.get("at")),
+        "restore_tested_at": local_iso(drill.get("at")),
+        "offsite": OFFSITE,
+        "repository": REPO,
+        "snapshot": backup.get("snapshot"),
+        "tier": backup.get("tier"),
+        "snapshot_count": backup.get("snapshot_count"),
+        "state": record.get("state"),
+        "reason": record.get("reason"),
+        "services_started": drill.get("services_started") or [],
+        "services_not_started": drill.get("services_not_started") or [],
+        "written_by": "recovery-status (from the repository and the drill record)",
+        "checked_at": record.get("checked_at"),
+    }
+    try:
+        os.makedirs(os.path.dirname(PAGE_RECORD), exist_ok=True)
+        with open(PAGE_RECORD, "w") as fh:
+            json.dump(page, fh, indent=2, sort_keys=False)
+            fh.write("\n")
+    except Exception as exc:
+        print(f"could not write {PAGE_RECORD}: {exc}", file=sys.stderr)
+
+
+def main():
+    snaps, err = restic_snapshots()
+    record = {"repository": REPO, "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+
+    if snaps is None:
+        record.update({"state": "unknown", "reason": err,
+                       "backup": None, "restore_drill": None})
+    else:
+        crit = newest(snaps, "critical")
+        any_snap = newest(snaps)
+        chosen = crit or any_snap
+        if chosen is None:
+            record.update({"state": "unknown", "reason": err or "no snapshots",
+                           "backup": None, "restore_drill": None})
+        else:
+            a = age_hours(chosen.get("time"))
+            record["backup"] = {
+                "tier": (chosen.get("tags") or [None])[0],
+                "snapshot": (chosen.get("short_id") or chosen.get("id", ""))[:12],
+                "at": chosen.get("time"),
+                "age_hours": a,
+                "hostname": chosen.get("hostname"),
+                "paths": len(chosen.get("paths") or []),
+                "snapshot_count": len(snaps),
+            }
+            drill = None
+            if os.path.exists(DRILL):
+                try:
+                    with open(DRILL) as fh:
+                        drill = json.load(fh)
+                except Exception:
+                    drill = None
+            if drill:
+                d_age = age_hours(drill.get("at"))
+                record["restore_drill"] = {
+                    "at": drill.get("at"), "age_hours": d_age,
+                    "snapshot": drill.get("snapshot"),
+                    "target": drill.get("target"),
+                    "services_started": drill.get("services_started") or [],
+                    "services_not_started": drill.get("services_not_started") or [],
+                }
+            else:
+                record["restore_drill"] = None
+
+            if record["restore_drill"] is None:
+                record["state"] = "unknown"
+                record["reason"] = ("a backup exists but no restore drill has ever been "
+                                    "run against it, so restore is unproven")
+            elif a is not None and a > FRESH_HOURS:
+                record["state"] = "stale"
+                record["reason"] = f"the newest backup is {a} hours old (limit {FRESH_HOURS})"
+            elif (record["restore_drill"]["age_hours"] or 0) > DRILL_DAYS * 24:
+                record["state"] = "stale"
+                record["reason"] = (f"the last restore drill was "
+                                    f"{record['restore_drill']['age_hours']} hours ago")
+            else:
+                record["state"] = "current"
+                record["reason"] = ("backup is current and a restore drill has been run "
+                                    "against the repository")
+
+    # A status that reports "current" while a whole tier is missing from the
+    # repository reads as "everything is backed up", which is a claim nobody made.
+    # Name the tiers that are present and the ones that are not. The freshness
+    # verdict is untouched: it answers a different question.
+    if snaps is not None:
+        present = sorted({t for s in snaps for t in (s.get("tags") or [])})
+        absent = [t for t in EXPECTED_TIERS if t not in present]
+        record["coverage"] = {"tiers_in_the_repository": present,
+                              "tiers_absent": absent}
+        if absent:
+            verb = "are" if len(absent) > 1 else "is"
+            record["reason"] += (f"; the {' and '.join(absent)} tier{'' if len(absent) > 1 else ''}"
+                                 f" {verb} not in the copy")
+
+    # The reliability page asks this tool directly and reads its own vocabulary:
+    # "ok" is a pass, "fail" is the red, and anything else is a cannot. The
+    # distinction between "no run recorded" and "a run that has gone stale" is
+    # kept in "state", and the exit code follows that, not the page's three words.
+    state = record.get("state") or "unknown"
+    record["verdict"] = {"current": "ok", "stale": "fail"}.get(state, "unknown")
+
+    text = json.dumps(record, indent=2, sort_keys=False)
+    if "--print" not in sys.argv:
+        try:
+            with open(OUT, "w") as fh:
+                fh.write(text + "\n")
+        except Exception as exc:
+            print(f"could not write {OUT}: {exc}", file=sys.stderr)
+        write_page_record(record)
+    print(text)
+    return 0 if record.get("state") == "current" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

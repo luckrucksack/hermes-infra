@@ -1,0 +1,432 @@
+{
+ "version": 1,
+ "note": "Every expected answer is a substring of its source L1 record. Grounded by scripts/build-corpus.py; re-check with memory_eval.py --verify-grounding.",
+ "created": "2026-12-05",
+ "store": "memory-tdai (default profile)",
+ "items": [
+  {
+   "id": "q001",
+   "question": "Which upstream provider is pinned for the main model?",
+   "expect": "DeepInfra",
+   "alt": [],
+   "source_record": "m_1794286166119_10f9bb8e",
+   "layer": "l1"
+  },
+  {
+   "id": "q002",
+   "question": "What is the alias for the main model?",
+   "expect": "v41-flash",
+   "alt": [],
+   "source_record": "m_1794286166119_10f9bb8e",
+   "layer": "l1"
+  },
+  {
+   "id": "q003",
+   "question": "Which reasoning effort level did the benchmark keep?",
+   "expect": "keep High as the default",
+   "alt": [],
+   "source_record": "m_1796181228640_4466ef69",
+   "layer": "l1"
+  },
+  {
+   "id": "q004",
+   "question": "What did we decide about graph memory for the TTRPG engine?",
+   "expect": "relations list",
+   "alt": [],
+   "source_record": "m_1796332190654_758522b5",
+   "layer": "l1"
+  },
+  {
+   "id": "q005",
+   "question": "What happened with jury duty?",
+   "expect": "called off",
+   "alt": [],
+   "source_record": "m_1796337884353_ac40a089",
+   "layer": "l1"
+  },
+  {
+   "id": "q006",
+   "question": "Which plugin was disabled to stop duplicate phone notices?",
+   "expect": "hermex-push",
+   "alt": [],
+   "source_record": "m_1796207150747_17ad397a",
+   "layer": "l1"
+  },
+  {
+   "id": "q007",
+   "question": "What is the Bot Chat quick-step cap now?",
+   "expect": "from 5 to 20",
+   "alt": [],
+   "source_record": "m_1796333776622_dc9c1a47",
+   "layer": "l1"
+  },
+  {
+   "id": "q008",
+   "question": "What is the MEMORY.md budget now?",
+   "expect": "2,200 to 3,000",
+   "alt": [],
+   "source_record": "m_1796333776622_dc9c1a47",
+   "layer": "l1"
+  },
+  {
+   "id": "q009",
+   "question": "Which faster-whisper model did we settle on?",
+   "expect": "medium",
+   "alt": [],
+   "source_record": "m_1796082584644_83670131",
+   "layer": "l1"
+  },
+  {
+   "id": "q010",
+   "question": "Is host STT used for anything besides dictation?",
+   "expect": "dictation-only",
+   "alt": [],
+   "source_record": "m_1794359685581_b971fd47",
+   "layer": "l1"
+  },
+  {
+   "id": "q011",
+   "question": "How much did the Kimi K3 background tasks cost?",
+   "expect": "$8",
+   "alt": [],
+   "source_record": "m_1784544081474_120413cf",
+   "layer": "l1"
+  },
+  {
+   "id": "q012",
+   "question": "Why did SearXNG die silently?",
+   "expect": "exit 78",
+   "alt": [],
+   "source_record": "m_1795041910661_b8f61c29",
+   "layer": "l1"
+  },
+  {
+   "id": "q013",
+   "question": "What port does the Hermes dashboard serve on?",
+   "expect": "9119",
+   "alt": [],
+   "source_record": "m_1794338973042_ab43b5d3",
+   "layer": "l1"
+  },
+  {
+   "id": "q014",
+   "question": "What port is the tencentdb gateway on?",
+   "expect": "8420",
+   "alt": [],
+   "source_record": "m_1796460627792_cab9c19b",
+   "layer": "l1"
+  },
+  {
+   "id": "q015",
+   "question": "How many tools does the Foundry MCP bridge expose?",
+   "expect": "34",
+   "alt": [],
+   "source_record": "m_1794293340365_b426c2a9",
+   "layer": "l1"
+  },
+  {
+   "id": "q016",
+   "question": "Which node version does Foundry VTT need?",
+   "expect": "node@24",
+   "alt": [],
+   "source_record": "m_1795221230457_f1d2a51e",
+   "layer": "l1"
+  },
+  {
+   "id": "q017",
+   "question": "What screen size does the camofox human fingerprint use?",
+   "expect": "1440×900",
+   "alt": [],
+   "source_record": "m_1794809247480_f8752a76",
+   "layer": "l1"
+  },
+  {
+   "id": "q018",
+   "question": "Which campaign is installed in the deltagreen world?",
+   "expect": "Extremophilia",
+   "alt": [],
+   "source_record": "m_1794293340365_3847cb61",
+   "layer": "l1"
+  },
+  {
+   "id": "q019",
+   "question": "What time does the daily briefing call run?",
+   "expect": "07:00",
+   "alt": [],
+   "source_record": "m_1796334257132_da6942b8",
+   "layer": "l1"
+  },
+  {
+   "id": "q020",
+   "question": "What fluid goes in the log splitter reservoir?",
+   "expect": "Dexron",
+   "alt": [],
+   "source_record": "m_1795047952867_27bdd149",
+   "layer": "l1"
+  },
+  {
+   "id": "q021",
+   "question": "What did we decide about synthetic oil for the splitter?",
+   "expect": "non-synthetic",
+   "alt": [],
+   "source_record": "m_1795223172920_4b81532e",
+   "layer": "l1"
+  },
+  {
+   "id": "q022",
+   "question": "What quality bar did the NPC dialogue have to reach?",
+   "expect": "8/10",
+   "alt": [],
+   "source_record": "m_1795221590334_a033b3a7",
+   "layer": "l1"
+  },
+  {
+   "id": "q023",
+   "question": "When should a teachable moment be included?",
+   "expect": "TEACHABLE MOMENT",
+   "alt": [],
+   "source_record": "m_1792472050769_95462a61",
+   "layer": "l1"
+  },
+  {
+   "id": "q024",
+   "question": "What does the tremor do to speech recognition?",
+   "expect": "tremor",
+   "alt": [],
+   "source_record": "m_1796082584644_afc14a72",
+   "layer": "l1"
+  },
+  {
+   "id": "q025",
+   "question": "How should the art site be built for v1?",
+   "expect": "Gumroad",
+   "alt": [],
+   "source_record": "m_1796004756171_176076a4",
+   "layer": "l1"
+  },
+  {
+   "id": "q026",
+   "question": "Which bridge version was rebuilt?",
+   "expect": "1.5.2",
+   "alt": [],
+   "source_record": "m_1796460581541_4d51a6e0",
+   "layer": "l1"
+  },
+  {
+   "id": "q027",
+   "question": "What interval did should-dream fall back to?",
+   "expect": "24h",
+   "alt": [],
+   "source_record": "m_1796181871833_d595d9d9",
+   "layer": "l1"
+  },
+  {
+   "id": "q028",
+   "question": "Which judge answers the contradiction scan?",
+   "expect": "gemini-decision-1",
+   "alt": [],
+   "source_record": "m_1794952449407_078660bc",
+   "layer": "l1"
+  },
+  {
+   "id": "q029",
+   "question": "What compression threshold was recommended?",
+   "expect": "0.15",
+   "alt": [],
+   "source_record": "m_1794353669009_af8ee33d",
+   "layer": "l1"
+  },
+  {
+   "id": "q030",
+   "question": "What were the observed cache hit rates?",
+   "expect": "94.7%",
+   "alt": [],
+   "source_record": "m_1794353669009_02cfc897",
+   "layer": "l1"
+  },
+  {
+   "id": "q031",
+   "question": "How much did Nov 1 cost?",
+   "expect": "$1.44",
+   "alt": [],
+   "source_record": "m_1794353669009_8a46a810",
+   "layer": "l1"
+  },
+  {
+   "id": "q032",
+   "question": "How much space was freed for the Tahoe update?",
+   "expect": "2.1 GB",
+   "alt": [],
+   "source_record": "m_1794377403758_7d554823",
+   "layer": "l1"
+  },
+  {
+   "id": "q033",
+   "question": "What is the SSDI advocate posture?",
+   "expect": "advocate",
+   "alt": [],
+   "source_record": "m_1794959778091_8006da53",
+   "layer": "l1"
+  },
+  {
+   "id": "q034",
+   "question": "How must denial reasons be presented?",
+   "expect": "weakest",
+   "alt": [],
+   "source_record": "m_1794959778091_c9f05aa5",
+   "layer": "l1"
+  },
+  {
+   "id": "q035",
+   "question": "Are cron jobs allowed as a default fix?",
+   "expect": "LAST resort",
+   "alt": [],
+   "source_record": "m_1794781830035_e876c138",
+   "layer": "l1"
+  },
+  {
+   "id": "q036",
+   "question": "Where do durable artifacts go?",
+   "expect": "~/workspace",
+   "alt": [],
+   "source_record": "m_1785194734611_2cbc3d5d",
+   "layer": "l1"
+  },
+  {
+   "id": "q037",
+   "question": "What is the music bridge backend now?",
+   "expect": "YouTube Music only",
+   "alt": [],
+   "source_record": "m_1796175944958_91cee392",
+   "layer": "l1"
+  },
+  {
+   "id": "q038",
+   "question": "How much of the Google Drive is used?",
+   "expect": "9.4GB/15GB",
+   "alt": [],
+   "source_record": "m_1784020989099_8e63081e",
+   "layer": "l1"
+  },
+  {
+   "id": "q039",
+   "question": "Are git pushes to origin allowed without asking?",
+   "expect": "without manual approval",
+   "alt": [],
+   "source_record": "m_1794299382185_9bddf8e6",
+   "layer": "l1"
+  },
+  {
+   "id": "q040",
+   "question": "What is the Whisper model ceiling on this machine?",
+   "expect": "'small' or 'medium'",
+   "alt": [],
+   "source_record": "m_1794359685581_18cdf562",
+   "layer": "l1"
+  },
+  {
+   "id": "q041",
+   "question": "Should Whisper stay resident in RAM when idle?",
+   "expect": "does not stay resident",
+   "alt": [],
+   "source_record": "m_1794359685581_f1811d03",
+   "layer": "l1"
+  },
+  {
+   "id": "q042",
+   "question": "What does the AI do with dead weight?",
+   "expect": "trim dead weight",
+   "alt": [],
+   "source_record": "m_1793931452765_12d3a11f",
+   "layer": "l1"
+  },
+  {
+   "id": "q043",
+   "question": "How should the AI treat fabricated output?",
+   "expect": "never simulate or fabricate",
+   "alt": [],
+   "source_record": "m_1786692740991_201a5c36",
+   "layer": "l1"
+  },
+  {
+   "id": "q044",
+   "question": "What happens if I misuse a technical term?",
+   "expect": "ALWAYS correct",
+   "alt": [],
+   "source_record": "m_1784535822704_bb9332af",
+   "layer": "l1"
+  },
+  {
+   "id": "q045",
+   "question": "What is the response when the user seems confused?",
+   "expect": "push back",
+   "alt": [],
+   "source_record": "m_1783391919361_c822fbc7",
+   "layer": "l1"
+  },
+  {
+   "id": "q046",
+   "question": "Which embedding model does the memory store use?",
+   "expect": "llama-nemotron",
+   "alt": [],
+   "source_record": "m_1793724196264_f244bb24",
+   "layer": "l1"
+  },
+  {
+   "id": "q047",
+   "question": "What is the launchd label for Foundry VTT?",
+   "expect": "com.hermes.foundryvtt",
+   "alt": [],
+   "source_record": "m_1795221230457_f1d2a51e",
+   "layer": "l1"
+  },
+  {
+   "id": "q048",
+   "question": "How many scenes does Extremophilia have?",
+   "expect": "12 scenes",
+   "alt": [],
+   "source_record": "m_1794293340365_3847cb61",
+   "layer": "l1"
+  },
+  {
+   "id": "q049",
+   "question": "What was the verdict on accuracy as a benchmark metric?",
+   "expect": "sanity check",
+   "alt": [],
+   "source_record": "m_1796183041930_3d1e9cbe",
+   "layer": "l1"
+  },
+  {
+   "id": "q050",
+   "question": "What replaced the old dashboard on 9119?",
+   "expect": "Desktop Webapp",
+   "alt": [],
+   "source_record": "m_1796206667733_7e47b513",
+   "layer": "l1"
+  },
+  {
+   "id": "q051",
+   "question": "Which Python version does the gateway run?",
+   "expect": "3.14.9",
+   "alt": [],
+   "source_record": "m_1796460627792_cab9c19b",
+   "layer": "l1"
+  },
+  {
+   "id": "q052",
+   "question": "What port does SearXNG listen on?",
+   "expect": "8080",
+   "alt": [],
+   "source_record": "m_1795041910661_b8f61c29",
+   "layer": "l1"
+  },
+  {
+   "id": "q053",
+   "question": "How much did Nov 6 cost?",
+   "expect": "$1.92",
+   "alt": [],
+   "source_record": "m_1794353669009_8a46a810",
+   "layer": "l1"
+  }
+ ]
+}

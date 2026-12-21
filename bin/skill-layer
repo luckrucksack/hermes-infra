@@ -1,0 +1,62 @@
+#!/bin/bash
+# skill-layer — which layer does this skill or file live in: update-managed or bespoke?
+#
+#   skill-layer <skill-name | path>
+#
+# Prints one of:
+#   update-managed   the updater replaces it: a bundled skill (named in
+#                    ~/.hermes/skills/.bundled_manifest), a hub-installed plugin, or
+#                    anything under ~/.hermes/hermes-agent/. An edit here is reverted at
+#                    the next update — the fix is an upstream PR or a bespoke sibling.
+#   bespoke          ours to change: skills-canonical/, a profile's live skills, our own
+#                    plugins, ~/.hermes/scripts, ~/.hermes/bin, SOUL.md, fleet-rules.md.
+#   unknown          matched neither; say so rather than guessing.
+#
+# Exit 0 either way (the answer is the output); exit 2 when the argument matches nothing.
+set -u
+H="${HOME}/.hermes"
+arg="${1:-}"
+[ -n "$arg" ] || { echo "usage: skill-layer <skill-name|path>" >&2; exit 2; }
+
+name="$(basename "$arg")"
+name="${name%/}"
+name="${name%.md}"
+[ "$name" = "SKILL" ] && name="$(basename "$(dirname "$arg")")"
+
+# A path that exists: decide by where it sits.
+case "$arg" in
+  "$H"/hermes-agent/*) echo "update-managed"; exit 0 ;;
+  "$H"/skills-canonical/*|"$H"/scripts/*|"$H"/bin/*|"$H"/plugins/*) echo "bespoke"; exit 0 ;;
+  "$H"/profiles/*/skills/*|"$H"/profiles/*/scripts/*) echo "bespoke"; exit 0 ;;
+esac
+if [ -e "$arg" ]; then
+  real="$(cd "$(dirname "$arg")" && pwd -P)/$(basename "$arg")"
+  case "$real" in
+    "$H"/hermes-agent/*) echo "update-managed"; exit 0 ;;
+    "$H"/skills-canonical/*|"$H"/scripts/*|"$H"/bin/*) echo "bespoke"; exit 0 ;;
+    # A path under skills/ is the updater's only when the manifest names it.
+    "$H"/skills/*)
+      if [ -f "$H/skills/.bundled_manifest" ] && grep -q "^${name}:" "$H/skills/.bundled_manifest" 2>/dev/null; then
+        echo "update-managed"; exit 0
+      fi
+      echo "bespoke"; exit 0 ;;
+  esac
+fi
+
+# Otherwise decide by name: bundled manifest, then hub plugin skills, then ours.
+if [ -f "$H/skills/.bundled_manifest" ] && grep -q "^${name}:" "$H/skills/.bundled_manifest" 2>/dev/null; then
+  echo "update-managed"; exit 0
+fi
+for d in "$H"/plugins/*/; do
+  [ -f "$d/.install-metadata.json" ] || continue
+  [ -d "$d/skills/$name" ] && { echo "update-managed"; exit 0; }
+done
+if [ -d "$H/skills-canonical" ] && find "$H/skills-canonical" -maxdepth 3 -type d -name "$name" -print -quit 2>/dev/null | grep -q .; then
+  echo "bespoke"; exit 0
+fi
+# A live skill under skills/ that the manifest does not name is ours, not the updater's.
+if [ -d "$H/skills" ] && find "$H/skills" -maxdepth 3 -type d -name "$name" -print -quit 2>/dev/null | grep -q .; then
+  echo "bespoke"; exit 0
+fi
+echo "unknown"
+exit 2

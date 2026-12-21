@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""push-delivery-check — does every bespoke phone-push call site read its answer?
+
+A push that raised no exception is not evidence it arrived. The relay answers with
+`{"accepted": bool, "delivered": bool}` and can refuse while the local send still
+succeeds, so a caller that discards that answer logs a success line for a message
+the phone never got. This check finds every `send_now(` call site in the bespoke
+automation under ~/.hermes/scripts and ~/.hermes/bin and fails when the returned
+answer is not inspected.
+
+Exit codes: 0 every site reads its answer; 1 at least one site ignores it;
+2 the check could not look (unreadable tree) — reported as its own state, never
+as a pass and never as the same red as a real finding.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+from pathlib import Path
+
+ROOTS = (Path.home() / ".hermes" / "scripts", Path.home() / ".hermes" / "bin")
+SKIP_NAMES = {"push-delivery-check"}
+SKIP_SUFFIXES = (".pyc", ".log", ".json", ".md", ".db", ".pid", ".lock")
+CALL = re.compile(r"(?:^|[\s(=,])(?:(\w+)\s*=\s*)?[^\s]*send_now\s*\(")
+ANSWER_KEYS = ("delivered", "accepted", "NOT-DELIVERED", "not-delivered")
+LOOKAHEAD = 15
+
+
+def candidate_files() -> list[Path]:
+    out: list[Path] = []
+    for root in ROOTS:
+        if not root.is_dir():
+            continue
+        for path in sorted(root.rglob("*")):
+            if not path.is_file() or path.is_symlink():
+                continue
+            if path.name in SKIP_NAMES or path.suffix in SKIP_SUFFIXES:
+                continue
+            if "__pycache__" in path.parts:
+                continue
+            out.append(path)
+    return out
+
+
+def inspect(path: Path) -> list[tuple[int, str, bool]]:
+    """Return (lineno, source line, answer_read) for every send_now call site."""
+    try:
+        lines = path.read_text(errors="replace").splitlines()
+    except OSError:
+        return []
+    sites: list[tuple[int, str, bool]] = []
+    for i, line in enumerate(lines):
+        if "send_now" not in line:
+            continue
+        m = CALL.search(line)
+        if not m:
+            continue
+        var = m.group(1)
+        window = lines[i : i + LOOKAHEAD]
+        blob = "\n".join(window).lower()
+        read = any(key.lower() in blob for key in ANSWER_KEYS)
+        if not read and var:
+            # the answer may be inspected through the bound name instead of a key
+            read = any(
+                re.search(rf"\b{re.escape(var)}\b", later) and re.search(
+                    r"\b(if|assert|sys\.exit|return|raise|elif)\b", later
+                )
+                for later in window[1:]
+            )
+        sites.append((i + 1, line.strip(), read))
+    return sites
+
+
+def main() -> int:
+    files = candidate_files()
+    if not files:
+        print("cannot check: no readable tree under "
+              + ", ".join(str(r) for r in ROOTS), file=sys.stderr)
+        return 2
+    ignored: list[str] = []
+    checked = 0
+    for path in files:
+        for lineno, src, read in inspect(path):
+            checked += 1
+            if read:
+                continue
+            ignored.append(f"{path}:{lineno}: {src[:120]}")
+    for line in ignored:
+        print(f"IGNORES-ANSWER {line}")
+    if ignored:
+        print(f"\n{len(ignored)} of {checked} push call sites discard the relay's "
+              "answer — a refused push would log as a success. Read the answer and "
+              "log the refusal as a refusal.", file=sys.stderr)
+        return 1
+    print(f"ok: {checked} push call site(s) across {len(files)} files read the relay's answer")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

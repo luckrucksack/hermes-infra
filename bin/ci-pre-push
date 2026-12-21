@@ -1,0 +1,193 @@
+#!/bin/sh
+# ci-pre-push — run a repo's own CI command in a throwaway git worktree before a push lands.
+#
+# The worktree at a different absolute path is the point. Running the suite in the working
+# tree passes two failure classes that CI then catches and mails about: a suite that is red
+# locally, and a test that only passes at this machine's own checkout path (an absolute path
+# baked into an installed file, or a test that compares against the working directory). A
+# checkout somewhere else fails both.
+#
+# Called from a repo's .githooks/pre-push, which git feeds the refs being pushed on stdin:
+#   exec "$HOME/.hermes/bin/ci-pre-push" --repo "$(git rev-parse --show-toplevel)"
+#
+# Config lives in the repo, at .githooks/ci-gate.conf:
+#   FAST=...          command to run by default
+#   FULL=...          command to run when the push touches FULL_WHEN
+#   FULL_WHEN=...     path prefixes that force FULL
+#   PATH_PREFIX=...   prepended to PATH, relative to the repo (e.g. .venv/bin)
+#   IMPORT_CHECK=...  module that must resolve inside the worktree, or the gate cannot check
+#   NOTE=...          one line printed before the run
+
+set -u
+
+REPO=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --repo) [ $# -ge 2 ] || break; REPO=$2; shift 2 ;;
+        *) echo "ci-pre-push: unknown argument $1" >&2; exit 2 ;;
+    esac
+done
+if [ -z "$REPO" ]; then
+    REPO=$(git rev-parse --show-toplevel 2>/dev/null) || REPO=""
+fi
+if [ -z "$REPO" ] || { [ ! -d "$REPO/.git" ] && [ ! -f "$REPO/.git" ]; }; then
+    echo "ci-pre-push: cannot tell which checkout to gate (got '${REPO}')" >&2
+    exit 2
+fi
+
+NAME=$(basename "$REPO")
+CONF="$REPO/.githooks/ci-gate.conf"
+if [ ! -f "$CONF" ]; then
+    echo "ci-pre-push: $NAME has CI but no $CONF; refusing to push unguarded." >&2
+    echo "  Write one, or push with 'git push --no-verify' if you mean to skip the gate." >&2
+    exit 1
+fi
+# shellcheck disable=SC1090
+. "$CONF"
+if [ -z "${FAST:-}" ]; then
+    echo "ci-pre-push: $CONF sets no FAST command" >&2
+    exit 2
+fi
+FULL=${FULL:-$FAST}
+FULL_WHEN=${FULL_WHEN:-}
+PATH_PREFIX=${PATH_PREFIX:-}
+IMPORT_CHECK=${IMPORT_CHECK:-}
+NOTE=${NOTE:-}
+
+SCRATCH=${HERMES_SCRATCH:-$HOME/.hermes/cache/scratch}
+mkdir -p "$SCRATCH/ci-gate" || exit 2
+REFS=$(mktemp "$SCRATCH/ci-gate/refs.XXXXXX") || exit 2
+WT=""
+cleanup() {
+    if [ -n "$WT" ]; then
+        git -C "$REPO" worktree remove --force "$WT" >/dev/null 2>&1
+        git -C "$REPO" worktree prune >/dev/null 2>&1
+        WT=""
+    fi
+    rm -f "$REFS"
+}
+trap 'cleanup' EXIT INT TERM
+
+default_branch() {
+    git -C "$REPO" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null \
+        | sed 's|^origin/||' | sed 's|^$|main|'
+}
+
+# git hands the refs being pushed on stdin: <local ref> <local sha> <remote ref> <remote sha>.
+read_any=0
+if [ ! -t 0 ]; then
+    while read -r _lref lsha _rref rsha; do
+        read_any=1
+        [ -n "${lsha:-}" ] || continue
+        case "$lsha" in 0000000000000000000000000000000000000000) continue ;; esac
+        printf '%s %s\n' "$lsha" "${rsha:-}" >> "$REFS"
+    done
+fi
+
+# A delete-only push has nothing to test.
+if [ "$read_any" -eq 1 ] && [ ! -s "$REFS" ]; then
+    echo "ci-pre-push: nothing to gate — this push only deletes refs"
+    exit 0
+fi
+
+# Run by hand (no refs on stdin): gate HEAD against the default branch.
+if [ ! -s "$REFS" ]; then
+    head_sha=$(git -C "$REPO" rev-parse HEAD 2>/dev/null) || exit 2
+    base=$(git -C "$REPO" rev-parse --verify --quiet "origin/$(default_branch)" 2>/dev/null) || base=""
+    printf '%s %s\n' "$head_sha" "$base" >> "$REFS"
+fi
+
+TIPS=""
+CHANGED=""
+while read -r tip rbase; do
+    case " $TIPS " in *" $tip "*) continue ;; esac
+    TIPS="$TIPS $tip"
+    case "$rbase" in
+        ""|0000000000000000000000000000000000000000)
+            rbase=$(git -C "$REPO" merge-base "$tip" "origin/$(default_branch)" 2>/dev/null) || rbase=""
+            ;;
+    esac
+    if [ -n "$rbase" ]; then
+        CHANGED="$CHANGED$(git -C "$REPO" diff --name-only "$rbase" "$tip" 2>/dev/null)
+"
+    else
+        CHANGED="$CHANGED$(git -C "$REPO" show --pretty=format: --name-only "$tip" 2>/dev/null)
+"
+    fi
+done < "$REFS"
+
+MODE=fast
+CMD=$FAST
+for prefix in $FULL_WHEN; do
+    if printf '%s\n' "$CHANGED" | grep -q "^$prefix"; then
+        MODE=full
+        CMD=$FULL
+    fi
+done
+
+STATUS=0
+for tip in $TIPS; do
+    SHORT=$(git -C "$REPO" rev-parse --short "$tip" 2>/dev/null) || SHORT=$tip
+    WT="$SCRATCH/ci-gate/$NAME-$tip"
+    rm -rf "$WT"
+    if ! git -C "$REPO" worktree add --detach --force "$WT" "$tip" >/dev/null 2>&1; then
+        echo "ci-pre-push: CANNOT CHECK — no worktree at $WT for $NAME @ $SHORT." >&2
+        echo "  Push with 'git push --no-verify' if you mean to skip the gate." >&2
+        STATUS=1
+        break
+    fi
+
+    echo "ci-pre-push: $NAME @ $SHORT — $MODE suite, in $WT"
+    [ -n "$NOTE" ] && echo "ci-pre-push: $NOTE"
+    if [ "$MODE" = fast ] && [ -n "$FULL_WHEN" ]; then
+        echo "ci-pre-push: nothing here touches $FULL_WHEN, so the slow tests are not being run"
+    fi
+    if [ -n "$(git -C "$REPO" status --porcelain 2>/dev/null | head -1)" ]; then
+        echo "ci-pre-push: note: $NAME has uncommitted changes; this run tests the commit, not them"
+    fi
+
+    if [ -n "$PATH_PREFIX" ]; then
+        PATH="$REPO/$PATH_PREFIX:$PATH"
+        export PATH
+    fi
+    PYTHONPATH="$WT"
+    export PYTHONPATH
+
+    # A check that cannot see its subject reports that, never a pass: if the suite would
+    # import the module from somewhere else, this run proves nothing about the push.
+    if [ -n "$IMPORT_CHECK" ]; then
+        resolved=$(cd "$WT" && sh -c "python -c 'import $IMPORT_CHECK; print($IMPORT_CHECK.__file__)'" 2>&1)
+        case "$resolved" in
+            "$WT"/*) echo "ci-pre-push: $IMPORT_CHECK resolves to $resolved" ;;
+            *)
+                echo "ci-pre-push: CANNOT CHECK — $IMPORT_CHECK did not resolve inside the worktree:" >&2
+                echo "  $resolved" >&2
+                echo "  The suite would have exercised a different checkout, so its result would be a false verdict." >&2
+                echo "  Push with 'git push --no-verify' if you mean to skip the gate." >&2
+                STATUS=1
+                break
+                ;;
+        esac
+    fi
+
+    start=$(date +%s)
+    ( cd "$WT" && sh -c "$CMD" )
+    code=$?
+    elapsed=$(( $(date +%s) - start ))
+
+    if [ "$code" -eq 0 ]; then
+        echo "ci-pre-push: $NAME @ $SHORT green — $MODE suite, ${elapsed}s"
+    else
+        echo "ci-pre-push: REFUSED — the $MODE suite failed (${elapsed}s) on $NAME @ $SHORT" >&2
+        echo "  Nothing was pushed. The failure above ran in $WT." >&2
+        echo "  Push with 'git push --no-verify' if the failure is not yours." >&2
+        STATUS=1
+    fi
+
+    git -C "$REPO" worktree remove --force "$WT" >/dev/null 2>&1
+    git -C "$REPO" worktree prune >/dev/null 2>&1
+    WT=""
+    [ "$STATUS" -eq 0 ] || break
+done
+
+exit "$STATUS"

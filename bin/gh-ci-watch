@@ -1,0 +1,191 @@
+#!/bin/bash
+# gh-ci-watch — the one door to the event-driven CI watcher.
+#
+#   gh-ci-watch on         start watching (idempotent)
+#   gh-ci-watch off        stop everything: jobs, listeners, subscriptions
+#   gh-ci-watch status     what is running and what it last decided
+#   gh-ci-watch list       the pull requests being watched
+#   gh-ci-watch add URL    watch a pull request (path optional, for fix runs)
+#   gh-ci-watch remove URL stop watching one pull request
+#   gh-ci-watch discover   look for new pull requests now
+#   gh-ci-watch handle     run the handler over any unread events now
+#   gh-ci-watch log        the decision log, last 20 lines
+#   gh-ci-watch test       the decision unit tests
+#
+# Off is one command and it is complete: sentinel, launchd jobs, live listeners
+# and every subscription go away, so nothing reconnects and nothing re-arms.
+
+set -u
+
+# Fixed to the shared Hermes home, never $HERMES_HOME: inside a profile shell
+# that variable points at ~/.hermes/profiles/<name>, and these events are
+# shared by the whole machine, exactly like ~/.hermes/events/timeouts.log.
+SCRIPTS="$HOME/.hermes/scripts"
+EVENTS="$HOME/.hermes/events"
+LA="$HOME/Library/LaunchAgents"
+PY=/usr/bin/python3
+UID_N=$(id -u)
+LABELS="com.hermes.gh-ci-watch com.hermes.gh-ci-handle com.hermes.gh-ci-discover"
+OFF="$EVENTS/gh-ci-off"
+
+reg() { "$PY" - "$@" <<'PY'
+import json, sys
+p = sys.argv[1]
+try:
+    d = json.load(open(p))
+except Exception:
+    d = {"prs": {}}
+print(json.dumps(d, indent=2, sort_keys=True))
+PY
+}
+
+case "${1:-status}" in
+on)
+    rm -f "$OFF"
+    for label in $LABELS; do
+        plist="$LA/$label.plist"
+        [ -f "$plist" ] || { echo "missing $plist"; continue; }
+        launchctl bootout "gui/$UID_N/$label" 2>/dev/null
+        if launchctl bootstrap "gui/$UID_N" "$plist" 2>/dev/null; then
+            echo "started $label"
+        else
+            echo "could not start $label (already loaded?)"
+        fi
+    done
+    "$SCRIPTS/gh-ci-discover.py" >/dev/null 2>&1
+    sleep 2
+    echo
+    "$0" status
+    ;;
+off)
+    mkdir -p "$EVENTS"
+    touch "$OFF"
+    for label in $LABELS; do
+        launchctl bootout "gui/$UID_N/$label" 2>/dev/null && echo "stopped $label"
+    done
+    pkill -f "gh event listen --subscription" 2>/dev/null && echo "stopped live listeners"
+    subs=$(gh event subscription list --json id --jq '.[].id' 2>/dev/null)
+    if [ -n "$subs" ]; then
+        for s in $subs; do gh event subscription delete "$s" >/dev/null 2>&1 && echo "deleted $s"; done
+    else
+        echo "no subscriptions to delete"
+    fi
+    echo
+    echo "Off. Nothing is listening, nothing will re-arm until: gh-ci-watch on"
+    ;;
+status)
+    if [ -f "$OFF" ]; then echo "STATE: OFF (sentinel $OFF present)"; else echo "STATE: ON"; fi
+    for label in $LABELS; do
+        if launchctl print "gui/$UID_N/$label" >/dev/null 2>&1; then
+            echo "job $label: loaded"
+        else
+            echo "job $label: not loaded"
+        fi
+    done
+    echo "listeners: $(pgrep -f 'gh event listen --subscription' | wc -l | tr -d ' ') process(es)"
+    echo "subscriptions: $(gh event subscription list --json id 2>/dev/null | "$PY" -c 'import json,sys; print(len(json.load(sys.stdin)))' 2>/dev/null || echo '?')"
+    echo
+    if [ -f "$EVENTS/gh-ci-watch.status.json" ]; then
+        echo "--- watcher status ---"
+        "$PY" -c '
+import json,sys
+d=json.load(open(sys.argv[1]))
+print("pid", d.get("pid"), "updated", d.get("updated"))
+for url,c in (d.get("children") or {}).items():
+    print(" ", url, "pid", c.get("pid"), "expires", c.get("expiresAt"), "exits", c.get("exits"))
+' "$EVENTS/gh-ci-watch.status.json"
+    fi
+    echo
+    echo "--- last 5 decisions ---"
+    [ -f "$EVENTS/gh-ci-decisions.jsonl" ] && tail -5 "$EVENTS/gh-ci-decisions.jsonl" | \
+        "$PY" -c '
+import json,sys
+for l in sys.stdin:
+    l=l.strip()
+    if not l: continue
+    d=json.loads(l)
+    print(" ", d["ts"], d["action"], "|", d.get("repo"), d.get("branch"), "|", d["reason"], "->", d["outcome"])
+'
+    ;;
+list)
+    reg "$EVENTS/github-watch.json"
+    ;;
+add)
+    url="${2:-}"
+    [ -z "$url" ] && { echo "usage: gh-ci-watch add <pull-request-url> [local-path]"; exit 2; }
+    "$PY" - "$EVENTS/github-watch.json" "$url" "${3:-}" <<'PY'
+import json, os, re, sys
+from datetime import datetime, timezone
+reg_path, url, path = sys.argv[1], sys.argv[2], sys.argv[3]
+m = re.match(r"https://github\.com/([^/]+/[^/]+)/pull/(\d+)", url)
+if not m:
+    sys.exit("not a pull request URL: " + url)
+repo, number = m.group(1), int(m.group(2))
+try:
+    d = json.load(open(reg_path))
+except Exception:
+    d = {"prs": {}}
+d.setdefault("prs", {})
+entry = d["prs"].get(url, {})
+entry.update({"repo": repo, "number": number, "enabled": True,
+              "added": entry.get("added") or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+if path:
+    entry["path"] = os.path.abspath(path)
+if not entry.get("branch"):
+    import subprocess
+    p = subprocess.run(["gh", "pr", "view", str(number), "-R", repo, "--json", "headRefName"],
+                       capture_output=True, text=True)
+    if p.returncode == 0:
+        try:
+            entry["branch"] = json.loads(p.stdout).get("headRefName") or ""
+        except Exception:
+            entry["branch"] = ""
+d["prs"][url] = entry
+tmp = reg_path + ".tmp"
+json.dump(d, open(tmp, "w"), indent=2, sort_keys=True)
+os.replace(tmp, reg_path)
+print("watching", url)
+PY
+    ;;
+remove)
+    url="${2:-}"
+    "$PY" - "$EVENTS/github-watch.json" "$url" <<'PY'
+import json, os, sys
+reg_path, needle = sys.argv[1], sys.argv[2]
+try:
+    d = json.load(open(reg_path))
+except Exception:
+    sys.exit("no registry")
+gone = [u for u in list(d.get("prs", {})) if needle in u or u.endswith("/pull/" + needle)]
+for u in gone:
+    d["prs"].pop(u, None)
+tmp = reg_path + ".tmp"
+json.dump(d, open(tmp, "w"), indent=2, sort_keys=True)
+os.replace(tmp, reg_path)
+print("removed", ", ".join(gone) if gone else "nothing matched " + needle)
+PY
+    ;;
+discover)
+    "$PY" "$SCRIPTS/gh-ci-discover.py" && echo "discovery done" && "$0" list
+    ;;
+handle)
+    "$PY" "$SCRIPTS/gh-ci-handle.py" && echo "handler ran" && tail -3 "$EVENTS/gh-ci-decisions.jsonl" 2>/dev/null
+    ;;
+log)
+    tail -20 "$EVENTS/gh-ci-decisions.jsonl" 2>/dev/null || echo "no decisions yet"
+    ;;
+test)
+    # The suite runs with no third-party dependency: pytest if it is there,
+    # otherwise the file's own runner. A test that needs an install is a test
+    # that stops running the day the venv changes.
+    cd "$SCRIPTS/tests" || exit 1
+    if "$PY" -c "import pytest" 2>/dev/null; then
+        "$PY" -m pytest -q test_gh_ci_events.py
+    else
+        "$PY" test_gh_ci_events.py
+    fi
+    ;;
+*)
+    sed -n '2,20p' "$0"
+    ;;
+esac

@@ -1,0 +1,294 @@
+#!/usr/bin/env bash
+# recovery-backup - the encrypted recovery copy for this MacBook.
+#
+# Design: restic writes to a repository on this machine's disk, and rclone
+# mirrors that repository to Google Drive. The snapshot is committed locally
+# first, so a failure on the network never costs the snapshot; the off-machine
+# copy is the mirror.
+#
+#   Local repository   ~/.hermes/recovery-repo          (restic, encrypted)
+#   Off-machine mirror gdrive:Hermes-recovery-restic    (rclone sync of the above)
+#   Password           ~/.hermes/.restic-password       (off-machine in Drive)
+#   Runbook            ~/.hermes/runbooks/recovery-baseline.md
+#
+#   recovery-backup config     the configuration layer and the priority projects
+#   recovery-backup core       config plus the larger project trees
+#   recovery-backup critical   everything irreplaceable, including the session tarballs
+#   recovery-backup state      session stores, taken as consistent SQLite snapshots
+#   recovery-backup bound      forget all but the newest snapshot per tier, prune
+#   recovery-backup mirror     push the local repository to Drive, nothing else
+#   recovery-backup verify     compare the local repository with the mirror
+#   recovery-backup check      repository integrity plus the snapshot list
+#   recovery-backup status     write and print the machine-readable status file
+#
+# A run of config, core, critical or state does bound then mirror by itself, so
+# the local repository holds one snapshot per tier and Drive matches it.
+#
+# Three constraints shape every setting below, all measured on 2026-12-20:
+#
+#  1. This machine has 8 GB of RAM and sits close to the disk guard's 5 GB panic
+#     line. A run against the Drive backend drove free space from 8.9 GB to
+#     5.25 GB (restic holds its staging open, so the cost is invisible to du).
+#     The Go heap is therefore capped, packs are small, one connection is used,
+#     and the run refuses to start or to continue below a free-space floor.
+#  2. rclone's shared Google Drive client_id is rate limited per project. Writing
+#     a restic repository straight through it produced RATE_LIMIT_EXCEEDED,
+#     500s and cancelled HTTP/2 streams, and a single such failure at the end of
+#     a run discarded the whole snapshot. Hence the local-first design.
+#  3. Every path excluded from the copy names where the thing still exists:
+#     see ~/.hermes/recovery-excludes.txt.
+set -euo pipefail
+
+export RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-$HOME/.hermes/.restic-password}"
+export GOMEMLIMIT="${GOMEMLIMIT:-384MiB}"
+export GOGC="${GOGC:-40}"
+
+LOCAL_REPO="${RECOVERY_LOCAL_REPO:-$HOME/.hermes/recovery-repo}"
+REMOTE="${RECOVERY_REMOTE:-gdrive:Hermes-recovery-restic}"
+EXCLUDES="$HOME/.hermes/recovery-excludes.txt"
+LOG="$HOME/.hermes/logs/recovery-backup.log"
+STAGE="$HOME/.hermes/cache/scratch/recovery-state-stage"
+STATUS="$HOME/.hermes/bin/recovery-status"
+DATA_VOL="/System/Volumes/Data"
+
+# The start floor has to sit below the space this machine actually has, or it is
+# not a guard but an off switch. Measured 2026-12-20: the machine's honest
+# free-space ceiling is about 9 GiB and it rests there, so a 9 GiB floor refused
+# every run ("REFUSED tier=critical free 8.96 GiB is below the 9 GiB start
+# floor") while a run costs nothing net: the measured warm run took free space
+# 8.962 GiB -> 8.994 GiB, because the prune returns what the snapshot spends.
+# 8 GiB leaves 2 GiB above the kill line, which covers the largest run measured
+# here (a cold run with no parent snapshot cost 1.77 GiB).
+FREE_FLOOR_GB="${RECOVERY_FREE_FLOOR_GB:-8}"    # refuse to start below this
+HARD_FLOOR_GB="${RECOVERY_HARD_FLOOR_GB:-6}"    # kill the run below this, live
+# The state tier has to stage the session stores on this disk before restic sees
+# them, so it needs the start floor AND the staging. Measured 2026-12-20: the ten
+# databases vacuum into 2,229 MB, so the tier needs 8 + 3 = 11 GiB free, which
+# this machine never has (its honest ceiling is about 9 GiB). That is a real
+# finding, not a setting to tune: see the runbook. The check below exists so the
+# tier refuses BEFORE spending the staging rather than after.
+STATE_STAGE_GB="${RECOVERY_STATE_STAGE_GB:-3}"  # measured staging, GiB
+PACK_SIZE="${RECOVERY_PACK_SIZE:-16}"           # MiB per pack
+
+# Uploads are what break here, and the mode matters more than the throttle.
+# With a cutoff below the pack size every pack goes up as a *resumable* upload,
+# whose session POST dies with "context deadline exceeded" against the shared
+# client_id and retries forever. With the cutoff above the pack size rclone
+# sends each pack as one simple POST, which does complete: measured
+# 2026-12-20, 478 MiB mirrored in three bounded runs at ~0.4 MB/s, 0 files
+# left behind. The real ceiling is the client_id (see the NOTICE on every call);
+# until it is replaced, keep the cutoff above PACK_SIZE.
+SYNC_ARGS=(
+  --transfers 2 --checkers 4
+  --tpslimit 6 --tpslimit-burst 6
+  --drive-upload-cutoff 64M
+  --drive-pacer-min-sleep 50ms --drive-pacer-burst 40
+  --drive-use-trash=false
+  --retries 20 --low-level-retries 50
+  --stats 30s
+)
+
+# The configuration layer: what makes this machine itself, plus the material that
+# exists nowhere else. Small enough to stage on a disk this full.
+CONFIG_PATHS=(
+  "$HOME/.hermes/.env"
+  "$HOME/.hermes/config.yaml"
+  "$HOME/.hermes/fleet.yaml"
+  "$HOME/.hermes/SOUL.md"
+  "$HOME/.hermes/fleet-rules.md"
+  "$HOME/.hermes/ARCHITECTURE.md"
+  "$HOME/.hermes/architecture-state.json"
+  "$HOME/.hermes/auth.json"
+  "$HOME/.hermes/api_keys_reference.md"
+  "$HOME/.hermes/.room-link-grant-secret"
+  "$HOME/.hermes/plans"
+  "$HOME/.hermes/runbooks"
+  "$HOME/.hermes/transcripts"
+  "$HOME/.hermes/memories"
+  "$HOME/.hermes/skills"
+  "$HOME/.hermes/skills-canonical"
+  "$HOME/.hermes/cron"
+  "$HOME/.hermes/scripts"
+  "$HOME/.hermes/bin"
+  "$HOME/.hermes/conduit"
+  "$HOME/.hermes/secret-vault"
+  "$HOME/.hermes/profiles"
+  "$HOME/ssdi_case"
+  "$HOME/.config"
+  "$HOME/Library/LaunchAgents"
+  "$HOME/Library/Application Support/FoundryVTT/Config"
+  "$HOME/Library/Application Support/Hermes"
+  "$HOME/.codex/auth.json"
+  "$HOME/.codex/config.toml"
+)
+
+# Everything in the configuration layer, plus the larger project trees.
+CORE_PATHS=(
+  "${CONFIG_PATHS[@]}"
+  "$HOME/workspace"
+  "$HOME/ttrpg_gm"
+  "$HOME/CozyVTT"
+  "$HOME/Coding"
+  "$HOME/.memory-tencentdb"
+)
+
+# The full set, including the pre-update tarball pile.
+CRITICAL_PATHS=(
+  "${CORE_PATHS[@]}"
+  "$HOME/.hermes/plugins"
+  "$HOME/.hermes/backups"
+)
+
+# Session stores are copied out with VACUUM INTO first, so the snapshot is a
+# consistent database rather than a torn read of a file being written.
+STATE_DBS=("$HOME/.hermes/state.db")
+for d in "$HOME"/.hermes/profiles/*/; do
+  [ -f "$d/state.db" ] && STATE_DBS+=("$d/state.db")
+done
+
+log() { printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$*" | tee -a "$LOG"; }
+free_gb() { df -k "$DATA_VOL" | awk 'NR==2 {printf "%.2f", $4/1048576}'; }
+free_kb() { df -k "$DATA_VOL" | awk 'NR==2 {print $4}'; }
+
+init_repo() {
+  [ -f "$LOCAL_REPO/config" ] && return 0
+  log "init local repository $LOCAL_REPO"
+  restic -r "$LOCAL_REPO" init 2>&1 | tail -3 | tee -a "$LOG"
+}
+
+# Push the local repository to Drive. Per-file retries, so a rate limit costs
+# time and never the snapshot.
+mirror() {
+  log "MIRROR start -> $REMOTE"
+  set +e
+  rclone sync "$LOCAL_REPO" "$REMOTE" "${SYNC_ARGS[@]}" 2>&1 | tail -6 | tee -a "$LOG"
+  local rc=${PIPESTATUS[0]}
+  set -e
+  log "MIRROR end rc=$rc"
+  return "$rc"
+}
+
+# Keep the local repository bounded. Each tier is a superset of the one before
+# it (critical contains core contains config), so a run that only ever appended
+# would grow this machine's copy without limit, against the cloud-first rule.
+# One snapshot per tag, and a capped repack, so the ceiling is one snapshot of
+# each tier rather than the whole history. Grouping by tag means a `state` run
+# can never evict the `critical` snapshot.
+bound_repo() {
+  log "BOUND forget --keep-last 1 --group-by tags"
+  set +e
+  restic -r "$LOCAL_REPO" forget --keep-last 1 --group-by tags \
+    --max-repack-size 64M --prune 2>&1 | tail -8 | tee -a "$LOG"
+  local rc=${PIPESTATUS[0]}
+  set -e
+  log "BOUND end rc=$rc"
+  return "$rc"
+}
+
+run_backup() {
+  local tier="$1"; shift
+  local before after attempt=1 rc=1
+  before=$(free_gb)
+  if [ "$(free_kb)" -lt $(( FREE_FLOOR_GB * 1048576 )) ]; then
+    log "REFUSED tier=$tier free ${before} GiB is below the ${FREE_FLOOR_GB} GiB start floor"
+    return 3
+  fi
+  init_repo
+  log "START tier=$tier paths=$# free_before=${before}GiB gomemlimit=$GOMEMLIMIT pack_size=${PACK_SIZE}MiB"
+
+  while [ "$attempt" -le 3 ]; do
+    log "attempt $attempt"
+    local out rpid wpid
+    out=$(mktemp -t recovery-run)
+    set +e
+    restic -r "$LOCAL_REPO" backup \
+      --tag "$tier" \
+      --exclude-file "$EXCLUDES" \
+      --one-file-system \
+      --pack-size "$PACK_SIZE" \
+      --verbose=1 \
+      "$@" >"$out" 2>&1 &
+    rpid=$!
+    # Watch the floor live. restic holds its staging open, so the staging is
+    # invisible to du and to a file walk; stopping the run is the only way to
+    # give that space back before the disk guard's own panic line is reached.
+    (
+      while kill -0 "$rpid" 2>/dev/null; do
+        if [ "$(free_kb)" -lt $(( HARD_FLOOR_GB * 1048576 )) ]; then
+          log "FLOOR free $(free_gb) GiB reached the ${HARD_FLOOR_GB} GiB floor; stopping the run"
+          kill -TERM "$rpid" 2>/dev/null
+          sleep 10
+          kill -9 "$rpid" 2>/dev/null
+          break
+        fi
+        sleep 15
+      done
+    ) &
+    wpid=$!
+    wait "$rpid"; rc=$?
+    kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+    set -e
+    tail -20 "$out" | tee -a "$LOG"
+    rm -f "$out"
+    [ "$rc" -eq 0 ] && break
+    log "attempt $attempt failed rc=$rc; backing off before retry"
+    sleep $(( attempt * 60 ))
+    attempt=$(( attempt + 1 ))
+  done
+
+  after=$(free_gb)
+  log "END tier=$tier rc=$rc free_before=${before}GiB free_after=${after}GiB"
+  [ "$rc" -eq 0 ] && { bound_repo; mirror; }
+  return "$rc"
+}
+
+case "${1:-}" in
+  config)   run_backup config   "${CONFIG_PATHS[@]}" ;;
+  core)     run_backup core     "${CORE_PATHS[@]}" ;;
+  critical) run_backup critical "${CRITICAL_PATHS[@]}" ;;
+  mirror)   mirror ;;
+  bound)    bound_repo ;;
+  verify)
+    echo "local  $(du -sh "$LOCAL_REPO" 2>/dev/null | cut -f1)  $(find "$LOCAL_REPO" -type f 2>/dev/null | wc -l | tr -d ' ') files"
+    rclone size "$REMOTE" 2>/dev/null | tail -1
+    rclone check "$LOCAL_REPO" "$REMOTE" --size-only 2>&1 | tail -4
+    ;;
+  state)
+    # Check BEFORE staging. The old order staged 2,229 MB and only then let
+    # run_backup discover the floor, so a refused run had already spent the
+    # space for nothing.
+    if [ "$(free_kb)" -lt $(( (FREE_FLOOR_GB + STATE_STAGE_GB) * 1048576 )) ]; then
+      log "REFUSED tier=state free $(free_gb) GiB is below the $(( FREE_FLOOR_GB + STATE_STAGE_GB )) GiB the session stores need (${STATE_STAGE_GB} GiB of staging on top of the ${FREE_FLOOR_GB} GiB start floor)"
+      exit 3
+    fi
+    mkdir -p "$STAGE"
+    trap 'rm -rf "$STAGE"' EXIT
+    for db in "${STATE_DBS[@]}"; do
+      [ -f "$db" ] || continue
+      rel="${db#$HOME/.hermes/}"
+      out="$STAGE/${rel//\//__}"
+      log "sqlite snapshot: $rel"
+      sqlite3 "file:$db?mode=ro" "VACUUM INTO '$out'" 2>&1 | tee -a "$LOG"
+    done
+    log "staged $(du -sh "$STAGE" | cut -f1) of session snapshots"
+    run_backup state "$STAGE"
+    ;;
+  all)
+    "$0" config
+    "$0" state
+    ;;
+  check)
+    restic -r "$LOCAL_REPO" snapshots 2>&1 | tail -20
+    restic -r "$LOCAL_REPO" check 2>&1 | tail -20
+    ;;
+  status)
+    "$STATUS"
+    ;;
+  *)
+    sed -n '2,26p' "$0"
+    exit 2
+    ;;
+esac
+rc=$?
+if [ -x "$STATUS" ]; then "$STATUS" >/dev/null 2>&1 || true; fi
+exit "$rc"

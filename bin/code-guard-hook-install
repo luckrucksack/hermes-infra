@@ -1,0 +1,472 @@
+#!/usr/bin/env python3
+"""code-guard-hook-install — put the code-guard pre-commit gate into every repo of ours.
+
+WHY THE HOOK IS A REAL FILE AND NOT A SYMLINK
+    A hook that is a symlink to a target that has gone makes git run nothing, print
+    nothing, and create the commit. Measured 2026-12-16 in a scratch repo: a dangling
+    pre-commit symlink, `git commit` returned 0 with no warning about the hook, and
+    HEAD moved. That is the one failure this whole arrangement exists to prevent, and
+    a symlink is the arrangement that causes it. So each repo carries a real file.
+
+    A real file can be copied out of date, so the copies have a single source: the
+    stub text below. Run this script after editing the stub, and run it with --check
+    to find drift. Both files are named here, and nothing else writes them.
+
+CHAINING, SO ONE GATE NEVER EATS ANOTHER
+    git runs exactly one .git/hooks/pre-commit, and a repo may already have one that
+    guards something else — hermes-infra's refuses a commit that would leak a secret.
+    Overwriting it would drop that protection without a word, which is the same
+    failure this file exists to prevent, one level up. So the stub runs
+    .git/hooks/pre-commit.local first and refuses the commit when that hook refuses.
+    --adopt moves an existing hook to that name; --force overwrites it instead, and
+    is the wrong answer when the hook belongs to somebody's guard.
+
+WHAT LIVES WHERE
+    ~/.hermes/bin/code-guard-hook            the body: the whole check, one copy
+    ~/.hermes/bin/code-guard-hook-install    this script: the stub text and the repo list
+    <repo>/.git/hooks/pre-commit             the stub: a real file, written here
+    <repo>/.git/hooks/pre-commit.local       an adopted prior hook, when a repo had one
+    ~/Library/LaunchAgents/com.hermes.arch-watch.plist
+        the watched set is GENERATED here, between the markers below, from the same
+        repo list. A gate nobody watches is a gate that can vanish unnoticed, so the
+        list that installs the hook is also the list that watches it.
+
+EXIT
+    0  installed, or --check found no drift
+    1  --check found drift, or a repo could not be written
+    2  this tool could not look (no home directory, unwritable target, plist unreadable)
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import plistlib
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERMES = Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes"))
+BODY = HERMES / "bin" / "code-guard-hook"
+TOOL = HERMES / "bin" / "code-guard"
+PLIST = Path.home() / "Library" / "LaunchAgents" / "com.hermes.arch-watch.plist"
+JOB = "com.hermes.arch-watch"
+MARKER = "code-guard pre-commit gate"
+
+# The declaration. Every repo whose code we write, and that has been committed to in
+# the last two months. Kept as a list rather than discovered-and-cached because a
+# declaration is checkable: --check reads it, and the discovery pass below reports
+# anything that belongs on it, so the list cannot quietly fall behind.
+DEFAULT_REPOS = (
+    Path.home() / "ttrpg_gm",
+    Path.home() / "hermes-webui",
+    Path.home() / "workspace" / "hermes-infra",
+    Path.home() / "workspace" / "dj-set-maker",
+    Path.home() / "workspace" / "cratedoctor",
+    Path.home() / "workspace" / "book-editor",
+    HERMES / "memories",
+    HERMES / "share" / "skin",
+)
+
+# Repos that hold somebody else's code. A hook here would gate their commits against
+# our rules, and hub-installed plugin clones are update-managed besides. Named rather
+# than merely omitted, so the discovery pass can say why each one is out.
+EXCLUDED = {
+    ".hermes/hermes-agent": "the upstream Nous repo — not ours to gate",
+    ".hermes/searxng-src": "a clone of the upstream SearXNG source",
+    ".hermes/camofox-browser": "a clone of the upstream camoufox source",
+    ".hermes/plugins/conduit_push": "a clone of kaishi00/hermes-conduit-notifier — hub-installed, not ours",
+    ".hermes/plugins/hermes-session-reset-policy": "a clone of fastfinge/hermes-session-reset-policy — hub-installed, not ours",
+}
+
+# Where a repo of ours can live. Bounded on purpose: the discovery pass stats a few
+# dozen directories rather than walking the home tree, so --check can run it every
+# time without becoming the slow thing arch-watch waits on.
+CANDIDATE_PARENTS = (
+    Path.home() / "workspace",
+    Path.home() / "Coding",
+    HERMES,
+    HERMES / "plugins",
+    HERMES / "share",
+)
+CANDIDATE_SINGLES = (Path.home() / "ttrpg_gm", Path.home() / "hermes-webui")
+WINDOW_DAYS = 60
+
+BEGIN = "<!-- code-guard-hook-install: BEGIN watched repos -->"
+END = "<!-- code-guard-hook-install: END watched repos -->"
+
+STUB = f"""#!/bin/sh
+# {MARKER}, written by ~/.hermes/bin/code-guard-hook-install.
+#
+# A real file, not a symlink to the body: a hook symlink whose target has gone
+# makes git run nothing and print nothing, and the commit sails through. The body
+# is the one copy; this stub is the only thing copied, and the installer writes it
+# so every copy stays identical.
+#
+# pre-commit.local first: git runs one pre-commit, so a hook that was already here
+# would otherwise have to be deleted to make room, and deleting somebody's guard
+# silently is the failure this gate exists to catch.
+self_dir=$( (CDPATH=; cd -- "$(dirname -- "$0")" && pwd) )
+prior="$self_dir/pre-commit.local"
+if [ -x "$prior" ]; then
+  "$prior" || {{ code=$?; printf 'code-guard: %s refused the commit (exit %s)\\n' "$prior" "$code" >&2; exit "$code"; }}
+fi
+BODY="$HOME/.hermes/bin/code-guard-hook"
+TOOL="$HOME/.hermes/bin/code-guard"
+for f in "$BODY" "$TOOL"; do
+  if [ ! -x "$f" ]; then
+    printf 'code-guard: the gate is not installed -- missing or not executable: %s\\n' "$f" >&2
+    printf 'code-guard: refusing the commit so this is not silent. Restore it, or: git commit --no-verify\\n' >&2
+    exit 1
+  fi
+done
+exec "$BODY" "$@"
+"""
+
+
+def sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+
+
+def sha_of_stub() -> str:
+    return hashlib.sha256(STUB.encode()).hexdigest()[:16]
+
+
+def hook_path(repo: Path) -> Path:
+    return repo / ".git" / "hooks" / "pre-commit"
+
+
+def prior_path(repo: Path) -> Path:
+    return repo / ".git" / "hooks" / "pre-commit.local"
+
+
+def ours(path: Path) -> bool:
+    """True when this hook is one we wrote (or a symlink to the body)."""
+    try:
+        if path.is_symlink():
+            return os.path.realpath(path) == str(BODY)
+        return MARKER in path.read_text(errors="replace")
+    except OSError:
+        return False
+
+
+def make_executable(path: Path) -> None:
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def adopt_prior(repo: Path) -> tuple[bool, str]:
+    """Move a hook that is not ours aside so the stub can chain to it."""
+    hp, prior = hook_path(repo), prior_path(repo)
+    if prior.exists():
+        return False, (f"{prior}: already exists, so there is nowhere to put {hp} — "
+                       "resolve the two by hand")
+    try:
+        hp.rename(prior)
+        if not prior.is_symlink():
+            make_executable(prior)
+    except OSError as exc:
+        return False, f"{hp}: could not be moved to {prior}: {exc.strerror or exc}"
+    return True, f"{prior}: kept as the prior hook, and the stub now chains to it"
+
+
+def write_hook(repo: Path, force: bool, adopt: bool) -> tuple[bool, str]:
+    hp = hook_path(repo)
+    if not repo.is_dir():
+        return False, f"{repo}: no such repository"
+    if not hp.parent.is_dir():
+        return False, f"{repo}: no .git/hooks directory"
+    if hp.exists() or hp.is_symlink():
+        if not ours(hp):
+            if adopt and not force:
+                ok, note = adopt_prior(repo)
+                if not ok:
+                    return False, note
+                print(f"     adopted: {note}")
+            elif not force:
+                return False, (f"{hp}: not ours to replace (pass --adopt to keep it and "
+                               "chain to it, or --force to overwrite it)")
+        # Unlink first: opening a symlink path for writing writes through it, which
+        # would put the stub over whatever it pointed at.
+        if hp.exists() or hp.is_symlink():
+            hp.unlink()
+    try:
+        hp.write_text(STUB)
+        make_executable(hp)
+    except OSError as exc:
+        return False, f"{hp}: {exc.strerror or exc}"
+    if hp.read_text() != STUB:
+        return False, f"{hp}: written bytes do not read back as the stub"
+    return True, f"{hp}: {sha(hp)}"
+
+
+def check(repo: Path) -> tuple[bool, str]:
+    hp = hook_path(repo)
+    if not repo.is_dir():
+        return False, f"{repo}: no such repository"
+    if not hp.exists() and not hp.is_symlink():
+        return False, f"{hp}: MISSING -- this repo has no commit gate"
+    if hp.is_symlink():
+        target = os.path.realpath(hp)
+        if not Path(target).exists():
+            return False, f"{hp}: symlink to {target}, which does not exist (git runs nothing)"
+        return False, f"{hp}: symlink to {target}, not the real file"
+    if hp.read_text() != STUB:
+        return False, f"{hp}: differs from the stub ({sha(hp)} vs {sha_of_stub()})"
+    if not os.access(hp, os.X_OK):
+        return False, f"{hp}: not executable"
+    prior = prior_path(repo)
+    if prior.exists() and not os.access(prior, os.X_OK):
+        return False, f"{prior}: the adopted prior hook is not executable, so nothing runs it"
+    return True, f"{hp}: {sha(hp)}"
+
+
+# --------------------------------------------------------------------------- discovery
+
+def recent_days(repo: Path) -> float | None:
+    """Days since this repo last had a ref updated, or None when that cannot be read.
+
+    .git/logs/HEAD is appended on every commit, checkout and merge, so one stat
+    answers "has this repo been used lately" without paying for a git process.
+    """
+    try:
+        return (time.time() - (repo / ".git" / "logs" / "HEAD").stat().st_mtime) / 86400
+    except OSError:
+        return None
+
+
+def discover() -> list[tuple[Path, float]]:
+    seen: dict[str, Path] = {}
+    for parent in CANDIDATE_PARENTS:
+        if not parent.is_dir():
+            continue
+        try:
+            entries = sorted(parent.iterdir())
+        except OSError:
+            continue
+        for entry in entries:
+            if entry.is_dir() and (entry / ".git").exists():
+                seen.setdefault(str(entry.resolve()), entry)
+    for single in CANDIDATE_SINGLES:
+        if (single / ".git").exists():
+            seen.setdefault(str(single.resolve()), single)
+    out = []
+    for repo in seen.values():
+        age = recent_days(repo)
+        if age is not None and age <= WINDOW_DAYS:
+            out.append((repo, age))
+    return sorted(out, key=lambda r: r[1])
+
+
+def undeclared(repos: list[Path]) -> tuple[list[Path], list[tuple[Path, str]]]:
+    declared = {str(r) for r in repos}
+    missing, excluded = [], []
+    for repo, _ in discover():
+        key = str(repo)
+        if key in declared:
+            continue
+        reason = EXCLUDED.get(str(repo.relative_to(Path.home())))
+        if reason:
+            excluded.append((repo, reason))
+        else:
+            missing.append(repo)
+    return missing, excluded
+
+
+# --------------------------------------------------------------------------- the plist
+
+def watched_block(repos: list[Path]) -> str:
+    lines = [f"\t\t{BEGIN}"]
+    for repo in repos:
+        lines.append(f"\t\t<string>{repo / '.git' / 'hooks'}</string>")
+    lines.append(f"\t\t{END}")
+    return "\n".join(lines)
+
+
+def plist_region(text: str) -> tuple[int, int] | None:
+    lines = text.splitlines()
+    try:
+        i = next(n for n, line in enumerate(lines) if BEGIN in line)
+        j = next(n for n, line in enumerate(lines) if END in line)
+    except StopIteration:
+        return None
+    return i, j
+
+
+def plist_sync(repos: list[Path], write: bool) -> tuple[bool, str, bool]:
+    """Make the plist's watched set match the repo list. Returns (ok, note, changed)."""
+    if not PLIST.is_file():
+        return False, f"{PLIST}: no such file — the watched set cannot be verified", False
+    text = PLIST.read_text()
+    span = plist_region(text)
+    if span is None:
+        return False, (f"{PLIST}: no generated-region markers — the watched set is "
+                       "hand-maintained there and this tool cannot verify it"), False
+    i, j = span
+    lines = text.splitlines()
+    want = watched_block(repos).splitlines()
+    if lines[i:j + 1] == want:
+        return True, f"{PLIST}: watched set matches the list ({len(repos)} repo(s))", False
+    if not write:
+        return False, (f"{PLIST}: watched set differs from the repo list — "
+                       "run without --check to rewrite it"), False
+    lines[i:j + 1] = want
+    new = "\n".join(lines) + "\n"
+    # Parse before writing: a plist launchd cannot read is worse than a stale one.
+    try:
+        plistlib.loads(new.encode())
+    except Exception as exc:  # noqa: BLE001 — any parse failure means do not write
+        return False, f"{PLIST}: regenerated content does not parse ({exc}); not written", False
+    PLIST.write_text(new)
+    return True, f"{PLIST}: watched set rewritten ({len(repos)} repo(s)); job reloaded", True
+
+
+def reload_job() -> tuple[bool, str]:
+    """Reload launchd so the new WatchPaths take effect, and prove it took."""
+    domain = f"gui/{os.getuid()}"
+    subprocess.run(["launchctl", "bootout", f"{domain}/{JOB}"],
+                   capture_output=True, text=True, timeout=60)
+    for attempt in range(15):
+        loaded = subprocess.run(["launchctl", "print", f"{domain}/{JOB}"],
+                                capture_output=True, text=True, timeout=60).returncode == 0
+        if not loaded:
+            break
+        time.sleep(2 if attempt else 0.5)
+    else:
+        return False, f"{JOB}: still loaded after bootout — the watched set is NOT active"
+    rc = subprocess.run(["launchctl", "bootstrap", domain, str(PLIST)],
+                        capture_output=True, text=True, timeout=60)
+    if rc.returncode != 0:
+        # Put it back rather than leave the fleet with no watcher at all.
+        subprocess.run(["launchctl", "bootstrap", domain, str(PLIST)],
+                       capture_output=True, text=True, timeout=60)
+        return False, f"{JOB}: bootstrap failed: {(rc.stderr or rc.stdout).strip()}"
+    return True, f"{JOB}: reloaded, so the new watched set is live"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        prog="code-guard-hook-install",
+        description="Install or verify the code-guard pre-commit gate in every repo of ours.",
+    )
+    ap.add_argument("repos", nargs="*", type=Path, default=None,
+                    help="repos to act on (default: the declared list in this file)")
+    ap.add_argument("--check", action="store_true",
+                    help="verify only, write nothing; exit 1 on drift")
+    ap.add_argument("--force", action="store_true",
+                    help="overwrite a hook that is not ours instead of refusing")
+    ap.add_argument("--adopt", action="store_true",
+                    help="keep a hook that is not ours as pre-commit.local and chain to it")
+    ap.add_argument("--discover", action="store_true",
+                    help="report repos of ours with a recent commit that are not declared")
+    args = ap.parse_args()
+
+    if not HERMES.is_dir():
+        print(f"code-guard-hook-install: no {HERMES} — cannot look", file=sys.stderr)
+        return 2
+
+    repos = [Path(p).expanduser().resolve() for p in (args.repos or DEFAULT_REPOS)]
+    if not repos:
+        print("code-guard-hook-install: no repos given and no defaults — cannot look",
+              file=sys.stderr)
+        return 2
+    # The watched set follows the declaration, never an ad-hoc list: installing into
+    # one throwaway repo must not shrink what arch-watch watches.
+    declared = [Path(p).expanduser().resolve() for p in DEFAULT_REPOS]
+
+    if args.discover:
+        return report_discovery(declared, verbose=True)
+
+    bad = 0
+    for repo in repos:
+        good, line = check(repo) if args.check else write_hook(repo, args.force, args.adopt)
+        print(f"{'ok   ' if good else 'DRIFT'} {line}")
+        if not good:
+            bad += 1
+
+    for label, path in (("body", BODY), ("tool", TOOL)):
+        if not (path.exists() and os.access(path, os.X_OK)):
+            print(f"DRIFT {label} missing or not executable: {path}")
+            bad += 1
+
+    # The shellcheck class needs shellcheck. With none installed, code-guard refuses a
+    # commit that stages a shell file rather than passing it as though the shell had
+    # been read, so its absence belongs in this record — named with the one-line fix,
+    # not left as a gap a reader would take for coverage.
+    shellcheck = shutil.which("shellcheck") or next(
+        (str(candidate) for directory in ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin")
+         for candidate in [Path(directory) / "shellcheck"]
+         if candidate.is_file() and os.access(candidate, os.X_OK)),
+        None,
+    )
+    if shellcheck:
+        reported = subprocess.run([shellcheck, "--version"], capture_output=True, text=True)
+        version = next(
+            (line.split(":", 1)[1].strip() for line in reported.stdout.splitlines()
+             if line.startswith("version:")),
+            "version unknown",
+        )
+        print(f"ok    shellcheck {version} at {shellcheck} — the shell class can look")
+    else:
+        print("DRIFT no shellcheck — the shell class cannot look at a staged shell file; "
+              "install it: brew install shellcheck")
+        bad += 1
+
+    ok, note, changed = plist_sync(declared, write=not args.check)
+    print(f"{'ok   ' if ok else 'DRIFT'} {note}")
+    if not ok:
+        bad += 1
+    elif changed:
+        reloaded, rnote = reload_job()
+        print(f"{'ok   ' if reloaded else 'DRIFT'} {rnote}")
+        if not reloaded:
+            bad += 1
+
+    # The discovery pass is a note, not a verdict: a new repo of ours that is not
+    # declared yet is a real gap, and saying nothing about it is how the gate came to
+    # be absent from the repo where the failure actually happened.
+    missing, excluded = undeclared(declared)
+    for repo, reason in excluded:
+        print(f"note {repo}: excluded — {reason}")
+    for repo in missing:
+        print(f"note {repo}: has a recent commit and no gate, and is not declared here")
+    if missing:
+        bad += 1
+
+    if args.check:
+        print(f"code-guard-hook-install: {'no drift' if not bad else str(bad) + ' problem(s)'} "
+              f"across {len(repos)} repo(s)")
+    else:
+        print(f"code-guard-hook-install: {len(repos) - bad} of {len(repos)} repo(s) clean, "
+              f"stub {sha_of_stub()}")
+    return 1 if bad else 0
+
+
+def report_discovery(repos: list[Path], verbose: bool) -> int:
+    declared = {str(r) for r in repos}  # callers pass the declaration, never an ad-hoc list
+    rows = discover()
+    if verbose:
+        for repo, age in rows:
+            if str(repo) in declared:
+                state = "declared"
+            elif EXCLUDED.get(str(repo.relative_to(Path.home()))):
+                state = "excluded: " + EXCLUDED[str(repo.relative_to(Path.home()))]
+            else:
+                state = "NOT DECLARED"
+            print(f"{age:6.1f}d  {repo}  — {state}")
+    missing = [r for r, _ in rows
+               if str(r) not in declared and not EXCLUDED.get(str(r.relative_to(Path.home())))]
+    if missing:
+        print(f"code-guard-hook-install: {len(missing)} repo(s) of ours have a recent commit "
+              "and no gate; add them to DEFAULT_REPOS", file=sys.stderr)
+        return 1
+    print(f"code-guard-hook-install: nothing undeclared among {len(rows)} recent repo(s)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

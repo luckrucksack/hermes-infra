@@ -1,0 +1,20 @@
+#!/bin/sh
+# fleet-check — pick an interpreter that can read YAML, then run the checker.
+#
+# The checker must never report a clean fleet because it could not read the
+# declaration. gen-architecture.py had exactly that bug: a YAML import failed
+# under the tools python, the exception was swallowed, and the CMDB printed
+# "0 aux slots call gemini first" while the config had ten. So: no loader,
+# exit 2, loud.
+set -u
+H="${HOME}/.hermes"
+for py in "$H/hermes-agent/venv/bin/python" "$H"/tools/python-*/bin/python3 \
+          /opt/homebrew/bin/python3 /usr/bin/python3; do
+    [ -x "$py" ] || continue
+    if "$py" -c 'import yaml' >/dev/null 2>&1; then
+        exec "$py" "$H/scripts/fleet_check.py" "$@"
+    fi
+done
+echo "fleet-check: no interpreter with PyYAML (tried venv, tools/python-*, homebrew, system)" >&2
+echo "fleet-check: exiting 2 — a checker that cannot read the declaration reports nothing, not zero" >&2
+exit 2

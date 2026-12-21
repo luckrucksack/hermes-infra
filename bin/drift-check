@@ -1,0 +1,456 @@
+#!/usr/bin/env python3
+"""drift-check — how far has this Hermes stack drifted from upstream?
+
+WHY THE BASELINE IS A RELEASE TAG, NOT main:
+    ~/.hermes/hermes-agent is a source install that tracks the STABLE release
+    channel: it sits DETACHED at the newest release tag, so `git rev-list
+    HEAD..origin/main` reports ~1,100 commits "behind" the day after a clean
+    update. Measuring against main would cry wolf every single week (W7's
+    finding, 2026-11-09). The agent is therefore measured against the newest
+    RELEASE TAG; main is not a baseline here at all.
+
+LAYERS (each line is one layer):
+    agent    current tag/sha, newest release tag, commits behind that tag, HEAD age
+    webui    ~/hermes-webui: commits behind origin/master, dirty tree
+    forks    luckrucksack/hermes-agent vs NousResearch/hermes-agent,
+             luckrucksack/hermes-webui vs nesquena/hermes-webui
+    cron     job count from ~/.hermes/cron/jobs.json (enabled/paused)
+    procs    long-lived processes still running code older than the checkout
+
+EXIT: 0 whenever a report was produced, drift or not — the verdict lives in
+    the text ("VERDICT: DRIFT — ..."), never in the exit code. The cron
+    scheduler reads a non-zero exit as a JOB FAILURE, so returning 1 on drift
+    made every real report look like a crash. Non-zero is reserved for "the
+    check could not run": 2 when no layer could be measured or the run raised.
+    A layer that cannot be measured prints WARN and does not fail the run — a
+    weekly alarm that goes red on a flaky fetch is an alarm the user learns to
+    ignore. The WARN text still reaches the delivery target, so the gap is
+    visible, never silent.
+
+NEVER HANGS: every subprocess goes through ~/.hermes/bin/timeout; every network
+    call has a socket timeout.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import ssl
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+HOME = Path.home()
+AGENT_DIR = HOME / ".hermes" / "hermes-agent"
+WEBUI_DIR = HOME / "hermes-webui"
+CRON_JOBS = HOME / ".hermes" / "cron" / "jobs.json"
+TIMEOUT_BIN = HOME / ".hermes" / "bin" / "timeout"
+
+# Thresholds (past these the stack counts as drifted).
+AGENT_HEAD_MAX_DAYS = 30
+WEBUI_MAX_BEHIND = 200
+FORK_MAX_BEHIND = 500
+
+# fork repo -> (upstream repo, branch both sides share, report_only)
+# report_only: the hermes-agent fork is ~45.7k commits behind, which is a re-fork
+# decision (cost/benefit in W8), not drift this alarm can drive to zero. It stays
+# in every report, but it does not hold the exit code red forever — an alarm that
+# can never go green is an alarm the user learns to ignore.
+FORKS = [
+    ("luckrucksack/hermes-agent", "NousResearch/hermes-agent", "main", True),
+    ("luckrucksack/hermes-webui", "nesquena/hermes-webui", "master", False),
+]
+
+SUBPROCESS_LIMIT = 60  # seconds, per subprocess
+HTTP_LIMIT = 20        # seconds, per GitHub API call
+
+
+# ---------------------------------------------------------------- helpers
+
+def run(cmd: list[str], cwd: Path | None = None, limit: int = SUBPROCESS_LIMIT) -> tuple[int, str]:
+    """Run cmd under the timeout shim. Returns (exit_code, stdout+stderr).
+
+    exit 124 = the shim killed it; 127 = could not execute.
+    """
+    argv = [str(TIMEOUT_BIN), str(limit), *cmd] if TIMEOUT_BIN.exists() else cmd
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", LC_ALL="C", GIT_OPTIONAL_LOCKS="0")
+    try:
+        done = subprocess.run(
+            argv, cwd=str(cwd) if cwd else None, env=env,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            timeout=limit + 15,  # belt and braces if the shim is missing
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 127, f"{type(exc).__name__}: {exc}"
+    return done.returncode, (done.stdout + done.stderr).strip()
+
+
+def git(cwd: Path, *args: str, limit: int = SUBPROCESS_LIMIT) -> tuple[int, str]:
+    return run(["git", "-C", str(cwd), *args], limit=limit)
+
+
+def days_since(epoch: int) -> float:
+    return (time.time() - epoch) / 86400.0
+
+
+def short(sha: str) -> str:
+    return (sha or "")[:10]
+
+
+def http_json(url: str) -> dict:
+    req = urllib.request.Request(url, headers={
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "hermes-drift-check",
+        "X-GitHub-Api-Version": "2022-11-28",
+    })
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+
+    def fetch(context=None) -> dict:
+        with urllib.request.urlopen(req, timeout=HTTP_LIMIT, context=context) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    try:
+        return fetch()
+    except urllib.error.URLError as exc:
+        # This interpreter's default trust store can be empty (no certifi in the
+        # runtime python). The macOS system bundle is always there; retry once
+        # against it before calling the layer unmeasurable.
+        reason = getattr(exc, "reason", exc)
+        if not isinstance(reason, ssl.SSLError) or not Path("/etc/ssl/cert.pem").exists():
+            raise
+        return fetch(ssl.create_default_context(cafile="/etc/ssl/cert.pem"))
+
+
+
+# ---------------------------------------------------------------- layers
+
+def check_agent() -> dict:
+    """Current release tag vs newest release tag; HEAD age."""
+    out = {"ok": False, "notes": []}
+    if not (AGENT_DIR / ".git").exists():
+        out["notes"].append(f"no git checkout at {AGENT_DIR}")
+        return out
+
+    rc, head = git(AGENT_DIR, "log", "-1", "--format=%H %ct")
+    if rc != 0 or not head:
+        out["notes"].append(f"git log failed: {head[:120]}")
+        return out
+    sha, ctime = head.split()[0], int(head.split()[1])
+    out["sha"] = sha
+    out["committed_at"] = datetime.fromtimestamp(ctime, timezone.utc).astimezone()
+    out["head_age_days"] = days_since(ctime)
+
+    rc, tag = git(AGENT_DIR, "describe", "--tags", "--exact-match", "HEAD")
+    out["current_tag"] = tag.strip() if rc == 0 else None
+
+    # Refresh tags so a release cut upstream is visible; failure is a WARN, not a stop.
+    rc, fetch = git(AGENT_DIR, "fetch", "--tags", "--quiet", "origin", limit=90)
+    out["tags_fresh"] = rc == 0
+    if rc != 0:
+        out["notes"].append(f"tag fetch failed: {fetch[:120]}")
+
+    rc, refs = git(AGENT_DIR, "for-each-ref", "--sort=-v:refname",
+                   "--format=%(refname:short)", "refs/tags")
+    releases = [
+        t.strip() for t in refs.splitlines()
+        # v0.23.1 style only: the repo also carries date stamps (v2026.9.24) and
+        # rc tags (rc.3-v0.23.1), and a date stamp sorts above every real release.
+        if re.fullmatch(r"v\d+\.\d+\.\d+", t.strip()) and int(t.strip().split(".")[0][1:]) < 100
+    ] if rc == 0 else []
+    out["latest_tag"] = releases[0] if releases else None
+
+    if out["latest_tag"] and out["current_tag"] != out["latest_tag"]:
+        rc, count = git(AGENT_DIR, "rev-list", "--count", f"HEAD..{out['latest_tag']}")
+        out["behind_tag"] = int(count) if rc == 0 and count.strip().isdigit() else None
+        rc, tdate = git(AGENT_DIR, "log", "-1", "--format=%ct", out["latest_tag"])
+        out["latest_tag_at"] = datetime.fromtimestamp(int(tdate), timezone.utc).astimezone() if rc == 0 and tdate.strip().isdigit() else None
+    else:
+        out["behind_tag"] = 0
+        out["latest_tag_at"] = out["committed_at"] if out["current_tag"] else None
+
+    out["ok"] = True
+    out["fail"] = bool(
+        (out["behind_tag"] or 0) > 0 and out["current_tag"] != out["latest_tag"]
+    ) or out["head_age_days"] > AGENT_HEAD_MAX_DAYS
+    return out
+
+
+def check_webui() -> dict:
+    """~/hermes-webui: commits behind origin/master, dirty tree."""
+    out = {"ok": False, "notes": []}
+    if not (WEBUI_DIR / ".git").exists():
+        out["notes"].append(f"no git checkout at {WEBUI_DIR}")
+        return out
+
+    rc, fetch = git(WEBUI_DIR, "fetch", "--quiet", "origin", limit=90)
+    out["fetched"] = rc == 0
+    if rc != 0:
+        out["notes"].append(f"fetch failed: {fetch[:120]}")
+
+    rc, head = git(WEBUI_DIR, "log", "-1", "--format=%H %ct")
+    if rc != 0:
+        out["notes"].append(f"git log failed: {head[:120]}")
+        return out
+    out["sha"] = head.split()[0]
+    out["committed_at"] = datetime.fromtimestamp(int(head.split()[1]), timezone.utc).astimezone()
+
+    rc, branch = git(WEBUI_DIR, "rev-parse", "--abbrev-ref", "HEAD")
+    out["branch"] = branch.strip() if rc == 0 else "?"
+
+    rc, count = git(WEBUI_DIR, "rev-list", "--count", "HEAD..origin/master")
+    out["behind"] = int(count) if rc == 0 and count.strip().isdigit() else None
+    if out["behind"] is None:
+        out["notes"].append(f"behind count failed: {count[:120]}")
+
+    rc, dirty = git(WEBUI_DIR, "status", "--porcelain")
+    out["dirty_files"] = len([ln for ln in dirty.splitlines() if ln.strip()]) if rc == 0 else None
+
+    out["ok"] = out["behind"] is not None
+    out["fail"] = (out["behind"] or 0) > WEBUI_MAX_BEHIND
+    return out
+
+
+def check_fork(fork: str, upstream: str, branch: str, report_only: bool = False) -> dict:
+    """Commits the fork is behind its upstream (GitHub compare, unauthenticated OK)."""
+    out = {"fork": fork, "upstream": upstream, "ok": False, "report_only": report_only}
+    # Compare takes an OWNER on each side, not a repo path: "NousResearch/hermes-agent:main"
+    # resolves to a 404 because the slash reads as a path segment.
+    owner = upstream.split("/")[0]
+    url = (f"https://api.github.com/repos/{fork}/compare/"
+           f"{owner}:{branch}...{branch}")
+    try:
+        data = http_json(url)
+    except urllib.error.HTTPError as exc:
+        out["error"] = f"HTTP {exc.code}"
+        return out
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+        out["error"] = f"{type(exc).__name__}: {exc}"[:120]
+        return out
+    out["behind"] = data.get("behind_by")
+    out["ahead"] = data.get("ahead_by")
+    out["ok"] = isinstance(out["behind"], int)
+    out["fail"] = (out["behind"] or 0) > FORK_MAX_BEHIND
+    return out
+
+
+def check_cron() -> dict:
+    out = {"ok": False, "notes": []}
+    try:
+        raw = json.loads(CRON_JOBS.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        out["notes"].append(f"jobs.json unreadable: {type(exc).__name__}")
+        return out
+    jobs = raw if isinstance(raw, list) else raw.get("jobs", [])
+    if isinstance(jobs, dict):
+        jobs = list(jobs.values())
+    out["count"] = len(jobs)
+    out["enabled"] = sum(1 for j in jobs if j.get("enabled") and not j.get("paused"))
+    out["paused"] = [j.get("name", "?") for j in jobs if j.get("paused") or not j.get("enabled", True)]
+    out["names"] = [j.get("name", "?") for j in jobs]
+    out["ok"] = True
+    out["fail"] = False  # roster size is reported, not a threshold
+    return out
+
+
+def check_processes(agent: dict, webui: dict) -> dict:
+    """Long-lived processes whose start time predates the code they run.
+
+    Grouped by (layer, start time): one launchd/gateway restart spawns a tree of
+    wrappers (osascript -> python -> supervisor -> worker) that all share a start
+    time, and listing each one buries the signal.
+    """
+    out = {"ok": False, "stale": [], "notes": []}
+    rc, table = run(["ps", "-axo", "pid,lstart,command"], limit=30)
+    if rc != 0:
+        out["notes"].append("ps failed")
+        return out
+
+    agent_time = agent.get("committed_at")
+    webui_time = webui.get("committed_at")
+    me = os.getpid()
+    now = time.time()
+    groups: dict[tuple[str, int], dict] = {}
+
+    for line in table.splitlines()[1:]:
+        parts = line.strip().split(None, 6)
+        if len(parts) < 7:
+            continue
+        pid_s, cmd = parts[0], parts[6]
+        try:
+            pid = int(pid_s)
+            started = datetime.strptime(" ".join(parts[1:6]), "%a %b %d %H:%M:%S %Y").timestamp()
+        except (ValueError, IndexError):
+            continue
+        if pid == me or "drift-check" in cmd:
+            continue
+        if now - started < 120:  # a one-shot CLI invocation, not a long-lived service
+            continue
+
+        layer = code_time = None
+        # Shell wrappers inherit the whole PATH and often carry a repo path in
+        # their arguments: a `gh run watch -R …/hermes-webui` wrapper reads as a
+        # webui server because "python" appears in its PATH. Only the process
+        # that actually runs the server counts.
+        if cmd.startswith(("/bin/zsh", "/bin/bash", "/bin/sh", "sh -c", "bash -c")):
+            continue
+        if "hermes-agent" in cmd and (
+            "hermes_cli" in cmd or "/apps/desktop/" in cmd
+            or "gateway" in cmd or "dashboard" in cmd
+        ):
+            layer, code_time = "agent", agent_time
+        elif "hermes-webui/server.py" in cmd or (
+            "hermes-webui" in cmd and "node" in cmd and "server" in cmd
+        ):
+            layer, code_time = "webui", webui_time
+        if layer is None or code_time is None:
+            continue
+        if started >= code_time.timestamp() - 60:
+            continue
+
+        kind = "desktop app" if "/apps/desktop/" in cmd else (
+            "dashboard" if "dashboard" in cmd else
+            "gateway" if "gateway" in cmd else "agent process"
+        )
+        # Bucket to the minute: one launch spawns its wrapper tree a few seconds apart.
+        group = groups.setdefault((layer, int(started) // 60), {"kinds": set(), "count": 0, "code": code_time})
+        group["kinds"].add(kind)
+        group["count"] += 1
+
+    for (layer, minute), g in sorted(groups.items(), key=lambda kv: kv[0][1]):
+        out["stale"].append({
+            "layer": layer,
+            "started": datetime.fromtimestamp(minute * 60).strftime("%Y-%m-%d %H:%M"),
+            "code": g["code"].strftime("%Y-%m-%d %H:%M"),
+            "what": " + ".join(sorted(g["kinds"])),
+            "count": g["count"],
+        })
+    out["ok"] = True
+    out["fail"] = False  # a stale process is a restart reminder, not drift past a threshold
+    return out
+
+
+# ---------------------------------------------------------------- report
+
+def main() -> int:
+    agent = check_agent()
+    webui = check_webui()
+    forks = [check_fork(*f) for f in FORKS]
+    cron = check_cron()
+    procs = check_processes(agent, webui)
+
+    failures = []
+    if agent.get("fail"):
+        failures.append("agent")
+    if webui.get("fail"):
+        failures.append("webui")
+    if any(f.get("fail") and not f.get("report_only") for f in forks):
+        failures.append("fork")
+
+    stamp = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z").strip()
+    lines = [f"drift-check — {stamp}"]
+    if failures:
+        lines.append(f"VERDICT: DRIFT — {', '.join(failures)} past threshold")
+    else:
+        lines.append("VERDICT: OK — no layer past threshold")
+
+    # agent
+    if agent.get("ok"):
+        cur = agent.get("current_tag") or short(agent.get("sha"))
+        age = agent.get("head_age_days") or 0
+        behind = agent.get("behind_tag")
+        line = (f"agent: {cur} ({agent['committed_at']:%Y-%m-%d}, {age:.0f}d old) | "
+                f"latest release {agent.get('latest_tag') or '?'}")
+        if behind:
+            line += f" | {behind} commits behind it"
+        else:
+            line += " | up to date"
+        if age > AGENT_HEAD_MAX_DAYS:
+            line += f"  [DRIFT >{AGENT_HEAD_MAX_DAYS}d]"
+        lines.append(line)
+        for note in agent.get("notes", []):
+            lines.append(f"  warn: {note}")
+    else:
+        lines.append("agent: WARN — " + "; ".join(agent.get("notes") or ["unmeasurable"]))
+
+    # webui
+    if webui.get("ok"):
+        dirty = webui.get("dirty_files")
+        line = (f"webui: {short(webui['sha'])} on {webui.get('branch')} "
+                f"({webui['committed_at']:%Y-%m-%d}) | behind origin/master: {webui.get('behind')}")
+        if dirty:
+            line += f" | {dirty} uncommitted file(s)"
+        if webui.get("fail"):
+            line += f"  [DRIFT >{WEBUI_MAX_BEHIND}]"
+        lines.append(line)
+        for note in webui.get("notes", []):
+            lines.append(f"  warn: {note}")
+    else:
+        lines.append("webui: WARN — " + "; ".join(webui.get("notes") or ["unmeasurable"]))
+
+    # forks
+    for f in forks:
+        name = f["fork"].split("/")[-1]
+        if f.get("ok"):
+            line = f"fork {name}: {f['behind']} behind {f['upstream']}"
+            if f.get("fail") and f.get("report_only"):
+                line += f"  [known-far >{FORK_MAX_BEHIND}, report only]"
+            elif f.get("fail"):
+                line += f"  [DRIFT >{FORK_MAX_BEHIND}]"
+            lines.append(line)
+        else:
+            lines.append(f"fork {name}: WARN — {f.get('error', 'unmeasurable')}")
+
+    # cron
+    if cron.get("ok"):
+        line = f"cron: {cron['count']} job(s), {cron['enabled']} enabled"
+        if cron.get("names"):
+            line += " — " + ", ".join(cron["names"])
+        if cron.get("paused"):
+            line += f" | PAUSED: {', '.join(cron['paused'])}"
+        lines.append(line)
+    else:
+        lines.append("cron: WARN — " + "; ".join(cron.get("notes") or ["unmeasurable"]))
+
+    # processes
+    if procs.get("ok"):
+        if procs["stale"]:
+            for s in procs["stale"][:4]:
+                n = f"{s['count']} process" + ("es" if s["count"] != 1 else "")
+                lines.append(f"proc: {n} ({s['what']}, {s['layer']}) started {s['started']}, "
+                             f"code is {s['code']} — restart to pick it up")
+            if len(procs["stale"]) > 4:
+                lines.append(f"proc: +{len(procs['stale']) - 4} more running older code")
+        else:
+            lines.append("procs: all long-lived processes started after their code")
+    else:
+        lines.append("procs: WARN — " + "; ".join(procs.get("notes") or ["unmeasurable"]))
+
+    print("\n".join(lines))
+    # A produced report is a SUCCESSFUL run even when it reports drift: the
+    # verdict is the text above. Only a run that measured nothing at all is a
+    # failure the scheduler should surface as one.
+    unmeasured = [name for name, layer in (
+        ("agent", agent), ("webui", webui), ("cron", cron), ("procs", procs),
+    ) if not layer.get("ok")] + [f["fork"] for f in forks if not f.get("ok")]
+    if len(unmeasured) == 4 + len(forks):
+        print("drift-check could not measure any layer", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except Exception:  # noqa: BLE001 — the scheduler must see a crash, not a report
+        import traceback
+        traceback.print_exc()
+        sys.exit(2)

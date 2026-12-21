@@ -1,0 +1,275 @@
+#!/bin/sh
+# prove-silent-swallow — end-to-end proof for the silent-swallow commit gate.
+#
+# Every claim below is made by running git, in a throwaway repo under the scratch
+# directory, against the hook the installer actually writes. Nothing is asserted
+# that was not observed in this run.
+#
+# The four cases Hermes asked for, plus the ones that keep the arrangement honest:
+#   1  a new swallow, staged, is refused and creates no commit object
+#   2  a clean staged change commits
+#   3  a swallow that was already in the file does not block an unrelated commit
+#   4  an empty index still reads "nothing to look at"
+#   5  the message names the line, the kind and the severity
+#   6  a prior hook is chained to, and its refusal is what the commit sees
+#   7  the gate is installed in every declared repo, verified by the installer
+#
+# Usage: prove-silent-swallow [-v]
+# Exit: 0 all passed, 1 something failed, 2 could not look.
+set -u
+
+VERBOSE=0
+[ "${1:-}" = "-v" ] && VERBOSE=1
+
+SCRATCH="${SCRATCH_DIR:-$HOME/.hermes/cache/scratch}"
+INSTALL="$HOME/.hermes/bin/code-guard-hook-install"
+WORK="$SCRATCH/prove-silent-swallow.$$"
+PASSED=0
+FAILED=0
+
+ok()  { PASSED=$((PASSED + 1)); printf 'PASS  %s\n' "$1"; }
+bad() { FAILED=$((FAILED + 1)); printf 'FAIL  %s\n' "$1"; }
+say() { [ "$VERBOSE" = 1 ] && printf '      %s\n' "$1"; return 0; }
+# assert_contains <needle> <haystack> <what>
+assert_contains() {
+    case "$2" in
+        *"$1"*) ok "$3" ;;
+        *)      bad "$3 — output did not contain '$1'"; say "got: $2" ;;
+    esac
+}
+
+cleanup() { rm -rf "$WORK"; }
+trap cleanup EXIT INT TERM
+
+for tool in "$INSTALL" "$HOME/.hermes/bin/code-guard" "$HOME/.hermes/bin/code-guard-hook"; do
+    if [ ! -x "$tool" ]; then
+        printf 'prove-silent-swallow: %s is missing — cannot look\n' "$tool" >&2
+        exit 2
+    fi
+done
+
+rm -rf "$WORK"
+mkdir -p "$WORK" || exit 2
+cd "$WORK" || exit 2
+git init -q .
+git config user.email prove@localhost
+git config user.name prove
+git config commit.gpgsign false
+
+# --------------------------------------------------------------------------- setup
+# The gate, written by the installer itself — the same bytes as the nine repos.
+"$INSTALL" "$WORK" >/dev/null 2>&1
+if [ -x .git/hooks/pre-commit ]; then
+    ok "the installer wrote the hook into a fresh repo"
+else
+    bad "the installer did not write a hook"; exit 1
+fi
+assert_contains "code-guard pre-commit gate" "$(cat .git/hooks/pre-commit)" \
+    "the hook is our stub, not a symlink or a sample"
+
+# A file that already carries a swallow, put into HEAD before the gate could see it.
+# --no-verify is the only honest way to build this fixture: the point of case 3 is a
+# swallow that predates the gate.
+cat > legacy.py <<'PY'
+import os
+
+
+def old_load(path):
+    try:
+        return open(path).read()
+    except OSError:
+        pass
+
+
+TITLE = "before"
+PY
+git add legacy.py
+git commit -q --no-verify -m "setup: a swallow that predates the gate"
+BASE=$(git rev-parse HEAD)
+[ -n "$BASE" ] && ok "setup commit in place ($(git rev-parse --short HEAD))" \
+               || { bad "setup commit failed"; exit 1; }
+
+# ------------------------------------------------------------------- 1. the poison
+cat > fresh.py <<'PY'
+def quiet():
+    try:
+        return 1 / 0
+    except ZeroDivisionError:
+        pass
+PY
+git add fresh.py
+OUT=$(git commit -m "poison: a new swallow" 2>&1)
+RC=$?
+[ "$RC" -ne 0 ] && ok "a new swallow is refused (git commit exit $RC)" \
+                || bad "a new swallow was COMMITTED — the gate did not fire"
+assert_contains "silent-swallow" "$OUT" "the refusal names the kind"
+assert_contains "blocking" "$OUT" "the refusal names the severity"
+assert_contains "fresh.py:4" "$OUT" "the refusal names the line of the except clause"
+assert_contains "catch records nothing" "$OUT" "the refusal says what is wrong"
+assert_contains "log it, re-raise it, or return the outcome" "$OUT" \
+    "the refusal says what to do instead"
+AFTER=$(git rev-parse HEAD)
+[ "$AFTER" = "$BASE" ] && ok "no commit object was created (HEAD unchanged)" \
+                       || bad "HEAD moved to $AFTER — a commit object exists"
+git reset -q fresh.py && rm -f fresh.py
+say "poison output: $OUT"
+
+# --------------------------------------------------------- 2. a clean change lands
+cat > clean.py <<'PY'
+def half(n):
+    return n / 2
+PY
+git add clean.py
+OUT=$(git commit -m "clean: a staged change commits" 2>&1)
+RC=$?
+[ "$RC" -eq 0 ] && ok "a clean staged change commits (exit 0)" \
+                || { bad "a clean change was refused (exit $RC)"; say "$OUT"; }
+CLEAN_HEAD=$(git rev-parse HEAD)
+[ "$CLEAN_HEAD" != "$BASE" ] && ok "HEAD moved, so the commit is real" \
+                             || bad "HEAD did not move on the clean commit"
+
+# ------------------------------- 3. an untouched swallow does not block the commit
+# Only TITLE changes. The swallow sits above it, untouched, and must not be re-read.
+perl -pi -e 's/TITLE = "before"/TITLE = "after"/' legacy.py
+git add legacy.py
+OUT=$(git commit -m "unrelated: only TITLE changed" 2>&1)
+RC=$?
+[ "$RC" -eq 0 ] && ok "a pre-existing swallow does not block an unrelated commit" \
+                || { bad "an untouched swallow blocked an unrelated commit (exit $RC)"; say "$OUT"; }
+case "$OUT" in
+    *silent-swallow*) bad "the untouched swallow was reported anyway" ;;
+    *) ok "the untouched swallow is not reported at all" ;;
+esac
+
+# ------------------------------------------- 3b. touching the swallow itself blocks
+perl -pi -e 's/^        pass$/        pass  # touched/' legacy.py
+git add legacy.py
+OUT=$(git commit -m "touch the swallow" 2>&1)
+RC=$?
+[ "$RC" -ne 0 ] && ok "touching the swallow itself is refused (exit $RC)" \
+                || bad "the swallow was touched and the commit went through"
+assert_contains "legacy.py:7" "$OUT" "the refusal points at the touched handler"
+# From HEAD, not from the index: `git checkout -- <path>` copies the index into the
+# worktree, which would leave the touched swallow staged and poison the next case.
+git checkout -q HEAD -- legacy.py
+
+# ------------------------------------------------------- 4. an empty index is read
+OUT=$(git commit --allow-empty -m "empty index" 2>&1)
+RC=$?
+[ "$RC" -eq 0 ] && ok "an empty index commits (exit 0)" \
+                || { bad "an empty index was refused (exit $RC)"; say "$OUT"; }
+assert_contains "nothing to look at" "$OUT" "an empty index reads 'nothing to look at'"
+
+# ------------------------------------------------- 5. a prior hook is chained to
+printf '#!/bin/sh\nprintf "prior guard: refusing on purpose\\n" >&2\nexit 7\n' \
+    > .git/hooks/pre-commit.local
+chmod +x .git/hooks/pre-commit.local
+.git/hooks/pre-commit >/dev/null 2>&1
+RC=$?
+[ "$RC" -eq 7 ] && ok "the stub returns the prior hook's own exit code (7)" \
+                || bad "the stub did not return the prior hook's code (exit $RC)"
+OUT=$(git commit --allow-empty -m "prior hook refuses" 2>&1)
+RC=$?
+[ "$RC" -ne 0 ] && ok "git refuses the commit when the prior hook refuses (exit $RC)" \
+                || bad "git committed despite the prior hook refusing"
+assert_contains "prior guard: refusing on purpose" "$OUT" "the prior hook's own message is shown"
+assert_contains "refused the commit" "$OUT" "the stub says which hook refused"
+# and when the prior hook passes, the gate still decides
+printf '#!/bin/sh\nexit 0\n' > .git/hooks/pre-commit.local
+chmod +x .git/hooks/pre-commit.local
+cat > fresh2.py <<'PY'
+def quiet():
+    try:
+        return 1 / 0
+    except ZeroDivisionError:
+        pass
+PY
+git add fresh2.py
+OUT=$(git commit -m "poison with a passing prior hook" 2>&1)
+RC=$?
+[ "$RC" -ne 0 ] && ok "a passing prior hook does not disable the gate" \
+                || bad "the gate let a swallow through when a prior hook passed"
+git reset -q fresh2.py && rm -f fresh2.py
+rm -f .git/hooks/pre-commit.local
+
+# ------------------------------- 5b. a staged vendored file is not ours to check
+mkdir -p .venv/lib
+cat > .venv/lib/vendored.py <<'PY'
+def quiet():
+    try:
+        return 1 / 0
+    except ZeroDivisionError:
+        pass
+PY
+git add -f .venv/lib/vendored.py
+OUT=$(git commit -m "a vendored file with a swallow" 2>&1)
+RC=$?
+[ "$RC" -eq 0 ] && ok "a swallow inside .venv does not block a commit" \
+                || { bad "a vendored swallow blocked the commit (exit $RC)"; say "$OUT"; }
+assert_contains "not ours to check" "$OUT" "and the run says it skipped the vendored file"
+rm -rf .venv
+
+# ------------------------- 3c. the accepted forms: a handler that records is clean
+# The other half of case 1. A ban that only ever refuses is a ban nobody can satisfy, so
+# each form the finding names as accepted is staged here and the commit has to land.
+git reset -q; git checkout -q -- .
+cat > records.py <<'PY'
+import sys
+
+
+def log(message):
+    print(message, file=sys.stderr)
+
+
+def logs_the_outcome(path):
+    try:
+        return open(path).read()
+    except OSError as exc:
+        log(f"could not read {path}: {exc}")
+
+
+def re_raises(path):
+    try:
+        return open(path).read()
+    except OSError:
+        raise
+
+
+def returns_the_outcome(path):
+    try:
+        return open(path).read()
+    except OSError:
+        return None
+PY
+git add records.py
+OUT=$("$HOME/.hermes/bin/code-guard" --staged --severity blocking 2>&1)
+RC=$?
+[ "$RC" -eq 0 ] && ok "a handler that logs, re-raises or returns is not a swallow (exit 0)" \
+                || { bad "the accepted forms were flagged (exit $RC)"; say "$OUT"; }
+assert_contains "clean" "$OUT" "and the run says clean"
+case "$OUT" in
+    *silent-swallow*) bad "an accepted form was reported as silent-swallow" ;;
+    *)                ok "no silent-swallow finding on any accepted form" ;;
+esac
+BEFORE=$(git rev-parse HEAD)
+OUT=$(git commit -m "record the outcome in each handler" 2>&1)
+RC=$?
+AFTER=$(git rev-parse HEAD)
+[ "$RC" -eq 0 ] && [ "$BEFORE" != "$AFTER" ] \
+    && ok "the commit lands, so the accepted forms are usable" \
+    || { bad "the accepted forms were blocked (exit $RC)"; say "$OUT"; }
+rm -f records.py
+
+# ------------------------------------------------- 6. the gate is in every repo
+OUT=$("$INSTALL" --check 2>&1)
+RC=$?
+[ "$RC" -eq 0 ] && ok "code-guard-hook-install --check: no drift across the declared repos" \
+                || { bad "--check reports drift (exit $RC)"; say "$OUT"; }
+assert_contains "no drift" "$OUT" "--check says so in words"
+N=$(printf '%s\n' "$OUT" | grep -c '^ok    /')
+[ "$N" -ge 9 ] && ok "$N repos carry the identical stub" \
+               || bad "only $N repos reported clean, expected at least 9"
+
+printf '\nprove-silent-swallow: %s passed, %s FAILED\n' "$PASSED" "$FAILED"
+[ "$FAILED" -eq 0 ] || exit 1
+exit 0

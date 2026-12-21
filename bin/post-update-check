@@ -1,0 +1,520 @@
+#!/bin/bash
+# post-update-check — run this right after `hermes update`. Exits non-zero and prints
+# exactly which bespoke surface broke. Every line is a live probe, not a config read:
+# a check that only reads config cannot tell you the thing stopped working.
+#
+# WHY: the update replaces Hermes core but restores none of the hand-built layer —
+# the :8420 embedding-key failover, the Gemini aux rail, our plugins, the dashboard
+# he actually chats in. Each of those fails SILENTLY when it breaks (aux falls back,
+# preload skips, plugin drops a tool), so this script is the alarm.
+#
+# FIRED BY com.hermes.update-watch when the checkout's version changes — he should
+# never have to remember it. Run by hand only when re-checking after a fix.
+#
+# USAGE:  post-update-check            # everything
+#         post-update-check --deep     # also makes a real paid call through the Gemini rail
+set -uo pipefail
+DEEP=0; [ "${1:-}" = "--deep" ] && DEEP=1
+FAIL=0; WARN=0
+ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
+bad()  { printf '  \033[31m✗ %s\033[0m\n' "$*"; FAIL=$((FAIL+1)); }
+warn() { printf '  \033[33m! %s\033[0m\n' "$*"; WARN=$((WARN+1)); }
+sect() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+# Any HTTP answer proves the listener is alive; 401/404/302 are all "up".
+http_up() { c=$(curl -s -o /dev/null -m 3 -w '%{http_code}' "http://127.0.0.1:$1/" 2>/dev/null); [ -n "$c" ] && [ "$c" != "000" ]; }
+
+# Run a command under a wall-clock bound WITHOUT gtimeout. A Homebrew `timeout`
+# becomes the macOS "responsible process" for everything it launches, and TCC then
+# denies Calendar and Full-Disk access to its descendants — the grant is stripped
+# silently. Measured 2026-12-12: `timeout 60 canary` failed its calendar probe in
+# the same launchd job where the unwrapped canary passed, one minute apart. Bound
+# it in bash instead, so the command stays our direct child and the responsible
+# process never changes.
+bounded() {  # bounded <secs> <cmd...>
+  local secs=$1; shift
+  local out rc pid wd
+  out=$(mktemp "${TMPDIR:-/tmp}/bounded.XXXXXX") || return 1
+  "$@" >"$out" 2>&1 & pid=$!
+  # The watchdog's own stdout must not be the pipe: a `sleep` holding the write end
+  # keeps $(...) waiting for EOF long after the command returned.
+  ( sleep "$secs"; kill -9 "$pid" 2>/dev/null ) >/dev/null 2>&1 & wd=$!
+  wait "$pid"; rc=$?
+  kill "$wd" 2>/dev/null; wait "$wd" 2>/dev/null
+  cat "$out"; rm -f "$out"
+  return "$rc"
+}
+
+H="$HOME/.hermes"
+
+sect "0. Is the running fleet on this checkout?"
+# The update moves the checkout; the services keep serving the modules they loaded at
+# start. That gap is invisible unless you compare process start time to the checkout's
+# mtime — the machine sat on v0.23.6 modules for two days after moving to v1.0.0.
+FLEET=$(python3 - "$H" <<'EOF'
+import subprocess, sys, os, datetime
+H = sys.argv[1]
+ck = os.stat(f"{H}/hermes-agent/package.json").st_mtime
+def started(pat):
+    out = []
+    for p in subprocess.run(["pgrep", "-f", pat], capture_output=True, text=True).stdout.split():
+        s = subprocess.run(["ps", "-o", "lstart=", "-p", p], capture_output=True, text=True).stdout.strip()
+        if not s:
+            continue
+        try:
+            dt = datetime.datetime.strptime(" ".join(s.split()), "%a %b %d %H:%M:%S %Y")
+        except ValueError:
+            continue
+        out.append((p, dt.timestamp()))
+    return out
+for label, pat in (("gateway", "hermes gateway run --external-supervisor"),
+                   ("dashboard", "hermes dashboard")):
+    procs = started(pat)
+    if not procs:
+        print(f"absent|{label}")
+        continue
+    pid, st = procs[0]
+    if st < ck:
+        print("stale|%s (pid %s) started %s — checkout changed %s" % (
+            label, pid,
+            datetime.datetime.fromtimestamp(st).strftime("%b %d %H:%M"),
+            datetime.datetime.fromtimestamp(ck).strftime("%b %d %H:%M")))
+    else:
+        print(f"ok|{label} (pid {pid}) started after the checkout")
+EOF
+)
+while IFS='|' read -r kind msg; do
+  [ -z "$kind" ] && continue
+  case "$kind" in
+    ok)     ok "$msg" ;;
+    stale)  bad "$msg — serving pre-update modules. Fix: hermes gateway restart" ;;
+    absent) if http_up 9119 2>/dev/null; then ok "$msg is not a separate process (:9119 is served by the webui)"
+            else warn "$msg is not running" ; fi ;;
+  esac
+done <<< "$FLEET"
+
+sect "1. Version and tree"
+V=$($H/bin/timeout 60 hermes --version 2>&1 | grep -m1 -E "Hermes Agent v" )
+echo "  $V"
+CLEAN_LIST=$(cd "$H/hermes-agent" && git status --porcelain | grep -v '^??' | awk '{print $NF}')
+CLEAN=$(printf '%s\n' "$CLEAN_LIST" | grep -c . || true)
+if [ "$CLEAN" -eq 0 ]; then
+  ok "no tracked local modifications"
+else
+  # A modified tracked file is only alarming if nothing accounts for it. Our bespoke
+  # changes live in the patch series, and each patch names the file and the exact text
+  # it puts there — so a file that carries its patch's needle is a restoration, not a
+  # casualty of the update. Naming the difference matters: the alarming line and the
+  # expected line used to be the same line, and a check that cries wolf on every run
+  # trains the reader to skip it.
+  explained=0; unexplained=""; explained_by=""
+  for f in $CLEAN_LIST; do
+    hit=""
+    for p in "$H"/patches/*.patch; do
+      [ -f "$p" ] || continue
+      # One patch may touch several files, so membership is the diff header, not the
+      # marker. Whether the patch is actually applied is 1b's job, with the marker.
+      grep -qF -- "diff --git a/$f b/$f" "$p" 2>/dev/null || continue
+      hit=$(basename "$p"); break
+    done
+    if [ -n "$hit" ]; then
+      explained=$(( explained + 1 ))
+      case " $explained_by " in *" $hit "*) ;; *) explained_by="$explained_by $hit" ;; esac
+    else
+      unexplained="$unexplained $f"
+    fi
+  done
+  if [ -z "$unexplained" ]; then
+    ok "$explained tracked file(s) modified — all of them belong to the patch series ($(echo $explained_by | tr ' ' ',' | sed 's/,$//'))"
+  else
+    bad "modified and NOT explained by any patch:$unexplained — the update may have stashed your edits"
+  fi
+fi
+
+sect "1b. Re-apply our patches to the new checkout"
+# The cron-runner fix lives as a patch on top of upstream, not in upstream. If it
+# is dropped by the update, or the applier itself goes missing, the briefing goes
+# back to inventing sentences and nothing else in this script would notice. A
+# missing applier is REPORTED, never skipped: silence here is the failure mode.
+AP="$H/scripts/apply-local-patches.sh"
+if [ ! -e "$AP" ]; then
+  warn "no $AP — nothing re-applies the local patches after an update (the briefing cron fix is unprotected)"
+elif [ ! -x "$AP" ]; then
+  bad "$AP exists but is not executable — chmod +x it, or the patches are never applied"
+else
+  APOUT=$("$H/bin/timeout" 120 "$AP" 2>&1); APRC=$?
+  if [ $APRC -eq 0 ]; then
+    ok "local patches re-applied: $(printf '%s' "$APOUT" | tail -1 | cut -c1-140)"
+  else
+    bad "apply-local-patches FAILED rc=$APRC: $(printf '%s' "$APOUT" | tail -3 | tr '\n' ';' | cut -c1-240)"
+  fi
+fi
+
+sect "2. Memory gateway :8420 and the embedding-key failover"
+curl -sf -m 5 http://127.0.0.1:8420/health >/dev/null && ok ":8420 answers /health" || bad ":8420 is DOWN (launchctl kickstart -k gui/\$(id -u)/com.hermes.tencentdb-gateway)"
+GW=$(pgrep -f "tsx src/gateway/server.ts" | tr '\n' ' ')
+MARK=""
+for _f in "$H"/run/embed-failover/*.json; do
+  [ -e "$_f" ] || continue
+  _m=${_f##*/}; MARK="$MARK ${_m%.json}"
+done
+HIT=0
+for p in $GW; do for m in $MARK; do [ "$p" = "$m" ] && HIT=1; done; done
+if [ "$HIT" = 1 ]; then ok "failover preload LOADED (marker for live pid: $(echo $GW | cut -d' ' -f1))"
+else bad "failover preload NOT LOADED — the key-2 429 fallback is dead. Check NODE_OPTIONS in ~/.hermes/scripts/start-tencentdb-gateway.sh, then kickstart the service"; fi
+# A marker proves the preload is installed, not that embeddings work. This spends one
+# free-tier request to prove the key, the model and the network end to end.
+EMB=$(python3 - "$H/.env" <<'EOF'
+import json, re, sys, urllib.request, urllib.error
+env = {}
+for line in open(sys.argv[1], errors="replace"):
+    m = re.match(r'^([A-Z0-9_]+)=(.*)$', line.strip())
+    if m:
+        env[m.group(1)] = m.group(2).strip().strip('"').strip("'")
+key = env.get("GEMINI_API_KEY", "")
+if not key:
+    print("no GEMINI_API_KEY in .env"); raise SystemExit
+body = json.dumps({"model": "gemini-embedding-001", "input": ["post-update-check probe"],
+                   "dimensions": 2048}).encode()
+req = urllib.request.Request(
+    "https://generativelanguage.googleapis.com/v1beta/openai/embeddings", data=body,
+    method="POST", headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+try:
+    with urllib.request.urlopen(req, timeout=45) as r:
+        d = json.loads(r.read())
+    print(f"{len(d['data'][0]['embedding'])} dims")
+except urllib.error.HTTPError as e:
+    print(f"HTTP {e.code}: {e.read().decode(errors='replace')[:120]}")
+except Exception as e:
+    print(f"{type(e).__name__}: {str(e)[:120]}")
+EOF
+)
+case "$EMB" in
+  "2048 dims") ok "live embedding call answered ($EMB, primary key)" ;;
+  *"HTTP 429"*) warn "primary embedding key is over quota ($EMB) — that is a quota condition, not a broken rail: every store embedding now rides GEMINI_API_KEY_2 through the preload above. Prove the store still answers with the memory canary in section 7b (hybrid results), never with this line" ;;
+  *) bad "live embedding call FAILED: $EMB" ;;
+esac
+
+sect "3. Aux rail (v1.0.0 moved the gemini provider into a plugin)"
+# The rail's design changed on purpose on 2026-12-14: every aux slot moved to
+# openrouter/z-ai/glm-5.3-flash for cost, and gemini left the chat and aux chains.
+# So assert the design that exists — which providers the slots actually use, and
+# that each one is a provider the CLI knows — not a stale "some slot says gemini".
+# A check that tests a thing nobody does keeps passing after a real regression.
+AUX=$(python3 - "$H/config.yaml" <<'EOF'
+import sys
+try:
+    import yaml
+except ImportError:
+    sys.exit(0)
+c = yaml.safe_load(open(sys.argv[1])) or {}
+prov = {}
+for slot, spec in (c.get("auxiliary") or {}).items():
+    if isinstance(spec, dict):
+        prov.setdefault(str(spec.get("provider") or "unset"), []).append(slot)
+print(" ".join(f"{p}({len(v)})" for p, v in sorted(prov.items())))
+EOF
+)
+[ -n "$AUX" ] && ok "aux rail providers: $AUX" || warn "no auxiliary.* slots in config.yaml"
+GP=$($H/hermes-agent/venv/bin/python -c "
+import sys; sys.path.insert(0, '$H/hermes-agent')
+try:
+    from providers import get_provider_profile
+    p = get_provider_profile('gemini')
+    print(p.name if p else '')
+except Exception:
+    print('')" 2>/dev/null)
+[ -n "$GP" ] && ok "google provider plugin present: $GP" || bad "google provider plugin MISSING — gemini calls will fail or fall to OpenRouter. Fix: hermes plugins install google"
+if [ "$DEEP" = 1 ]; then
+  # A real completion on the aux rail's own endpoint, model and key. `hermes -z
+  # --provider gemini` is not a reliable probe (it fails on CLI flag shape); this is
+  # the same OpenAI-compatible call the provider makes.
+  GO=$("$H/hermes-agent/venv/bin/python" - "$H" <<'PYEOF'
+import json, re, sys, urllib.request, urllib.error
+H = sys.argv[1]
+env = {}
+for line in open(f"{H}/.env", errors="replace"):
+    m = re.match(r'^([A-Z0-9_]+)=(.*)$', line.strip())
+    if m: env[m.group(1)] = m.group(2).strip().strip('"').strip("'")
+key = env.get("GEMINI_API_KEY", "")
+if not key:
+    print("no GEMINI_API_KEY"); raise SystemExit
+body = json.dumps({"model": "gemini-3.1-flash-lite",
+                   "messages": [{"role": "user", "content": "Reply with exactly: RAIL-OK"}],
+                   "max_tokens": 20}).encode()
+req = urllib.request.Request(
+    "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", data=body,
+    method="POST", headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+try:
+    with urllib.request.urlopen(req, timeout=45) as r:
+        d = json.loads(r.read())
+    msg = d["choices"][0]["message"]
+    print((msg.get("content") or msg.get("reasoning_content") or "").strip()[:40])
+except urllib.error.HTTPError as e:
+    print(f"HTTP {e.code}: {e.read().decode(errors='replace')[:120]}")
+except Exception as e:
+    print(f"{type(e).__name__}: {str(e)[:120]}")
+PYEOF
+)
+  case "$GO" in *RAIL-OK*) ok "live gemini completion on the aux endpoint answered";;
+                *"HTTP 429"*) warn "live gemini completion hit the primary key's quota ($GO) — a quota condition, not a config break; the provider plugin and the endpoint are proven by the two lines above";;
+                *) bad "live gemini completion failed: $GO" ;; esac
+fi
+
+sect "4. Config the update could have migrated"
+for k in model.default dashboard.sessions; do
+  v=$($H/bin/timeout 60 hermes config get "$k" 2>/dev/null | tail -1 | sed 's/^ *//')
+  [ -n "$v" ] && ok "$k = $v" || bad "$k is unset"
+done
+FB=$(python3 - "$H/config.yaml" <<'EOF'
+import sys
+try: import yaml
+except ImportError: sys.exit(0)
+c = yaml.safe_load(open(sys.argv[1])) or {}
+print(len(c.get("fallback_providers") or []))
+EOF
+)
+[ "${FB:-0}" -ge 1 ] && ok "fallback_providers: $FB configured" || warn "fallback_providers empty — the model chain has no backup"
+
+sect "5. Our plugins (each one is hand-built and silently degrades)"
+for p in camofox conduit_push hermes-session-reset-policy memory-dream-guard memory_tencentdb web-trafilatura; do
+  S=$($H/bin/timeout 90 hermes plugins list --json 2>/dev/null | python3 -c "
+import sys, json
+try: d = json.load(sys.stdin)
+except Exception: sys.exit(0)
+rows = d if isinstance(d, list) else d.get('plugins', [])
+print(next((p.get('status') for p in rows if str(p.get('name','')) == '$p'), 'absent'))")
+  case "$S" in enabled) ok "$p enabled";; *) bad "$p is $S";; esac
+done
+OFF=$($H/bin/timeout 90 hermes plugins list --json 2>/dev/null | python3 -c "
+import sys, json
+try: d = json.load(sys.stdin)
+except Exception: sys.exit(0)
+rows = d if isinstance(d, list) else d.get('plugins', [])
+print(next((p.get('status') for p in rows if p.get('name') == 'hermex-push'), 'absent'))")
+[ "$OFF" = "disabled" ] && ok "hermex-push still disabled (double-notification bug stays dead)" || bad "hermex-push is $OFF — run: hermes plugins disable hermex-push"
+
+sect "5b. Web extraction end to end (plugin lives outside the checkout)"
+# The plugin moved from the install tree to ~/.hermes/plugins/web-trafilatura and its
+# module path changed with it. Being *discovered* by the plugin manager is not the same
+# as importing cleanly from the flat path and answering a real request — so this loads
+# it in a fresh interpreter, calls the real register() contract, and extracts a live page.
+TR=$(env -u PYTHONPATH "$H/hermes-agent/venv/bin/python" - "$H" <<'PYEOF'
+import importlib.util, sys, traceback
+H = sys.argv[1]
+sys.path.insert(0, f"{H}/hermes-agent")
+d = f"{H}/plugins/web-trafilatura"
+try:
+    spec = importlib.util.spec_from_file_location("web_trafilatura", f"{d}/__init__.py",
+                                                  submodule_search_locations=[d])
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["web_trafilatura"] = mod
+    spec.loader.exec_module(mod)
+except Exception as e:
+    print(f"IMPORT-FAIL {type(e).__name__}: {str(e)[:140]}")
+    raise SystemExit
+
+class Ctx:
+    def __init__(self): self.provider = None
+    def register_web_search_provider(self, p): self.provider = p
+    def __getattr__(self, name): return lambda *a, **k: None
+
+ctx = Ctx()
+try:
+    mod.register(ctx)
+except Exception as e:
+    print(f"REGISTER-FAIL {type(e).__name__}: {str(e)[:140]}")
+    raise SystemExit
+if ctx.provider is None:
+    print("REGISTER-FAIL register() did not register a provider")
+    raise SystemExit
+
+p = ctx.provider
+if not p.is_available():
+    print("UNAVAILABLE trafilatura package not importable")
+    raise SystemExit
+try:
+    r = p.extract(["https://example.com"])[0]
+except Exception as e:
+    print(f"EXTRACT-RAISE {type(e).__name__}: {str(e)[:140]}")
+    raise SystemExit
+if r.get("error"):
+    print(f"EXTRACT-ERROR {str(r['error'])[:140]}")
+else:
+    print(f"OK {r.get('title','')}|{len(r.get('content') or '')}")
+PYEOF
+)
+case "$TR" in
+  OK*)
+    CH=${TR#OK }; CH=${CH#*|}
+    if [ "${CH:-0}" -ge 50 ]; then ok "web-trafilatura: imported from the flat path, registered, extracted $CH chars"
+    else bad "web-trafilatura extracted only ${CH} chars — empty body is the silent failure"; fi ;;
+  *) bad "web-trafilatura: $TR" ;;
+esac
+
+sect "6. Bespoke scripts (the layer an update restores none of)"
+MISS=""; N=0
+for f in scripts/gen-architecture.py scripts/start-tencentdb-gateway.sh \
+         scripts/tencentdb-embed-failover.mjs scripts/llm-router.py scripts/drift-check \
+         scripts/arch-watch.sh scripts/update-watch.sh scripts/notify.sh \
+         bin/post-update-check bin/timeout bin/mac-banner; do
+  N=$((N+1)); [ -s "$H/$f" ] || MISS="$MISS $f"
+done
+[ -z "$MISS" ] && ok "$N bespoke scripts present and non-empty" || bad "missing or empty:$MISS"
+
+sect "7. Services he depends on"
+for port in 8642 9119 8787 9377 8080; do
+  http_up "$port" && ok ":$port up" || warn ":$port not answering"
+done
+curl -sf -m 3 http://127.0.0.1:8430/health >/dev/null 2>&1 && ok ":8430 llm-router up" || warn ":8430 llm-router not answering"
+
+sect "7b. Semantic canaries — does it work, not just answer"
+# The CMDB answers "is the port up". The briefing failed at 17:57 with every port
+# up, so section 7 above could not tell anyone anything. This asks whether each
+# feature does its job: the data step produces a calendar line, the memory
+# gateway returns scored results from the vector path, the browser returns a real
+# page title. Every probe is a live request through the real path.
+CN="$H/bin/canary"
+if [ ! -x "$CN" ]; then
+  bad "canary is missing or not executable at $CN — nothing is checking that the features work"
+else
+  # NOT wrapped in timeout: see bounded() above — gtimeout strips the TCC grant.
+  CNOUT=$(bounded 60 "$CN"); CNRC=$?
+  NAMED=0; UNCHECKED=0
+  while IFS= read -r line; do
+    case "$line" in
+      *"✓"*) ok   "$(printf '%s' "$line" | sed 's/^ *//; s/^✓ //')" ;;
+      *"✗"*) NAMED=$((NAMED + 1)); bad "$(printf '%s' "$line" | sed 's/^ *//; s/^✗ //')" ;;
+      *"?"*) UNCHECKED=$((UNCHECKED + 1)); warn "$(printf '%s' "$line" | sed 's/^ *//; s/^? //')" ;;
+    esac
+  done <<< "$CNOUT"
+  # Exit 1 with nothing named means the canary itself broke; that must not pass as
+  # "no news". Exit 3 with ? lines is the honest third state — the probe could not
+  # look, which is neither green nor broken, and it is reported as a warning.
+  if [ "$CNRC" -ne 0 ] && [ "$NAMED" -eq 0 ] && [ "$UNCHECKED" -eq 0 ]; then
+    bad "canary exited $CNRC and named no probe: $(printf '%s' "$CNOUT" | tail -2 | tr '\n' ' ' | cut -c1-240)"
+  fi
+fi
+
+sect "8. Cron across every profile"
+TOTAL=0
+for d in "$H" "$H"/profiles/*/; do
+  d="${d%/}"; f="$d/cron/jobs.json"; [ -f "$f" ] || continue
+  name=$([ "$d" = "$H" ] && echo default || basename "$d")
+  n=$(python3 -c "import json,sys; print(len(json.load(open(sys.argv[1])).get('jobs',[])))" "$f" 2>/dev/null || echo '?')
+  TOTAL=$((TOTAL + ${n:-0})); echo "  $name: $n job(s)"
+done
+[ "$TOTAL" -ge 1 ] && ok "$TOTAL cron job(s) readable across profiles" || bad "no cron jobs found anywhere — the roster was lost"
+
+sect "9. hermes doctor"
+$H/bin/timeout 300 hermes doctor >/tmp/post-update-doctor.log 2>&1
+RC=$?
+# A doctor run that dies early leaves a stub log; one retry before calling it a failure,
+# so a transient does not turn into a false alarm in the update notification.
+if [ $RC -ne 0 ] && [ "$(wc -c </tmp/post-update-doctor.log 2>/dev/null || echo 0)" -lt 200 ]; then
+  sleep 5
+  $H/bin/timeout 300 hermes doctor >/tmp/post-update-doctor.log 2>&1
+  RC=$?
+fi
+# doctor is ADVISORY: it nags about optional API keys this install deliberately does
+# not set, and it exits non-zero for that. Only a broken doctor is a failure — a
+# config nit must never block the restart decision or read as "the update broke".
+if [ $RC -eq 0 ]; then ok "doctor exit 0"
+elif grep -qiE "Traceback|command not found|No such file|ModuleNotFoundError" /tmp/post-update-doctor.log; then
+  bad "doctor itself is broken — read /tmp/post-update-doctor.log"
+elif [ ! -s /tmp/post-update-doctor.log ]; then
+  bad "doctor produced no output at all — the CLI may not be running"
+else
+  N=$(grep -oE "Found [0-9]+ issue" /tmp/post-update-doctor.log | grep -oE "[0-9]+" | head -1)
+  FIRST=$(grep -m1 -E "^  [0-9]+\. " /tmp/post-update-doctor.log | sed 's/^ *//')
+  warn "doctor: ${N:-?} issue(s) — ${FIRST:-see log} (advisory, not a gate)"
+fi
+
+sect "10. collapse this update's snapshots"
+# The updater writes a full uncompressed copy of every profile's state.db before it
+# runs, and never removes it — one update leaves about a gigabyte of duplicate
+# databases on disk forever. Once the fleet is serving the new checkout, that copy
+# has done its job: keep the compressed archive in ~/.hermes/backups, delete the tree.
+#
+# The gate is "the core surfaces answer", not "$FAIL is zero". A dirty checkout or an
+# advisory nit is not a failed update, and gating on those would mean the trees never
+# get cleaned on a machine that always carries local edits. A snapshot older than the
+# running state cannot roll it back anyway — the archive in backups/ is the real
+# rollback once new writes land.
+UP=0
+for port in 9119 8787 8420; do http_up $port && UP=$(( UP + 1 )); done
+if [ "$UP" -lt 3 ]; then
+  warn "snapshot trees left in place — only $UP/3 core surfaces answer; they are the rollback"
+else
+  [ "$FAIL" -ne 0 ] && printf '    (collapsing anyway: the fleet is serving this checkout; the ✗ lines above are not snapshot-blocking)\n'
+  COLLAPSED=0; SNAP_MB=0
+  while IFS= read -r tree; do
+    [ -n "$tree" ] || continue
+    base=$(basename "$tree")
+    snapdir=$(dirname "$tree")
+    owner=$(basename "$(dirname "$snapdir")")
+    if [ "$owner" = ".hermes" ]; then prof="default"; else prof="$owner"; fi
+    archive="$H/backups/state-snapshot-$prof-${base%%-pre-update}.tar.gz"
+    if ! gzip -t "$archive" 2>/dev/null; then
+      mkdir -p "$H/backups"
+      tar -czf "$archive" -C "$snapdir" "$base" 2>/dev/null
+      if ! gzip -t "$archive" 2>/dev/null; then
+        bad "could not archive $base — tree left in place, do not delete it by hand"
+        continue
+      fi
+    fi
+    before=$(df -k /System/Volumes/Data 2>/dev/null | awk 'NR==2{print $4}')
+    rm -rf "$tree"
+    after=$(df -k /System/Volumes/Data 2>/dev/null | awk 'NR==2{print $4}')
+    SNAP_MB=$(( SNAP_MB + (after - before) / 1024 ))
+    COLLAPSED=$(( COLLAPSED + 1 ))
+  done < <(find "$H/state-snapshots" "$H"/profiles/*/state-snapshots \
+                -maxdepth 1 -type d -name "*-pre-update" 2>/dev/null)
+  if [ "$COLLAPSED" -gt 0 ]; then
+    ok "$COLLAPSED snapshot tree(s) collapsed to archives — ${SNAP_MB} MB back"
+  else
+    ok "no pre-update snapshot trees waiting to be collapsed"
+  fi
+
+  # 10b. Retire the backups of updates that are now two generations old.
+  # A pre-update archive is the rollback for exactly one event, and once the fleet is
+  # serving a newer checkout it can no longer roll anything back — it is 700 MB of disk
+  # held by a decision already made. The newest one stays (it is the rollback for the
+  # install being checked); older ones go, and so do snapshot archives superseded by a
+  # newer generation of the same profile. Producer-side, because the updater that wrote
+  # them knew when they stopped being useful and a sweeper should never have to guess.
+  retired=0; retired_mb=0
+  newest_zip=$(ls -1t "$H"/backups/pre-update-*.zip 2>/dev/null | head -1)
+  for z in "$H"/backups/pre-update-*.zip; do
+    [ -f "$z" ] || continue
+    [ "$z" = "$newest_zip" ] && continue
+    sz=$(( $(stat -f %z "$z" 2>/dev/null || echo 0) / 1048576 ))
+    rm -f "$z" && { retired=$(( retired + 1 )); retired_mb=$(( retired_mb + sz )); }
+  done
+  for prof_snap in "$H"/backups/state-snapshot-*-[0-9]*.tar.gz; do
+    [ -f "$prof_snap" ] || continue
+    # Same profile and same generation position: the newest archive of that name wins.
+    stem=$(basename "$prof_snap" | sed 's/-[0-9]\{8\}-[0-9]\{6\}\.tar\.gz$//')
+    newest=$(ls -1t "$H"/backups/"$stem"-[0-9]*.tar.gz 2>/dev/null | head -1)
+    [ "$prof_snap" = "$newest" ] && continue
+    sz=$(( $(stat -f %z "$prof_snap" 2>/dev/null || echo 0) / 1048576 ))
+    rm -f "$prof_snap" && { retired=$(( retired + 1 )); retired_mb=$(( retired_mb + sz )); }
+  done
+  [ "$retired" -gt 0 ] && ok "retired $retired backup(s) from superseded updates — ${retired_mb} MB back"
+fi
+
+# Chat windows must never time out a draft: no clock-driven conversation
+# rotation, no forced re-login, and the composer writes typed text before the app
+# can be backgrounded away. `hermes update` restores core files, so this re-applies.
+if [ -x "$HOME/.hermes/bin/no-chat-timeout-guard" ]; then
+  sect "Chat windows never time out a draft"
+  if out=$("$HOME/.hermes/bin/no-chat-timeout-guard" 2>&1); then
+    ok "no timeout can drop typed text in any chat window"
+  else
+    printf '%s\n' "$out" | grep '✗' | while read -r l; do bad "$l"; done
+    bad "no-chat-timeout-guard could not repair every timeout"
+  fi
+fi
+
+printf '\n\033[1m%d failure(s), %d warning(s)\033[0m\n' "$FAIL" "$WARN"
+[ "$FAIL" -eq 0 ] || printf 'Fix the ✗ lines before trusting this install.\n'
+exit $(( FAIL > 0 ))

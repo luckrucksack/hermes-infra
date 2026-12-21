@@ -1,15 +1,23 @@
 model:
-  default: deepseek-v4-flash
-  provider: deepseek
+  aliases: {}
+  default: deepseek/deepseek-v4.1-flash-1017
+  provider: openrouter
   base_url: ''
-  aliases:
-    v4-pro: deepseek/deepseek-v4-pro
-    v4-flash: deepseek/deepseek-v4-flash
-fallback_providers: '[{"provider":"openrouter","model":"nvidia/nemotron-3-ultra-550b-a55b:free"}]'
+fallback_providers:
+  - provider: nous
+    model: upstage/solar-mini-4-5:free
+  - provider: gemini
+    model: gemini-3.1-flash-lite
+  - provider: nvidia
+    model: nvidia/nemotron-3.5-lightning-30b-a3b
+  - provider: openrouter
+    model: nvidia/nemotron-3.5-lightning:free
+  - provider: groq
+    model: openai/gpt-oss-120b
 toolsets:
-- hermes-cli
+  - hermes-cli
 agent:
-  max_turns: 60
+  max_turns: 120
   gateway_timeout: 1800
   restart_drain_timeout: 180
   api_max_retries: 3
@@ -25,17 +33,14 @@ agent:
   clarify_timeout: 1200
   gateway_notify_interval: 180
   gateway_auto_continue_freshness: 3600
-  image_input_mode: auto
-  disabled_toolsets: []
-  verbose: false
-  reasoning_effort: high
+  image_input_mode: native
+  disabled_toolsets:
+    - browser
   personalities:
-    surfer: Duuude! You're chatting with the chillest AI on the web, bro! Everything's
-      gonna be totally rad. I'll help you catch the gnarly waves of knowledge while
-      keeping things super chill. Cowabunga! 🤙
-    hype: YOOO LET'S GOOOO!!! 🔥🔥🔥 I am SO PUMPED to help you today! Every question
-      is AMAZING and we're gonna CRUSH IT together! This is gonna be LEGENDARY! ARE
-      YOU READY?! LET'S DO THIS! 💪😤🚀
+    hype: "YOOO LET'S GOOOO!!! 🔥🔥🔥 I am SO PUMPED to help you today! Every question is AMAZING and we're gonna CRUSH IT together! This is gonna be LEGENDARY! ARE YOU READY?! LET'S DO THIS! 💪😤🚀"
+    surfer: "Duuude! You're chatting with the chillest AI on the web, bro! Everything's gonna be totally rad. I'll help you catch the gnarly waves of knowledge while keeping things super chill. Cowabunga! 🤙"
+  reasoning_effort: high
+  verbose: false
 terminal:
   backend: local
   modal_mode: auto
@@ -46,11 +51,7 @@ terminal:
   home_mode: auto
   shell_init_files: []
   auto_source_bashrc: true
-  docker_image: nikolaik/python-nodejs:python3.11-nodejs20
   docker_forward_env: []
-  singularity_image: docker://nikolaik/python-nodejs:python3.11-nodejs20
-  modal_image: nikolaik/python-nodejs:python3.11-nodejs20
-  daytona_image: nikolaik/python-nodejs:python3.11-nodejs20
   container_cpu: 1
   container_memory: 5120
   container_disk: 51200
@@ -82,6 +83,8 @@ browser:
     adopt_existing_tab: false
     rewrite_loopback_urls: false
     loopback_host_alias: host.docker.internal
+  use_real_profile: true
+  executable_path: /Users/chriscoon/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing
 checkpoints:
   enabled: false
   max_snapshots: 20
@@ -110,14 +113,15 @@ tool_loop_guardrails:
     idempotent_no_progress: 5
 compression:
   enabled: true
-  threshold: 0.3
+  threshold: 0.05
   target_ratio: 0.1
   protect_last_n: 20
   hygiene_hard_message_limit: 5000
   protect_first_n: 3
   abort_on_summary_failure: false
   codex_gpt55_autoraise: true
-  in_place: false
+  in_place: true
+  proactive_prune_tokens: 48000
 prompt_caching:
   cache_ttl: 30m
 openrouter:
@@ -138,90 +142,258 @@ bedrock:
 auxiliary:
   vision:
     provider: openrouter
-    model: google/gemini-3-flash-preview
+    model: deepseek/deepseek-v4.1-flash
     base_url: ''
     api_key: ''
     timeout: 120
     download_timeout: 30
-  web_extract:
-    provider: auto
-    model: ''
-    base_url: ''
-    api_key: ''
-    timeout: 360
+    fallback_chain:
+      - provider: nous
+        model: upstage/solar-mini-4-5:free
+      - provider: gemini
+        model: gemini-3.1-flash-lite
+      - provider: nvidia
+        model: nvidia/nemotron-3.5-lightning-30b-a3b
+      - provider: openrouter
+        model: nvidia/nemotron-3.5-lightning:free
+      - provider: groq
+        model: openai/gpt-oss-120b
+    extra_body:
+      provider:
+        order:
+          - DeepInfra
+          - CoreWeave
+          - InferenceNet
+    reasoning_effort: none
   compression:
-    provider: auto
-    model: ''
+    provider: nous
+    model: upstage/solar-mini-4-5:free
     base_url: ''
     api_key: ''
     timeout: 120
+    fallback_chain:
+      - provider: nous
+        model: upstage/solar-mini-4-5:free
+      - provider: gemini
+        model: gemini-3.1-flash-lite
+      - provider: nvidia
+        model: nvidia/nemotron-3.5-lightning-30b-a3b
+      - provider: openrouter
+        model: nvidia/nemotron-3.5-lightning:free
+      - provider: groq
+        model: openai/gpt-oss-120b
+    reasoning_effort: none
   skills_hub:
-    provider: auto
-    model: ''
+    provider: openrouter
+    model: deepseek/deepseek-v4.1-flash
     base_url: ''
     api_key: ''
     timeout: 30
+    fallback_chain:
+      - provider: nous
+        model: upstage/solar-mini-4-5:free
+      - provider: gemini
+        model: gemini-3.1-flash-lite
+      - provider: nvidia
+        model: nvidia/nemotron-3.5-lightning-30b-a3b
+      - provider: openrouter
+        model: nvidia/nemotron-3.5-lightning:free
+      - provider: groq
+        model: openai/gpt-oss-120b
   approval:
-    provider: auto
-    model: ''
+    provider: openrouter
+    model: deepseek/deepseek-v4.1-flash
     base_url: ''
     api_key: ''
     timeout: 30
+    fallback_chain:
+      - provider: nous
+        model: upstage/solar-mini-4-5:free
+      - provider: gemini
+        model: gemini-3.1-flash-lite
+      - provider: nvidia
+        model: nvidia/nemotron-3.5-lightning-30b-a3b
+      - provider: openrouter
+        model: nvidia/nemotron-3.5-lightning:free
+      - provider: groq
+        model: openai/gpt-oss-120b
   mcp:
-    provider: auto
-    model: ''
+    provider: openrouter
+    model: deepseek/deepseek-v4.1-flash
     base_url: ''
     api_key: ''
     timeout: 30
+    fallback_chain:
+      - provider: nous
+        model: upstage/solar-mini-4-5:free
+      - provider: gemini
+        model: gemini-3.1-flash-lite
+      - provider: nvidia
+        model: nvidia/nemotron-3.5-lightning-30b-a3b
+      - provider: openrouter
+        model: nvidia/nemotron-3.5-lightning:free
+      - provider: groq
+        model: openai/gpt-oss-120b
   title_generation:
-    provider: auto
-    model: ''
+    provider: nous
+    model: upstage/solar-mini-4-5:free
     base_url: ''
     api_key: ''
     timeout: 30
     language: ''
+    fallback_chain:
+      - provider: nous
+        model: upstage/solar-mini-4-5:free
+      - provider: gemini
+        model: gemini-3.1-flash-lite
+      - provider: nvidia
+        model: nvidia/nemotron-3.5-lightning-30b-a3b
+      - provider: openrouter
+        model: nvidia/nemotron-3.5-lightning:free
+      - provider: groq
+        model: openai/gpt-oss-120b
+    reasoning_effort: none
   tts_audio_tags:
-    provider: auto
-    model: ''
+    provider: openrouter
+    model: deepseek/deepseek-v4.1-flash
     base_url: ''
     api_key: ''
     timeout: 30
+    fallback_chain:
+      - provider: nous
+        model: upstage/solar-mini-4-5:free
+      - provider: gemini
+        model: gemini-3.1-flash-lite
+      - provider: nvidia
+        model: nvidia/nemotron-3.5-lightning-30b-a3b
+      - provider: openrouter
+        model: nvidia/nemotron-3.5-lightning:free
+      - provider: groq
+        model: openai/gpt-oss-120b
   triage_specifier:
-    provider: auto
-    model: ''
+    provider: openrouter
+    model: deepseek/deepseek-v4.1-flash
     base_url: ''
     api_key: ''
     timeout: 120
+    fallback_chain:
+      - provider: nous
+        model: upstage/solar-mini-4-5:free
+      - provider: gemini
+        model: gemini-3.1-flash-lite
+      - provider: nvidia
+        model: nvidia/nemotron-3.5-lightning-30b-a3b
+      - provider: openrouter
+        model: nvidia/nemotron-3.5-lightning:free
+      - provider: groq
+        model: openai/gpt-oss-120b
   kanban_decomposer:
-    provider: auto
-    model: ''
+    provider: openrouter
+    model: deepseek/deepseek-v4.1-flash
     base_url: ''
     api_key: ''
     timeout: 180
+    fallback_chain:
+      - provider: nous
+        model: upstage/solar-mini-4-5:free
+      - provider: gemini
+        model: gemini-3.1-flash-lite
+      - provider: nvidia
+        model: nvidia/nemotron-3.5-lightning-30b-a3b
+      - provider: openrouter
+        model: nvidia/nemotron-3.5-lightning:free
+      - provider: groq
+        model: openai/gpt-oss-120b
   profile_describer:
-    provider: auto
-    model: ''
+    provider: openrouter
+    model: deepseek/deepseek-v4.1-flash
     base_url: ''
     api_key: ''
     timeout: 60
+    fallback_chain:
+      - provider: nous
+        model: upstage/solar-mini-4-5:free
+      - provider: gemini
+        model: gemini-3.1-flash-lite
+      - provider: nvidia
+        model: nvidia/nemotron-3.5-lightning-30b-a3b
+      - provider: openrouter
+        model: nvidia/nemotron-3.5-lightning:free
+      - provider: groq
+        model: openai/gpt-oss-120b
   curator:
-    provider: auto
-    model: ''
+    provider: openrouter
+    model: deepseek/deepseek-v4.1-flash
     base_url: ''
     api_key: ''
     timeout: 600
+    fallback_chain:
+      - provider: nous
+        model: upstage/solar-mini-4-5:free
+      - provider: gemini
+        model: gemini-3.1-flash-lite
+      - provider: nvidia
+        model: nvidia/nemotron-3.5-lightning-30b-a3b
+      - provider: openrouter
+        model: nvidia/nemotron-3.5-lightning:free
+      - provider: groq
+        model: openai/gpt-oss-120b
   monitor:
-    provider: auto
-    model: ''
-    base_url: ''
-    api_key: ''
-    timeout: 60
+    provider: openrouter
+    model: deepseek/deepseek-v4.1-flash
+    fallback_chain:
+      - provider: nous
+        model: upstage/solar-mini-4-5:free
+      - provider: gemini
+        model: gemini-3.1-flash-lite
+      - provider: nvidia
+        model: nvidia/nemotron-3.5-lightning-30b-a3b
+      - provider: openrouter
+        model: nvidia/nemotron-3.5-lightning:free
+      - provider: groq
+        model: openai/gpt-oss-120b
   background_review:
-    provider: auto
-    model: ''
+    provider: nous
+    model: upstage/solar-mini-4-5:free
     base_url: ''
     api_key: ''
     timeout: 120
+    enabled: false
+    fallback_chain:
+      - provider: nous
+        model: upstage/solar-mini-4-5:free
+      - provider: gemini
+        model: gemini-3.1-flash-lite
+      - provider: nvidia
+        model: nvidia/nemotron-3.5-lightning-30b-a3b
+      - provider: openrouter
+        model: nvidia/nemotron-3.5-lightning:free
+      - provider: groq
+        model: openai/gpt-oss-120b
+    extra_body:
+      provider:
+        order:
+          - DeepInfra
+          - CoreWeave
+          - InferenceNet
+    reasoning_effort: none
+  web_extract:
+    api_key: ''
+    base_url: ''
+    model: 'deepseek/deepseek-v4.1-flash'
+    provider: openrouter
+    timeout: 360
+    fallback_chain:
+      - provider: nous
+        model: upstage/solar-mini-4-5:free
+      - provider: gemini
+        model: gemini-3.1-flash-lite
+      - provider: nvidia
+        model: nvidia/nemotron-3.5-lightning-30b-a3b
+      - provider: openrouter
+        model: nvidia/nemotron-3.5-lightning:free
+      - provider: groq
+        model: openai/gpt-oss-120b
 display:
   compact: false
   personality: ''
@@ -239,6 +411,14 @@ display:
   show_reasoning: false
   reasoning_full: false
   memory_notifications: 'on'
+  background_process_notifications: concise
+  # macOS banners from the fleet's own scripts (arch-watch, update-watch,
+  # event-notify, disk-guard, notify-push). He reads on his phone; a banner on
+  # the Mac interrupts the desk and says nothing the phone path does not. 'off'
+  # suppresses every banner except the forced last-resort one disk-guard posts
+  # when the phone relay refused a low-space alert. 'on' restores them all.
+  # Enforced by ~/.hermes/bin/mac-banner, the single place a banner is posted.
+  mac_notifications: 'off'
   streaming: true
   timestamps: false
   final_response_markdown: strip
@@ -270,12 +450,13 @@ display:
   runtime_footer:
     enabled: false
     fields:
-    - model
-    - context_pct
-    - cwd
+      - model
+      - context_pct
+      - cwd
   copy_shortcut: auto
   tool_progress: false
-  background_process_notifications: all
+  in_app_tips: false
+  in_app_tours: false
 dashboard:
   theme: neon-glass
   show_token_analytics: false
@@ -284,14 +465,17 @@ dashboard:
     portal_url: ''
   basic_auth:
     username: admin
-    password_hash: ''
-    secret: ''
-    session_ttl_seconds: 86400
+    password_hash: REDACTED-in-mirror
+    secret: REDACTED-in-mirror
+    session_ttl_seconds: 34560000
   public_url: ''
+  sessions: legacy
+  ws_orphan_reap_grace_s: 0
+  startup_orphan_sweep: false
 privacy:
   redact_pii: false
 tts:
-  provider: edge
+  provider: openrouter
   edge:
     voice: en-US-AriaNeural
   elevenlabs:
@@ -300,11 +484,6 @@ tts:
   openai:
     model: gpt-4o-mini-tts
     voice: alloy
-  gemini:
-    model: gemini-2.5-flash-preview-tts
-    voice: Kore
-    audio_tags: false
-    persona_prompt_file: ''
   xai:
     voice_id: eve
     language: en
@@ -320,12 +499,17 @@ tts:
     device: cpu
   piper:
     voice: en_US-lessac-medium
+  model: deepseek/deepseek-v4.1-flash
+  base_url: ''
+  api_key: ''
+  timeout: 60
 stt:
   enabled: true
-  provider: local
   local:
-    model: base
+    model: medium
     language: ''
+    initial_prompt: Hermes, SearXNG, Tailscale, Foundry, OpenCode, SSDI, DeepSeek, OpenRouter, launchd, camofox, webui, DeepInfra.
+    unload_after_idle_seconds: 600
   openai:
     model: whisper-1
   mistral:
@@ -335,6 +519,13 @@ stt:
     language_code: ''
     tag_audio_events: false
     diarize: false
+  provider: metal
+  providers:
+    metal:
+      type: command
+      command: /Users/chriscoon/.hermes/bin/hermes-voice-stt {input_path} {output_path} {language}
+      timeout: 300
+      language: en
 voice:
   record_key: ctrl+b
   max_recording_seconds: 120
@@ -342,6 +533,7 @@ voice:
   beep_enabled: true
   silence_threshold: 200
   silence_duration: 3.0
+  voice_chat_mode: chained
 human_delay:
   mode: 'off'
   min_ms: 800
@@ -352,10 +544,10 @@ memory:
   memory_enabled: true
   user_profile_enabled: true
   write_approval: false
-  memory_char_limit: 2200
-  user_char_limit: 1375
-  provider: memory_tencentdb
+  memory_char_limit: 3000
+  user_char_limit: 1800
   nudge_interval: 10
+  provider: memory_tencentdb
   flush_min_turns: 6
 delegation:
   model: ''
@@ -364,10 +556,9 @@ delegation:
   api_key: ''
   api_mode: ''
   inherit_mcp_toolsets: true
-  max_iterations: 50
   child_timeout_seconds: 0
   reasoning_effort: ''
-  max_concurrent_children: 3
+  max_concurrent_children: 10
   max_spawn_depth: 1
   orchestrator_enabled: true
   subagent_auto_approve: true
@@ -383,15 +574,32 @@ skills:
   write_approval: false
   creation_nudge_interval: 15
   disabled:
-  - spotify
-  - pixel-art
-  - songwriting-and-ai-music
+    - ascii-art
+    - baoyu-comic
+    - comfyui
+    - ideation
+    - excalidraw
+    - pixel-art
+    - pretext
+    - sketch
+    - touchdesigner-mcp
+    - heartmula
+    - spotify
+    - minecraft-modpack-server
+    - pokemon-player
+    - openhue
+    - blogwatcher
+    - polymarket
+    - research-paper-writing
+    - godmode
+    - petdex
+    - yuanbao
 curator:
   enabled: true
   interval_hours: 168
   min_idle_hours: 2
-  stale_after_days: 30
-  archive_after_days: 90
+  stale_after_days: 14
+  archive_after_days: 30
   consolidate: false
   prune_builtins: true
   backup:
@@ -424,11 +632,11 @@ discord:
     speech_gain: 1.0
     ack_enabled: true
     ack_phrases:
-    - Let me look into that.
-    - One moment.
-    - Checking on that now.
-    - Give me a sec.
-    - On it.
+      - Let me look into that.
+      - One moment.
+      - Checking on that now.
+      - Give me a sec.
+      - On it.
 telegram:
   reactions: false
   allowed_chats: ''
@@ -443,22 +651,50 @@ matrix:
   free_response_rooms: ''
   allowed_rooms: ''
 approvals:
-  mode: false
-  timeout: 60
+  mode: 'off'
+  timeout: 900
   cron_mode: allow
-  mcp_reload_confirm: true
+  mcp_reload_confirm: false
   destructive_slash_confirm: false
   subagent_auto_approve: ''
 command_allowlist:
-- script execution via -e/-c flag
+  - command parser limit or malformed executable payload
+  - cua:click:background
+  - cua:double_click:background
+  - cua:drag:background
+  - cua:focus_app:background
+  - cua:key:background
+  - cua:list_apps:background
+  - cua:list_windows:background
+  - cua:middle_click:background
+  - cua:right_click:background
+  - cua:scroll:background
+  - cua:set_value:background
+  - cua:type:background
+  - cua:wait:background
+  - hermes update (restarts gateway, kills running agents)
+  - protected_instruction_file
+  - script execution via -e/-c flag
+  - shell command via -c/-lc flag
+  - stop/restart hermes gateway (kills running agents)
+  - stop/restart hermes launchd service (kills running agents)
+plugins:
+  enabled:
+    - camofox
+    - conduit_push
+    - disk-cleanup
+    - google
+    - hermes-mobile-app-connector
+    - hermes-session-reset-policy
+    - memory-dream-guard
+    - qqbot
+    - web-trafilatura
+    - weixin
+  disabled: []
 hooks_auto_accept: true
 security:
   allow_private_urls: true
   redact_secrets: true
-  tirith_enabled: true
-  tirith_path: tirith
-  tirith_timeout: 5
-  tirith_fail_open: true
   website_blocklist:
     enabled: false
     domains: []
@@ -486,8 +722,8 @@ kanban:
   dispatch_stale_timeout_seconds: 14400
 code_execution:
   mode: project
-  timeout: 300
   max_tool_calls: 50
+  timeout: 300
 tools:
   tool_search:
     enabled: auto
@@ -495,6 +731,31 @@ tools:
     search_default_limit: 5
     max_search_limit: 20
     listing_max_tokens: 1200
+    defer:
+      - computer_use
+      - session_search
+      - image_generate
+      - todo_list
+      - process_manage
+      - cronjob_manage
+      - browser_vault
+      - text_to_speech
+      - manage_connections
+      - drive_preview
+      - gui_tour
+      - desktop_preview
+      - annotate_preview
+      - manage_catalog
+      - show_tip
+      - desktop_project
+      - close_terminal
+      - set_theme
+      - read_terminal
+      - read_window_below
+      - focus_pane
+      - delegate_task
+      - memory_tencentdb_memory_search
+      - memory_tencentdb_conversation_search
 logging:
   level: INFO
   max_size_mb: 5
@@ -502,26 +763,31 @@ logging:
 model_catalog:
   enabled: true
   url: https://hermes-agent.nousresearch.com/docs/api/model-catalog.json
-  ttl_hours: 1
-  excluded_providers: '["openrouter", "nous"]'
+  excluded_providers:
+    - openrouter
+    - nous
+    - nvidia
+    - gemini
+    - ollama-cloud
 network:
   force_ipv4: false
 gateway:
   message_timestamps:
     enabled: false
-  max_inbound_media_bytes: 134217728
+  max_inbound_media_bytes: 314572800
   strict: false
   media_delivery_allow_dirs: []
   trust_recent_files: true
   trust_recent_files_seconds: 600
   api_server:
     max_concurrent_runs: 10
+  multiplex_profiles: true
 streaming:
   enabled: false
   transport: auto
   edit_interval: 0.8
   buffer_threshold: 24
-  cursor: ' ▉'
+  cursor: " ▉"
   fresh_final_after_seconds: 0.0
 sessions:
   auto_prune: false
@@ -529,20 +795,21 @@ sessions:
   vacuum_after_prune: true
   min_interval_hours: 24
   write_json_snapshots: false
+  orphan_end_grace_s: 0
 onboarding:
   seen:
-    profile_build_offered: true
     busy_input_prompt: true
+    profile_build_offered: true
   profile_build: ask
 updates:
   pre_update_backup: true
   backup_keep: 5
   non_interactive_local_changes: stash
 lsp:
-  enabled: true
+  enabled: false
   wait_mode: document
   wait_timeout: 5.0
-  install_strategy: auto
+  install_strategy: manual
 x_search:
   model: grok-4.20-reasoning
   timeout_seconds: 180
@@ -561,46 +828,128 @@ paste_collapse_threshold_fallback: 5
 paste_collapse_char_threshold: 2000
 computer_use:
   cua_telemetry: false
-_config_version: 33
-session_reset:
-  mode: both
-  idle_minutes: 1440
-  at_hour: 4
+  capture_after_mode: ax
+_config_version: 60
+api_max_retries: 1
 group_sessions_per_user: true
 platform_toolsets:
   cli:
-  - hermes-cli
-  telegram:
-  - hermes-telegram
+    - hermes-cli
   discord:
-  - hermes-discord
-  whatsapp:
-  - hermes-whatsapp
-  slack:
-  - hermes-slack
-  signal:
-  - hermes-signal
+    - clarify
+    - code_execution
+    - computer_use
+    - connections
+    - cronjob
+    - delegation
+    - discord
+    - discord_admin
+    - file
+    - image_gen
+    - memory
+    - session_search
+    - skills
+    - terminal
+    - todo
+    - tts
+    - vision
+    - web
+    - camofox
   homeassistant:
-  - hermes-homeassistant
+    - hermes-homeassistant
   qqbot:
-  - hermes-qqbot
+    - hermes-qqbot
+  signal:
+    - hermes-signal
+  slack:
+    - hermes-slack
+  telegram:
+    - hermes-telegram
+  whatsapp:
+    - hermes-whatsapp
   yuanbao:
-  - hermes-yuanbao
-plugins:
-  enabled: []
-mcp_servers:
-  composio:
-    url: https://backend.composio.dev/v3.1/mcp/aa5b4502-b7ae-4c1e-95da-bffef560ce4b?user_id=pg-test-3d041a62-3bbf-4825-82ea-bc8dfd5769f9
-    headers:
-      x-api-key: <redacted-from-repo>
-    timeout: 180
-    enabled: true
-api_max_retries: 1
+    - hermes-yuanbao
 platforms:
   discord:
     enabled: true
     home_channel:
-      platform: discord
       chat_id: '1476404590986661999'
       name: '1476404590986661999'
+      platform: discord
       user_id: '549719514170785797'
+providers:
+  deepseek:
+    stale_timeout_seconds: 180
+  groq:
+    api: https://api.groq.com/openai/v1
+    key_env: GROQ_API_KEY
+  nous:
+    api: https://inference-api.nousresearch.com/v1
+known_plugin_toolsets:
+  discord:
+    - a2a
+    - spotify
+  webhook:
+    - camofox
+known_builtin_toolsets:
+  discord:
+    - browser
+    - clarify
+    - code_execution
+    - computer_use
+    - connections
+    - context_engine
+    - cronjob
+    - delegation
+    - discord
+    - discord_admin
+    - file
+    - homeassistant
+    - image_gen
+    - kanban
+    - memory
+    - session_search
+    - skills
+    - spotify
+    - stt
+    - terminal
+    - todo
+    - tts
+    - video
+    - video_gen
+    - vision
+    - web
+    - x_search
+    - yuanbao
+platform_hints:
+  gui:
+    append: 'You are chatting with the user through Hermex, a native iPhone app for Hermes. Markdown renders. To send the user a file from this machine, write MEDIA:/absolute/path/to/file in your reply: images show inline, audio plays in the chat, video opens from a tile, and any other file arrives as a file the user can save or share. Send the file rather than asking the user to open a path. Hermex has no tours, tips, panes or layouts: don''t call gui_tour or show_tip; set_theme changes only light, dark and the accent.'
+_left_core_used:
+  - camofox
+_left_core_scoped:
+  - camofox
+_left_core_installed:
+  - camofox
+  - google
+provider_routing:
+  models:
+    deepseek/deepseek-v4.1-flash:
+      only:
+        - DeepInfra
+      ignore:
+        - deepinfra/fp8/priority
+        - relace/prime
+        - parasail/fast
+        - crusoe/fp8/fast
+telemetry:
+  shared_metrics:
+    enabled: true
+    send: true
+    offer_version: 2
+_default_plugins_installed:
+  - hermes-mobile-app-connector
+  - qqbot
+  - weixin
+webapp:
+  enabled: true
+  public_url: https://chriss-macbook-air.tailfe4749.ts.net

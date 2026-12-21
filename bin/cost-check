@@ -1,0 +1,416 @@
+#!/usr/bin/env python3
+"""cost-check — what the fleet spent, on what, and whether the token-saving levers work.
+
+Answers three questions, in the order they usually get asked:
+
+  1. What did we spend, and on what?      -> the fleet ledger, per component, plus the
+                                             OpenRouter account's own figure beside it
+  2. Is context-per-call falling?          -> the leading indicator for the Nov-10
+                                             compression change, measured from agent.log
+  3. All time, what is the shape?          -> --all
+
+Method, and the two traps it exists to avoid:
+
+  * Every profile keeps its own state.db and they all bill the same OpenRouter key, so the
+    fleet total is the sum over ~/.hermes/state.db and ~/.hermes/profiles/*/state.db. A tool
+    that reads only the default profile reports roughly half the spend.
+  * session_model_usage rows are CUMULATIVE per (session, model, billing route, task).
+    Summing the rows whose last_seen falls in a window counts each row's whole lifetime, so a
+    session that has been alive for two weeks dumps two weeks of calls into whichever day it
+    was last touched. Every windowed figure here is a delta against a stored snapshot.
+  * The ledger's estimated_cost_usd cannot see prompt caching, so it runs high on cache-heavy
+    sessions. It is reported next to the account's own number, never instead of it.
+  * A day figure is a RANGE, not a number. Rows are cumulative with no history, so a row that
+    lived across a day boundary cannot be split, and the naive "group by date(last_seen)"
+    books its whole lifetime onto the last day it was touched. Measured on the default
+    profile, 2026-12-20: $7.69 of rows were born and died that day, 8 straddling rows
+    carried another $7.44, and the rollup reported $15.13. --day prints both bounds.
+
+usage: cost-check              delta since the last snapshot (the honest window)
+       cost-check --snapshot   record a snapshot and exit
+       cost-check --day [D]    real spend for a day as a floor..ceiling range (default yesterday)
+       cost-check --logs [N]   per-day context-per-call from agent.log (default 7)
+       cost-check --all        all-time totals per component
+       cost-check --json       machine-readable
+
+Exit 0 whenever a report is produced: a --no-agent cron reads non-zero as job failure, not as
+"something to look at".
+"""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import os
+import re
+import sqlite3
+import sys
+import urllib.request
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+HERMES_HOME = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
+SNAPSHOT = HERMES_HOME / "state" / "cost-check-snapshot.json"
+CUTOVER = date(2026, 11, 10)
+BASELINE = [("Nov 1", 1.4313, 275, 166_000), ("Nov 6", 2.2714, 519, 111_000)]
+COUNTERS = ("api_call_count", "input_tokens", "output_tokens", "cache_read_tokens",
+            "cache_write_tokens", "reasoning_tokens", "estimated_cost_usd", "actual_cost_usd")
+KEY = ("session_id", "model", "billing_provider", "billing_mode", "task")
+CALL_LINE = re.compile(
+    r"^(\d{4}-\d\d-\d\d) \d\d:\d\d:\d\d,\d+ \w+ \[([^\]]+)\] agent\.conversation_loop: "
+    r"API call #\d+: model=(\S+) provider=(\S+) in=(\d+) out=(\d+) total=(\d+) "
+    r"latency=[\d.]+s(?: cache=(\d+)/(\d+))?")
+
+
+def databases() -> list[tuple[str, Path]]:
+    out = [("default", HERMES_HOME / "state.db")]
+    for path in sorted(glob.glob(str(HERMES_HOME / "profiles" / "*" / "state.db"))):
+        out.append((Path(path).parent.name, Path(path)))
+    return [(name, path) for name, path in out if path.exists()]
+
+
+def read_rows(path: Path) -> dict[tuple, list[float]]:
+    rows: dict[tuple, list[float]] = {}
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+    except sqlite3.Error:
+        return rows
+    try:
+        for record in conn.execute(f"select {','.join(KEY + COUNTERS)} from session_model_usage"):
+            rows[tuple("" if v is None else v for v in record[:len(KEY)])] = \
+                [float(v or 0) for v in record[len(KEY):]]
+    except sqlite3.Error:
+        pass
+    finally:
+        conn.close()
+    return rows
+
+
+def collect() -> dict[str, dict[tuple, list[float]]]:
+    return {name: read_rows(path) for name, path in databases()}
+
+
+def bucket(rows: dict[tuple, list[float]]) -> dict[tuple, list[float]]:
+    """Fold to (task, model, provider) — the component view."""
+    out: dict[tuple, list[float]] = defaultdict(lambda: [0.0] * len(COUNTERS))
+    for key, values in rows.items():
+        target = out[(key[4] or "main turn", key[1] or "?", key[2] or "?")]
+        for i, value in enumerate(values):
+            target[i] += value
+    return dict(out)
+
+
+def delta(before: dict[tuple, list[float]], after: dict[tuple, list[float]]) -> dict[tuple, list[float]]:
+    out: dict[tuple, list[float]] = defaultdict(lambda: [0.0] * len(COUNTERS))
+    for key, values in after.items():
+        prior = before.get(key, [0.0] * len(COUNTERS))
+        for i, value in enumerate(values):
+            out[key][i] += value - (prior[i] if i < len(prior) else 0.0)
+    return {k: v for k, v in out.items() if any(v)}
+
+
+def account() -> dict:
+    key = os.environ.get("OPENROUTER_API_KEY", "")
+    if not key:
+        try:
+            for line in (HERMES_HOME / ".env").read_text().splitlines():
+                if line.startswith("OPENROUTER_API_KEY="):
+                    key = line.split("=", 1)[1].strip().strip('"').strip("'")
+                    break
+        except OSError:
+            pass
+    if not key:
+        return {}
+    out: dict[str, object] = {}
+    for endpoint, keep in (("credits", ("total_credits", "total_usage")),
+                           ("key", ("usage", "usage_daily", "usage_weekly", "usage_monthly",
+                                    "limit", "limit_remaining"))):
+        try:
+            request = urllib.request.Request(f"https://openrouter.ai/api/v1/{endpoint}",
+                                             headers={"Authorization": f"Bearer {key}"})
+            body = json.load(urllib.request.urlopen(request, timeout=20)).get("data") or {}
+            out.update({k: body[k] for k in keep if k in body})
+        except Exception as exc:  # a failed read must not hide the ledger report
+            out[f"{endpoint}_error"] = str(exc)[:100]
+    return out
+
+
+def log_files() -> list[tuple[str, Path]]:
+    out: list[tuple[str, Path]] = []
+    groups = [("default", HERMES_HOME / "logs")]
+    groups += [(Path(p).parent.name, Path(p))
+               for p in sorted(glob.glob(str(HERMES_HOME / "profiles" / "*" / "logs")))]
+    for name, directory in groups:
+        for log in [directory / "agent.log"] + sorted(glob.glob(str(directory / "agent.log.[0-9]"))):
+            if Path(log).exists():
+                out.append((name, Path(log)))
+    return out
+
+
+def per_day_from_logs(days: int) -> dict[str, dict[str, dict[str, float]]]:
+    """Real per-call events, so per-day context is not polluted by cumulative counters.
+
+    Grouped by (day, profile): profiles carry deliberately different compression
+    thresholds, so a fleet-wide average of context per call is not comparable with a
+    baseline that was measured on one profile.
+    """
+    floor = (date.today() - timedelta(days=days)).isoformat()
+    agg: dict[str, dict[str, dict[str, float]]] = defaultdict(
+        lambda: defaultdict(lambda: {"calls": 0.0, "in": 0.0, "out": 0.0, "cache": 0.0}))
+    for profile, path in log_files():
+        try:
+            handle = open(path, errors="replace")
+        except OSError:
+            continue
+        with handle:
+            for line in handle:
+                match = CALL_LINE.match(line)
+                if not match or match.group(1) < floor:
+                    continue
+                row = agg[match.group(1)][profile]
+                row["calls"] += 1
+                row["in"] += int(match.group(5))
+                row["out"] += int(match.group(6))
+                row["cache"] += int(match.group(8) or 0)
+    return {day: dict(profiles) for day, profiles in agg.items()}
+
+
+def report_window(as_json: bool) -> int:
+    now = collect()
+    snapshot = {}
+    try:
+        snapshot = json.loads(SNAPSHOT.read_text())
+    except (OSError, ValueError):
+        pass
+    prior_databases = snapshot.get("databases") or {}
+    components: dict[tuple, list[float]] = defaultdict(lambda: [0.0] * len(COUNTERS))
+    for name, rows in now.items():
+        prior = {tuple(k.split("|")): v for k, v in (prior_databases.get(name) or {}).items()}
+        for component, values in bucket(delta(prior, rows)).items():
+            for i, value in enumerate(values):
+                components[component][i] += value
+    ranked = sorted(components.items(), key=lambda kv: -kv[1][1])
+    acct = account()
+
+    if as_json:
+        print(json.dumps({"since": snapshot.get("taken_at"), "account": acct,
+                          "components": [{"task": k[0], "model": k[1], "provider": k[2],
+                                          **dict(zip(COUNTERS, v))} for k, v in ranked]},
+                         indent=1, default=str))
+        return 0
+
+    calls = sum(v[0] for _, v in ranked)
+    tin = sum(v[1] for _, v in ranked)
+    tc = sum(v[3] for _, v in ranked)
+    est = sum(v[6] for _, v in ranked)
+    act = sum(v[7] for _, v in ranked)
+    since = snapshot.get("taken_at") or "no snapshot yet"
+    print(f"cost-check — delta since {since}")
+    print(f"  {int(calls)} calls, {int(tin):,} input ({int(tc):,} cached), "
+          f"${act:.4f} provider-reported, ${est:.4f} estimated")
+    if calls:
+        print(f"  context per call: ~{(tin + tc) / calls / 1000:.0f}k tokens")
+    print()
+    print(f"  {'component':<24} {'model':<30} {'calls':>7} {'input':>13} {'actual$':>10} {'est$':>9}")
+    for (task, model, _provider), v in ranked[:30]:
+        if not v[0]:
+            continue
+        print(f"  {task[:24]:<24} {model[:30]:<30} {int(v[0]):>7} {int(v[1]):>13,} "
+              f"{v[7]:>10.4f} {v[6]:>9.4f}")
+    print()
+    if acct:
+        print("  OpenRouter account — the only figure here that is not an estimate:")
+        for key, value in acct.items():
+            print(f"    {key}: {value}")
+    else:
+        print("  OpenRouter account: could not read (no key)")
+    print()
+    print("  snapshot the window's start with: cost-check --snapshot")
+    return 0
+
+
+def report_day(day: str, as_json: bool) -> int:
+    """The honest answer to "what did we spend on <day>", and why it is a range.
+
+    session_model_usage rows are cumulative and carry no history, so a row that lived
+    across a day boundary cannot be split. Two sums bound the truth:
+
+      floor   rows born on the day (all of their cost is on or after it)
+      ceiling rows touched on the day (the naive rollup, which books a row's whole
+              lifetime onto whichever day it was last touched)
+
+    The exact figure needs a snapshot taken on each side of the day boundary.
+    """
+    floors = ceilings = 0.0
+    straddlers: list[tuple] = []
+    exact = 0
+    for name, path in databases():
+        try:
+            conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        except sqlite3.Error:
+            continue
+        try:
+            rows = list(conn.execute(
+                "select session_id, task, api_call_count, estimated_cost_usd,"
+                " date(first_seen,'unixepoch','localtime'), date(last_seen,'unixepoch','localtime')"
+                " from session_model_usage where date(last_seen,'unixepoch','localtime')=?"
+                " or date(first_seen,'unixepoch','localtime')=?", (day, day)))
+        except sqlite3.Error:
+            continue
+        finally:
+            conn.close()
+        for session, task, calls, cost, first, last in rows:
+            cost = float(cost or 0)
+            ceilings += cost
+            if first == last == day:
+                floors += cost
+                exact += 1
+            elif first == day:
+                floors += cost
+                straddlers.append((name, session, task, calls, cost, first, last))
+            else:
+                straddlers.append((name, session, task, calls, cost, first, last))
+
+    acct = account()
+    if as_json:
+        print(json.dumps({"day": day, "floor": floors, "ceiling": ceilings,
+                          "straddlers": len(straddlers), "account": acct}, indent=1))
+        return 0
+
+    print(f"cost-check --day {day}")
+    print(f"  floor   (rows born that day)     ${floors:.2f}   <- {exact} rows, exact")
+    print(f"  ceiling (rows touched that day)  ${ceilings:.2f}   <- the naive rollup")
+    print(f"  {len(straddlers)} row(s) span the boundary and cannot be split:")
+    for name, session, task, calls, cost, first, last in sorted(straddlers, key=lambda r: -r[4])[:8]:
+        print(f"    {name:<10} {session[:22]} {str(task)[:14]:<14} {calls:>5} calls "
+              f"${cost:>6.2f}  {first} -> {last}")
+    print()
+    print(f"  REAL SPEND IS BETWEEN ${floors:.2f} AND ${ceilings:.2f}.")
+    print("  The ledger has no history, so no closer figure exists without a snapshot on each")
+    print("  side of the day boundary. For day/week/month totals the account is authoritative:")
+    for key in ("usage_daily", "usage_weekly", "usage_monthly", "total_usage", "total_credits"):
+        if key in acct:
+            print(f"    {key}: {acct[key]}")
+    print("  (OpenRouter's day boundary is UTC, so usage_daily covers 16:00->16:00 Pacific.)")
+    return 0
+
+
+def report_logs(days: int) -> int:
+    rows = per_day_from_logs(days)
+    if not rows:
+        print(f"cost-check --logs: no API-call lines in the retained agent.log files "
+              f"(rotations keep roughly two hours for the default profile, longer for "
+              f"profiles that log less, so ask for fewer days)")
+        return 0
+    print(f"cost-check --logs — context per call per day, from real call events (last {days}d)")
+    print()
+    print("  CALL COUNTS BELOW ARE PARTIAL. agent.log rotates, so a day shows only the calls")
+    print("  still inside the retained window (hours for a busy profile, days for a quiet one).")
+    print("  Context per call is the ratio that survives the truncation; the call totals and")
+    print("  any dollar figure derived from them do not. For day totals use --day.")
+    print()
+    print("  pre-change baseline (threshold 0.30, no prune), measured on the default profile:")
+    for label, cost, calls, ctx in BASELINE:
+        print(f"    {label:<6} ${cost:>5.2f}  {calls:>4} calls  ~{ctx/1000:.0f}k ctx/call")
+    print()
+    fleet: dict[str, list[float]] = defaultdict(lambda: [0.0, 0.0, 0.0])
+    for day in sorted(rows):
+        total_calls = sum(v["calls"] for v in rows[day].values())
+        total_in = sum(v["in"] for v in rows[day].values())
+        total_cache = sum(v["cache"] for v in rows[day].values())
+        ctx = (total_in + total_cache) / total_calls if total_calls else 0
+        tag = "pre " if date.fromisoformat(day) < CUTOVER else "POST"
+        print(f"  {tag} {day}  {int(total_calls):>5} calls  ~{ctx/1000:>5.0f}k ctx/call  "
+              f"{int(total_in):>12,} in  {int(total_cache):>12,} cached")
+        heaviest = sorted(rows[day].items(), key=lambda kv: -kv[1]["calls"])[:4]
+        for profile, v in heaviest:
+            if not v["calls"]:
+                continue
+            pctx = (v["in"] + v["cache"]) / v["calls"]
+            print(f"        {profile[:30]:<30} {int(v['calls']):>5} calls  ~{pctx/1000:>5.0f}k ctx/call")
+        if tag == "POST":
+            fleet[day] = [total_calls, total_in + total_cache, ctx]
+    print()
+    heavy = [v for v in fleet.values() if v[0] >= 100]
+    if not heavy:
+        print("  VERDICT: no heavy post-change day in the retained logs — re-run after one.")
+        return 0
+    avg = sum(v[2] for v in heavy) / len(heavy)
+    base = sum(b[3] for b in BASELINE) / len(BASELINE)
+    change = (avg / base - 1) * 100
+    print(f"  post-change fleet context per call: ~{avg/1000:.0f}k vs default-profile baseline "
+          f"~{base/1000:.0f}k ({change:+.0f}%)")
+    if change <= -25:
+        print(f"  VERDICT: WORKING — context per call down {abs(change):.0f}%.")
+    elif change <= -8:
+        print(f"  VERDICT: PARTIAL — down {abs(change):.0f}%; check that both compression keys "
+              f"are live in the running process, not just in config.yaml.")
+    else:
+        print(f"  VERDICT: NOT HOLDING — context per call is {change:+.0f}% against the "
+              f"baseline. Note the fleet figure includes profiles whose compression "
+              f"threshold is deliberately looser than the default; read the per-profile "
+              f"rows above before concluding.")
+    return 0
+
+
+def report_all(as_json: bool) -> int:
+    components: dict[tuple, list[float]] = defaultdict(lambda: [0.0] * len(COUNTERS))
+    for rows in collect().values():
+        for component, values in bucket(rows).items():
+            for i, value in enumerate(values):
+                components[component][i] += value
+    ranked = sorted(components.items(), key=lambda kv: -kv[1][6])
+    total = sum(v[6] for _, v in ranked)
+    if as_json:
+        print(json.dumps({"total_estimated": total,
+                          "components": [{"task": k[0], "model": k[1], "provider": k[2],
+                                          **dict(zip(COUNTERS, v))} for k, v in ranked]}, indent=1))
+        return 0
+    print("cost-check --all — all time, per component")
+    print()
+    print(f"  {'component':<24} {'model':<30} {'calls':>7} {'input':>13} {'est$':>9} {'share':>7}")
+    for (task, model, _provider), v in ranked[:30]:
+        share = 100 * v[6] / total if total else 0
+        print(f"  {task[:24]:<24} {model[:30]:<30} {int(v[0]):>7} {int(v[1]):>13,} "
+              f"{v[6]:>9.4f} {share:>6.1f}%")
+    print(f"  {'TOTAL':<24} {'':<30} {int(sum(v[0] for _, v in ranked)):>7} "
+          f"{int(sum(v[1] for _, v in ranked)):>13,} {total:>9.4f}")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Fleet spend, by component and by day")
+    parser.add_argument("--snapshot", action="store_true")
+    parser.add_argument("--all", action="store_true")
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--logs", nargs="?", type=int, const=7, default=None,
+                        metavar="DAYS")
+    parser.add_argument("--day", nargs="?", const=None, default=None, metavar="YYYY-MM-DD",
+                        help="real spend for a day, as an honest floor..ceiling range")
+    args = parser.parse_args()
+
+    if args.day is not None:
+        day = args.day or (date.today() - timedelta(days=1)).isoformat()
+        return report_day(day, args.json)
+    if args.snapshot:
+        data = collect()
+        SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
+        payload = {"taken_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                   "databases": {n: {"|".join(k): v for k, v in rows.items()}
+                                 for n, rows in data.items()}}
+        tmp = SNAPSHOT.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload))
+        tmp.replace(SNAPSHOT)
+        print(f"snapshot written: {SNAPSHOT}")
+        return 0
+    if args.logs is not None:
+        return report_logs(args.logs)
+    if args.all:
+        return report_all(args.json)
+    return report_window(args.json)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

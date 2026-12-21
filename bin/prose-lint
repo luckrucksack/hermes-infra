@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""prose-lint — flag advertising-copy tells in a drafted reply.
+
+Chris has asked three times for the advert register to stop. Verbiage did not
+hold, so the rule in fleet-rules.md now names its mechanical half here.
+
+Usage:
+    prose-lint reply.md            # lint a file
+    prose-lint -                   # lint stdin
+    echo "text" | prose-lint
+    pbpaste | prose-lint -
+    prose-lint --strict reply.md   # exit 1 on a hit
+
+It reports and exits 0, so it reads as a nudge rather than a gate; pass --strict
+to exit 1 when a tell is found. Nothing is rewritten: it names the line and the
+tell so the fix stays a judgement call, not a substitution.
+
+Short sentences are listed separately and do not fail the run. A machine cannot
+tell "It authenticates fine." from "It earned its place." — the first is a whole
+sentence, the second is a fragment — and a checker that guessed would print the
+same false verdict this script exists to catch. Fragments stay a judgement call:
+flagged for the eye, never scored.
+
+Quoted spans (double, curly, backtick) are ignored: naming a tell or quoting a
+specimen is a mention, not an instance, and a rule about the tells must not trip
+on its own text. A track citation is blanked the same way: the register writes a
+track as "T14 · Artist — Title", where that dash is the register's own separator
+rather than a spliced sentence, so every list of tracks was reported as an
+em-dash hit until it was exempted. Only the T-numbered form is blanked; a dash in
+a sentence about a track is still the writer's own.
+
+The reversal check flags the shapes that carry no information: a negated half-clause
+built to set up a prettier second half. A plain negation that reports a fact is left
+alone — "there is no newer stable release", "the file is not in the scratch
+directory" — and so is "rather than" when it names two real options, because a
+checker that cried wolf on those would train the writer to avoid accurate sentences.
+
+The em-dash check is the owner's flat rule (2026-12-19): he reads a spliced dash as
+machine-written every time, so the target is zero rather than a rate. Quoted spans are
+blanked first, so a specimen or a quotation keeps its dash.
+
+The announced-honesty check flags the hedge that prefaces a point with a claim about
+the speaker: "to be honest", "I'll be frank with you", "let me level with you". The
+claim carries nothing the sentence does not, and asking for credit for straight talk
+is the opposite of giving it.
+"""
+import re
+import sys
+
+TELLS = [
+    ("em dash",
+     re.compile(r"—"),
+     "the owner's rule: no em dashes, ever; a comma, colon, parenthesis or full stop does the job"),
+    ("headline title line",
+     re.compile(r"^\*\*.+(\s[—–-]\s|\s:\s).+\*\*"),
+     "the title line states what the reply holds; no em-dash reversal or colon reveal"),
+    ("reversal (not X, it's Y)",
+     re.compile(
+         # "isn't a leg, it's a hang" / "wasn't the model — it's the source"
+         r"\b(?:is|are|was|were|do|does|did)n'?t\b[^.;:!?]{0,80}?(?:,\s*|\s+[—–]\s+)(?:it|that|this|they)'?s\b"
+         # "not the model, it's the source" / "not a bug — that's a pattern"
+         r"|\bnot\b[^.;:!?]{0,80}?(?:,\s*|\s+[—–]\s+)(?:it|that|this|they)'?s\b"
+         # "not just X, but Y" / "not just X; Y" / "not merely X, it's Y"
+         r"|\bnot\s+(?:just|only|merely|simply)\b[^.!?]{0,90}?(?:\bbut\b|;|,\s*(?:it|that|they|this)\b)"
+         # "not because X, but because Y" / "not about X, it's about Y"
+         r"|\bnot\s+(?:because|about|that)\b[^.;:!?]{0,100}?\b(?:but|it'?s|that'?s)\b"
+         # "isn't about X, it's about Y"
+         r"|\bisn'?t\s+about\b[^.;:!?]{0,80}?\bit'?s\s+about\b"
+         # "The point isn't X. It's Y." — the reveal may cross a full stop
+         r"|\bthe\s+(?:point|problem|thing|issue|question|news)\s+(?:isn'?t|is\s+not)\b"
+         r"[^;!?]{0,100}?(?:it'?s|that'?s|[—–]|,)",
+         re.I),
+     "say the fact once; describe the thing by its own attributes"),
+    ("selling comparison",
+     re.compile(r"\b(?:than|unlike)\s+(?:the|what)\s+(?:one|you|we)\b", re.I),
+     "state the measurement, not the comparison"),
+    ("bold-label line",
+     re.compile(r"^\s*(?:[-*+]\s*)?\*\*[^*\n]{1,60}\*\*\s*(?:[—:–]|$)"),
+     "if a line needs a bold tag to be readable, write the sentence"),
+    ("announced honesty",
+     re.compile(
+         # "to be honest", "to be frank", "to be blunt", "to be straight"
+         r"\bto\s+be\s+(?:honest|frank|blunt|candid|straight)\b"
+         # "in all honesty", "truth be told", "to tell you the truth"
+         r"|\b(?:in\s+all\s+honesty|truth\s+be\s+told|to\s+tell\s+you\s+the\s+truth)\b"
+         # "if I'm being honest", "when I am being honest"
+         r"|\b(?:if|when)\s+i(?:'m|\s+am)\s+being\s+honest\b"
+         # "I'll be honest with you", "I will be straight with you"
+         r"|\bi(?:'ll|\s+will)\s+be\s+(?:honest|frank|straight|blunt|candid)\b"
+         # "let me be honest", "let me be frank"
+         r"|\blet\s+me\s+be\s+(?:honest|frank|straight|blunt|candid)\b"
+         # "I'm being honest", "I am being honest"
+         r"|\bi(?:'m|\s+am)\s+being\s+honest\b"
+         # "let me level with you", "I'll level with you"
+         r"|\b(?:let\s+me|i(?:'ll|\s+will))\s+level\s+with\s+you\b"
+         # a bare opener: "Honestly, ..." or "Frankly, ..."
+         r"|(?:^|[.;:!?]\s+)(?:honestly|frankly|truthfully)\b",
+         re.I),
+     "say the thing; the reply shows whether it is honest, and the claim only signals that it might not be"),
+]
+
+BOLD_LABEL_OK = re.compile(r"^\*\*[^*]+\*\*\s*·")   # the reply title line itself
+# The closing aphorism is positional, not lexical. Matching its words anywhere
+# cried wolf on ordinary prose ("one limit is worth knowing" in a heading), so
+# the tell is gated on position: the last prose line of the reply, and short.
+APHORISM = re.compile(r"\b(?:worth\s+(?:knowing|noticing|remembering)|the\s+lesson\s+here|"
+                      r"the\s+thing\s+that\s)", re.I)
+APHORISM_MAX_WORDS = 12
+SKIP_LINE = re.compile(r"^[\s\-–—_*#>|`]*$")
+SHORT_WORDS = 4
+
+# Quoted spans are mentions, not instances: a reply that names a tell ("not X,
+# it's Y") or quotes a specimen must not trip the checker. Double, curly and
+# backtick quotes only — a single quote is an apostrophe in this text, and
+# stripping from it would hide a real hit ("isn't a leg, it's a hang").
+QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|`[^`\n]*`')
+
+# A track citation carries the register's own dash as a field separator. Only the
+# numbered form is blanked, so prose about a track keeps its own punctuation.
+TRACK_REF = re.compile(r"\bT\d+\s*·[^—–\n]{1,60}?[—–][^—–\n]{1,60}")
+
+
+def scrubbed(line):
+    """The line with quoted spans and track citations blanked, so matching reads the reply's own words."""
+    return QUOTED.sub(" ", TRACK_REF.sub(" ", line))
+
+
+def quoted_lines(text):
+    """Line numbers sitting inside a quotation that runs past one line.
+
+    A source quoted at length wraps, and a wrapped quotation is still a
+    quotation. The blanking above is per line and cannot see it, so a specimen
+    that happens to carry an em dash or a reversal would be reported as the
+    writer's own words, which is the false verdict this file exists to avoid.
+    """
+    inside, out = False, set()
+    for n, raw in enumerate(text.splitlines(), 1):
+        if inside:
+            out.add(n)
+        marks = raw.count('"') + raw.count("\u201c") + raw.count("\u201d")
+        if marks % 2:
+            inside = not inside
+    return out
+
+
+def prose_lines(text):
+    """Yield (line_number, line) for prose only: no fences, tables or headings."""
+    in_fence = False
+    for n, raw in enumerate(text.splitlines(), 1):
+        if raw.strip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence or SKIP_LINE.match(raw) or raw.strip().startswith(("|", "#", "MEDIA:", "::")):
+            continue
+        yield n, raw
+
+
+def lint(text):
+    hits, short = [], []
+    wrapped = quoted_lines(text)
+    for label, rx, why in TELLS:
+        for n, raw in prose_lines(text):
+            if n in wrapped:
+                continue
+            line = raw.strip()
+            if label == "bold-label line" and BOLD_LABEL_OK.search(line):
+                continue
+            if rx.search(scrubbed(line)):
+                hits.append((n, label, line, why))
+    plines = [(n, raw) for n, raw in prose_lines(text) if n not in wrapped]
+    for n, raw in plines:
+        for s in re.split(r"(?<=[.!?])\s+", raw.strip()):
+            words = re.findall(r"[\w'’-]+", s)
+            if 1 <= len(words) <= SHORT_WORDS:
+                short.append((n, s.strip()))
+    if plines:
+        n, raw = plines[-1]
+        line = raw.strip()
+        if len(re.findall(r"[\w'’-]+", line)) <= APHORISM_MAX_WORDS and APHORISM.search(line):
+            hits.append((n, "closing aphorism", line,
+                         "a lesson goes in a labelled TEACHABLE MOMENT, never as a closing flourish"))
+    return sorted(hits, key=lambda h: (h[0], h[1])), short
+
+
+def main():
+    argv = sys.argv[1:]
+    strict = "--strict" in argv
+    args = [a for a in argv if a != "--strict"]
+    if not args or args[0] == "-":
+        text = sys.stdin.read()
+    else:
+        with open(args[0], encoding="utf-8") as fh:
+            text = fh.read()
+    hits, short = lint(text)
+    for n, label, raw, why in hits:
+        print(f"line {n:>4}  {label}: {raw}")
+        print(f"           {why}")
+    if short:
+        print(f"\nshort sentences to eyeball ({len(short)}) — a fragment is a judgement call:")
+        for n, s in short:
+            print(f"line {n:>4}  {s}")
+    if hits:
+        print(f"\n{len(hits)} tell(s) to look at — a report, and the reader still decides")
+    else:
+        print("\nclean")
+    return 1 if (hits and strict) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

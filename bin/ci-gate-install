@@ -1,0 +1,66 @@
+#!/bin/sh
+# ci-gate-install — point every checkout of YOUR repos that has CI at its versioned .githooks.
+#
+# A hook in .git/hooks is not versioned and not reviewable, so the gate lives in the repo at
+# .githooks/pre-push and this only writes the one line that makes git look there. Run it
+# after cloning a repo, and after adding one.
+#
+#   ci-gate-install [root ...]     (default: $HOME, five levels deep)
+#
+# In scope: a real checkout whose origin is your own GitHub account (CI_GATE_OWNER, default
+# luckrucksack). Third-party clones and upstream checkouts are left alone — a gate on someone
+# else's suite is noise, and those pushes are not yours to make. Linked worktrees are skipped:
+# they have a .git file, share the parent's config, and are scratch.
+#
+# Exit 0 when every repo in scope is gated, 1 when one is not.
+
+set -u
+
+owner=${CI_GATE_OWNER:-luckrucksack}
+roots=$*
+if [ -z "$roots" ]; then
+    roots=$HOME
+fi
+
+list=$(mktemp "${TMPDIR:-/tmp}/ci-gate-repos.XXXXXX") || exit 2
+trap 'rm -f "$list"' EXIT INT TERM
+
+for root in $roots; do
+    [ -d "$root" ] || continue
+    find "$root" -maxdepth 5 -name .git -type d \
+        -not -path "*/node_modules/*" -not -path "*/Library/*" \
+        -not -path "*/.venv/*" -not -path "*/venv/*" 2>/dev/null \
+        | while read -r gitpath; do dirname "$gitpath"; done >> "$list"
+done
+
+status=0
+skipped=0
+while read -r repo; do
+    [ -d "$repo" ] || continue
+    origin=$(git -C "$repo" config --local --get remote.origin.url 2>/dev/null) || origin=""
+    case "$origin" in
+        *"$owner"*) ;;
+        *) skipped=$((skipped + 1)); continue ;;
+    esac
+    workflows=$(find "$repo/.github/workflows" -maxdepth 1 -type f \
+        \( -name '*.yml' -o -name '*.yaml' \) 2>/dev/null | wc -l | tr -d ' ')
+    [ "$workflows" -gt 0 ] || continue
+    name=$(basename "$repo")
+    if [ ! -x "$repo/.githooks/pre-push" ]; then
+        echo "UNGATED  $name — $workflows workflow(s), no executable .githooks/pre-push"
+        echo "         $repo"
+        status=1
+        continue
+    fi
+    current=$(git -C "$repo" config --local --get core.hooksPath 2>/dev/null) || current=""
+    if [ "$current" = ".githooks" ]; then
+        echo "already  $name — core.hooksPath=.githooks"
+    else
+        git -C "$repo" config --local core.hooksPath .githooks
+        echo "wrote    $name — core.hooksPath=.githooks${current:+ (was $current)}"
+    fi
+done < "$list"
+
+echo "skipped  $skipped checkout(s) that are not $owner's"
+
+exit "$status"

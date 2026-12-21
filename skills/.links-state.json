@@ -1,0 +1,1899 @@
+{
+ "ai-writing-tells": {
+  "hash": "a2573093806562ff",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "apple-notes": {
+  "at": "2026-12-17T15:33:54",
+  "from": "bugbear-rodeo",
+  "hash": "f7875ae5f231ef71",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "apple-reminders": {
+  "hash": "a5169648741ec442",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "architectural-recall": {
+  "hash": "2879c7371b98e2fd",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "architecture-diagram": {
+  "hash": "8a82f6499641b52f",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "arxiv": {
+  "hash": "551988b7573589ce",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "ascii-art": {
+  "hash": "8862fb69042afee9",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "ascii-video": {
+  "hash": "37bd05240f122c2f",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "ask-chatgpt-gemini": {
+  "hash": "e2e32dca526d84f6",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "machinery",
+   "machinery-2",
+   "music",
+   "ssdi",
+   "ttrpg"
+  ]
+ },
+ "audiocraft": {
+  "hash": "faf8dfcbade2f11a",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ssdi",
+   "ttrpg"
+  ]
+ },
+ "autonomy-gating": {
+  "hash": "8630297787782d56",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "axolotl": {
+  "hash": "aef525c9c0ac4684",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ssdi"
+  ]
+ },
+ "baoyu-comic": {
+  "hash": "05edc18977ae4fe7",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "baoyu-infographic": {
+  "hash": "484158c585e4f778",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "blocked-page-recovery": {
+  "hash": "9859c9c4d9b4fefc",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "blogwatcher": {
+  "hash": "4d5aae1504c62980",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "broken-first-then-fix": {
+  "hash": "a73b1c22b28d43c7",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "camofox-fingerprint": {
+  "hash": "e128075b1137f338",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "claude-code": {
+  "hash": "6eccb035fbef8107",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "claude-design": {
+  "hash": "3c670105d28c2cd2",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "code-doctrine": {
+  "hash": "93b5f34bfa830f31",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "machinery",
+   "machinery-2",
+   "music",
+   "ssdi",
+   "ttrpg"
+  ]
+ },
+ "codebase-inspection": {
+  "hash": "01ed1d0f2f2cb675",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "codex": {
+  "hash": "9b16ef1283e80079",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "comfyui": {
+  "hash": "612d22cb79d98990",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "competitor-news-monitor": {
+  "hash": "8dc40688ce68b852",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "complete-removal": {
+  "hash": "b7fcb4f7a313cfd0",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "computer-use": {
+  "hash": "bd41162de74cde01",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "creative-ideation": {
+  "hash": "965475b153340076",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "debugging-hermes-tui-commands": {
+  "hash": "b5c5df08ec33978b",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "document-to-action-items": {
+  "hash": "23e180884a521b16",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "dogfood": {
+  "hash": "c2960b9e07ea8b47",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "dspy": {
+  "hash": "be2e93bb952efa4a",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ssdi"
+  ]
+ },
+ "email-inbox-triage": {
+  "hash": "aac07038323dad2e",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "equipment-identification": {
+  "at": "2026-12-20T23:53:08",
+  "from": "machinery",
+  "hash": "5b10b42b96432d6d",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "evaluating-llms-harness": {
+  "hash": "ec91e54dc074026c",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ssdi",
+   "ttrpg"
+  ]
+ },
+ "excalidraw": {
+  "hash": "2c3f2e13ca499e5f",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "findmy": {
+  "hash": "4e213fd287a6bbfd",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "flight-fare-check": {
+  "hash": "938ac2b61f40b798",
+  "profiles": [
+   "ttrpg"
+  ]
+ },
+ "foundry-vtt-gm-operations": {
+  "at": "2026-12-20T22:18:25",
+  "from": "eberron-campaign",
+  "hash": "dae01126e5a3521b",
+  "profiles": [
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "ttrpg"
+  ]
+ },
+ "foundry-vtt-server": {
+  "hash": "004b487ef085915c",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "gemini-app-door": {
+  "hash": "8da706e26a27f4c6",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "machinery",
+   "machinery-2",
+   "music",
+   "ssdi",
+   "ttrpg"
+  ]
+ },
+ "github": {
+  "hash": "2cca890318afb93d",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "github-auth": {
+  "hash": "a7c0e4bc6853d0bc",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "github-code-review": {
+  "hash": "42bd09ffef379d26",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "github-issue-to-pr": {
+  "hash": "f3d9a795c112865f",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "github-issues": {
+  "hash": "5eb2b518ca25f86b",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "github-pr-workflow": {
+  "hash": "9763fd6cb4f2779d",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "github-repo-management": {
+  "hash": "a4f1b28cbeb74d8a",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "godmode": {
+  "hash": "922529e906637f1f",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "google-workspace": {
+  "hash": "7a6f757f0ad454fc",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "grounded-citations": {
+  "at": "2026-12-19T22:33:08",
+  "from": "machinery",
+  "hash": "4bb3a482e43077d0",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "gui-harness-speed": {
+  "hash": "af2a8f64771d145b",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "machinery",
+   "machinery-2",
+   "music",
+   "ssdi",
+   "ttrpg"
+  ]
+ },
+ "gui-practice": {
+  "hash": "ccc6248b6c10807d",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "machinery",
+   "machinery-2",
+   "music",
+   "ssdi",
+   "ttrpg"
+  ]
+ },
+ "harness-retro": {
+  "hash": "34b1bdfce3f30b81",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "machinery",
+   "machinery-2",
+   "music",
+   "ssdi",
+   "ttrpg"
+  ]
+ },
+ "heartmula": {
+  "hash": "d5ff86f7162bb96e",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "hermes-agent": {
+  "at": "2026-12-17T15:33:54",
+  "from": "bugbear-rodeo",
+  "hash": "016efe70915f289f",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "machinery",
+   "machinery-2",
+   "music"
+  ]
+ },
+ "hermes-chat-draft-durability": {
+  "hash": "f3598952e5f4dfab",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "bosgame-b1",
+   "default",
+   "eberron-campaign",
+   "ttrpg"
+  ]
+ },
+ "hermes-desktop-plugins": {
+  "hash": "b742734aac6a8393",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "hermes-maintenance": {
+  "hash": "545a3df79e33978f",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "hermes-memory-config": {
+  "hash": "1cbd3cbddc7d9990",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "hermes-model-routing": {
+  "hash": "3d4fe689b6b346f2",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "hermes-profiles-and-models": {
+  "hash": "cf26c586e315eb02",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play"
+  ]
+ },
+ "hermes-themes": {
+  "hash": "1f89f5cb33faa46f",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "hermes-tool-load-audit": {
+  "hash": "8569425790f23f55",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "hermes-webui-maintenance": {
+  "hash": "e1f3873abb04f502",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play"
+  ]
+ },
+ "himalaya": {
+  "hash": "13e53a16f8272e5e",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "huggingface-hub": {
+  "hash": "17603b4e8f4236de",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "humanizer": {
+  "hash": "8bbe930d1db4de26",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "imessage": {
+  "hash": "5cc6806ead4979e9",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "instruction-hygiene": {
+  "hash": "734a9b62aa1e04ce",
+  "profiles": [
+   "bosgame-b1",
+   "default",
+   "eberron-campaign"
+  ]
+ },
+ "interactive-troubleshooting": {
+  "hash": "66c2a14a704ed2ed",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "jupyter-live-kernel": {
+  "hash": "fa58c632cd41e959",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "kanban-orchestrator": {
+  "hash": "18aa5a104836b2b1",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "kanban-worker": {
+  "hash": "228eaad14845634d",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "linear": {
+  "hash": "2b7f89ff958430c3",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "llama-cpp": {
+  "hash": "43a4ec8fb07acce8",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ssdi",
+   "ttrpg"
+  ]
+ },
+ "macos-dock-and-launchers": {
+  "at": "2026-12-12T23:06:46",
+  "from": "default",
+  "hash": "67d0d6778ce64bba",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play"
+  ]
+ },
+ "macos-launchd-watchpaths": {
+  "at": "2026-12-20T18:29:38",
+  "from": "bosgame-b1",
+  "hash": "00f5de30761f81cf",
+  "profiles": [
+   "bosgame-b1",
+   "default"
+  ]
+ },
+ "macos-major-upgrade": {
+  "hash": "cdb16f73dc205dff",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "manim-video": {
+  "hash": "b81950ba813f2ff9",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "maps": {
+  "hash": "aa0571be0ac9f7bb",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "markitdown-automation": {
+  "hash": "1ae145a7348f4c08",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "machinery",
+   "machinery-2",
+   "music",
+   "ssdi",
+   "ttrpg"
+  ]
+ },
+ "meeting-action-items": {
+  "hash": "b74b0df290077bba",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "memory-dream": {
+  "hash": "931abed93274420d",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "merge-reconciler": {
+  "hash": "ca0d23920c49fb5e",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "microsoft-office": {
+  "at": "2026-12-19T22:27:52",
+  "from": "machinery",
+  "hash": "3fb2b48d927b4dea",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "minecraft-modpack-server": {
+  "hash": "5447300d07c8e815",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "nano-coding": {
+  "hash": "0013d057f7422331",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "machinery",
+   "machinery-2",
+   "music",
+   "ssdi",
+   "ttrpg"
+  ]
+ },
+ "nano-pdf": {
+  "hash": "5079b7d6b8f78b72",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "nanolize": {
+  "hash": "50b3a1263d876d58",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "machinery",
+   "machinery-2",
+   "music",
+   "ssdi",
+   "ttrpg"
+  ]
+ },
+ "native-mcp": {
+  "hash": "e27b70bdcbd502f2",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "obliteratus": {
+  "hash": "02c3a151568e965c",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ssdi"
+  ]
+ },
+ "obsidian": {
+  "hash": "b83644894c938696",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "ocr-and-documents": {
+  "hash": "5648da95326a36a0",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "machinery",
+   "machinery-2",
+   "music",
+   "ssdi",
+   "ttrpg"
+  ]
+ },
+ "opencode-delegation": {
+  "hash": "f0cfcd6772b660fb",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "openhue": {
+  "hash": "177f4de2ef06e4d9",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "openrouter-spend-trace": {
+  "at": "2026-12-20T18:29:38",
+  "from": "bosgame-b1",
+  "hash": "243d7217b8ef0fd7",
+  "profiles": [
+   "bosgame-b1",
+   "default"
+  ]
+ },
+ "outlines": {
+  "hash": "276feca4d3dbdf2a",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ssdi"
+  ]
+ },
+ "p5js": {
+  "hash": "903059336ddc066e",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "paleo": {
+  "hash": "1fb67e9b4d875122",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "paleo-auto": {
+  "hash": "0b1bbe3c2924d437",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "paleo-budget": {
+  "hash": "3e2850cdf4f819ee",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "paleo-converse": {
+  "hash": "20aeb8e95946b6fc",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "paleo-json": {
+  "hash": "1a485ebfdfb50e8c",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "paleo-summary": {
+  "hash": "726eb1f75edece80",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "paleo-trim-context": {
+  "hash": "21924d5c946f72e6",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "pdf": {
+  "at": "2026-12-20T05:22:22",
+  "from": "machinery",
+  "hash": "c57650a29c721f2b",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "petdex": {
+  "hash": "7d66a50df6f09dcf",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "pixel-art": {
+  "hash": "88b7eaf53b58532c",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "plan": {
+  "hash": "d309d157fa2e2377",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "pokemon-player": {
+  "hash": "c0dafe258c6af511",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "polymarket": {
+  "hash": "cdfdc1d6febcb91c",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "popular-web-designs": {
+  "hash": "839f6618bf0d56e0",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "pretext": {
+  "hash": "9e2e8f6151b4be1b",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "product-price-monitor": {
+  "hash": "cdf40a01c248b97d",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "recovery-baseline": {
+  "hash": "49c87aa3be258bf6",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "repo-flyover": {
+  "hash": "b32c6d229cca3144",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "requesting-code-review": {
+  "hash": "a219c2579a2e9864",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "research-before-building": {
+  "hash": "080969f74b46f2eb",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "research-paper-writing": {
+  "hash": "dd9542530c35bbc4",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "sdlc-review": {
+  "hash": "4cfdc4f8a73c354b",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "secret-rotation": {
+  "hash": "57bd2b899a5ea81a",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "segment-anything": {
+  "hash": "504cf186bc065278",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ssdi",
+   "ttrpg"
+  ]
+ },
+ "serving-llms-vllm": {
+  "hash": "beb8bc6afb2e52fd",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ssdi",
+   "ttrpg"
+  ]
+ },
+ "session-librarian": {
+  "hash": "d96f580520ba3e45",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "simplify-code": {
+  "hash": "e69c93ba20a16fe2",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "sketch": {
+  "hash": "2cddec69ca097f27",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "skill-sharpening": {
+  "hash": "1b4e211d974e3c78",
+  "profiles": [
+   "default"
+  ]
+ },
+ "songwriting-and-ai-music": {
+  "hash": "0edb1a4802adf4c6",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "spike": {
+  "hash": "066170469f240523",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "spotify": {
+  "hash": "9dac5194de290eda",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "subagent-driven-development": {
+  "hash": "46c3b43dd64fbca1",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "systematic-debugging": {
+  "hash": "e78a8b274163862f",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "teams-meeting-pipeline": {
+  "hash": "fe66fca68760f911",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "temporal-anchor": {
+  "hash": "65afd75689445c6e",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ssdi"
+  ]
+ },
+ "terminology-corrector": {
+  "hash": "d309aa522927092f",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "test-driven-development": {
+  "hash": "c296cecadf093b40",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "touchdesigner-mcp": {
+  "hash": "8292c5511466701c",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ },
+ "trl-fine-tuning": {
+  "hash": "8fd862cd8c0e1ef2",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ssdi"
+  ]
+ },
+ "troubleshooting-external-messaging-apps": {
+  "hash": "1471c00c7617955b",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "ttrpg-ai-gm": {
+  "at": "2026-12-20T22:18:25",
+  "from": "eberron-campaign",
+  "hash": "de6fe89e3a25be97",
+  "profiles": [
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "ttrpg"
+  ]
+ },
+ "ttrpg-campaign-tools": {
+  "at": "2026-12-20T22:18:25",
+  "from": "eberron-campaign",
+  "hash": "aa40bf92e5fc12de",
+  "profiles": [
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "ttrpg"
+  ]
+ },
+ "ttrpg-cozyvtt-bridge": {
+  "at": "2026-12-20T22:18:25",
+  "from": "eberron-campaign",
+  "hash": "db3b1b2fc424f481",
+  "profiles": [
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "ttrpg"
+  ]
+ },
+ "ttrpg-dialogue-craft": {
+  "at": "2026-12-20T22:18:25",
+  "from": "eberron-campaign",
+  "hash": "d0b143d7d1965be5",
+  "profiles": [
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "ttrpg"
+  ]
+ },
+ "ttrpg-foundry-bridge": {
+  "at": "2026-12-20T22:18:25",
+  "from": "eberron-campaign",
+  "hash": "8018b419f53db40b",
+  "profiles": [
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "ttrpg"
+  ]
+ },
+ "ttrpg-narrator": {
+  "at": "2026-12-20T22:18:25",
+  "from": "eberron-campaign",
+  "hash": "ee611593fb8b898f",
+  "profiles": [
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "ttrpg"
+  ]
+ },
+ "ttrpg-npc-dossiers": {
+  "at": "2026-12-20T22:18:25",
+  "from": "eberron-campaign",
+  "hash": "015e9a9e48396c58",
+  "profiles": [
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "ttrpg"
+  ]
+ },
+ "ttrpg-owner-directives": {
+  "at": "2026-12-20T22:18:25",
+  "from": "eberron-campaign",
+  "hash": "4b37b3e6c21f5189",
+  "profiles": [
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "ttrpg"
+  ]
+ },
+ "ttrpg-prep": {
+  "at": "2026-12-20T22:18:25",
+  "from": "eberron-campaign",
+  "hash": "be289ebe410dd6e0",
+  "profiles": [
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "ttrpg"
+  ]
+ },
+ "ttrpg-prohibitions": {
+  "at": "2026-12-20T22:18:25",
+  "from": "eberron-campaign",
+  "hash": "7d0bf3d57c752d9b",
+  "profiles": [
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "ttrpg"
+  ]
+ },
+ "ttrpg-screen-ops": {
+  "at": "2026-12-20T22:18:25",
+  "from": "eberron-campaign",
+  "hash": "754fdf6aa9b3b0da",
+  "profiles": [
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "ttrpg"
+  ]
+ },
+ "ttrpg-voice-directive": {
+  "at": "2026-12-20T22:18:25",
+  "from": "eberron-campaign",
+  "hash": "9d48fdb61dfc10b6",
+  "profiles": [
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "ttrpg"
+  ]
+ },
+ "ttrpg-vtt-table": {
+  "at": "2026-12-20T22:18:25",
+  "from": "eberron-campaign",
+  "hash": "cd99927e047531cb",
+  "profiles": [
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "ttrpg"
+  ]
+ },
+ "ttrpg-world-engine": {
+  "at": "2026-12-20T22:18:25",
+  "from": "eberron-campaign",
+  "hash": "0f56e8d8554146ae",
+  "profiles": [
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "ttrpg"
+  ]
+ },
+ "tui-widgets": {
+  "hash": "2719386fcd790c28",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "unsloth": {
+  "hash": "b12ec1ccf0415f80",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ssdi"
+  ]
+ },
+ "update-storage-reclaim": {
+  "hash": "af37d89e56bb1bbf",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "video-transcribe": {
+  "at": "2026-12-12T23:06:46",
+  "from": "default",
+  "hash": "7a3fbf5b37f4d829",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play"
+  ]
+ },
+ "webhook-subscriptions": {
+  "at": "2026-12-12T19:16:06",
+  "from": "default",
+  "hash": "88dd5fc604607f05",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "weekly-review-planning": {
+  "hash": "b80d350b5219ab47",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "weights-and-biases": {
+  "hash": "229568032570f5d4",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ssdi",
+   "ttrpg"
+  ]
+ },
+ "writing-plans": {
+  "hash": "9ca4995cde40c813",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music"
+  ]
+ },
+ "xurl": {
+  "hash": "66b487f880030f63",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "youtube-content": {
+  "hash": "5769c40b7fc1b7ec",
+  "profiles": [
+   "machinery",
+   "machinery-2"
+  ]
+ },
+ "yuanbao": {
+  "hash": "a2caae44cd663286",
+  "profiles": [
+   "ai-study-research-and-tutoring",
+   "book-editor",
+   "bosgame-b1",
+   "daily-briefing",
+   "default",
+   "eberron-campaign",
+   "extremophilia-actual-play",
+   "music",
+   "ttrpg"
+  ]
+ }
+}

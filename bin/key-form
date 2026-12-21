@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""key-form — paste a secret into a local web page; it lands in .env.
+
+Why this exists: macOS gates pasteboard reads from background processes, so
+`pbpaste` returns empty inside the agent. A localhost form sidesteps TCC
+entirely, and the value never touches a chat transcript.
+
+    key-form GEMINI_API_KEY [--port 8899]
+
+Open the printed URL, paste, click Save. The server exits on success.
+"""
+import argparse
+import html
+import http.server
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+import urllib.parse
+
+ENV_PATH = os.path.expanduser("~/.hermes/.env")
+
+SHAPES = {
+    "GEMINI_API_KEY": re.compile(r"^(AQ\.[A-Za-z0-9_\-]{20,}|AIza[0-9A-Za-z_\-]{30,})$"),
+    "OPENROUTER_API_KEY": re.compile(r"^sk-or-v1-[0-9a-f]{40,}$"),
+    "DEEPSEEK_API_KEY": re.compile(r"^sk-[0-9a-f]{20,}$"),
+    "GROQ_API_KEY": re.compile(r"^gsk_[A-Za-z0-9]{30,}$"),
+    "API_SERVER_KEY": re.compile(r"^[A-Za-z0-9_\-]{20,}$"),
+}
+
+VERIFY = {
+    "GEMINI_API_KEY": "https://generativelanguage.googleapis.com/v1beta/models?key={v}",
+}
+
+PRUNER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "prune-credential-backups")
+
+
+def prune_family(path):
+    """Trim this family back to the two newest copies. The order lives in one place."""
+    if not os.path.exists(PRUNER):
+        return f"copies: not pruned, {PRUNER} is missing"
+    try:
+        out = subprocess.run([PRUNER, "--apply", "--quiet", "--no-manifest", "--only", path],
+                             capture_output=True, text=True, timeout=60)
+    except Exception as exc:  # noqa: BLE001
+        return f"copies: not pruned ({exc})"
+    if out.returncode != 0:
+        return f"copies: not pruned ({(out.stderr or out.stdout).strip()})"
+    return f"copies: {out.stdout.strip()}"
+
+PAGE = """<!doctype html><meta charset=utf-8><title>Set {var}</title>
+<style>
+ :root{{color-scheme:light dark}}
+ body{{font:16px/1.5 -apple-system,system-ui,sans-serif;max-width:34rem;margin:12vh auto;padding:0 1.5rem}}
+ h1{{font-size:1.15rem;margin:0 0 .35rem}}
+ p.sub{{opacity:.65;margin:0 0 1.6rem;font-size:.9rem}}
+ label{{display:block;font-weight:600;font-size:.85rem;margin-bottom:.4rem}}
+ input[type=password]{{width:100%;box-sizing:border-box;padding:.85rem .9rem;font:16px ui-monospace,monospace;
+   border:1px solid rgba(128,128,128,.45);border-radius:8px;background:transparent;color:inherit}}
+ button{{margin-top:1rem;width:100%;padding:.85rem;font:600 16px inherit;border:0;border-radius:8px;
+   background:#0a84ff;color:#fff;cursor:pointer}}
+ button:hover{{filter:brightness(1.08)}}
+ .msg{{margin-top:1.1rem;padding:.8rem .9rem;border-radius:8px;font-size:.9rem}}
+ .ok{{background:rgba(48,209,88,.15);border:1px solid rgba(48,209,88,.5)}}
+ .bad{{background:rgba(255,69,58,.15);border:1px solid rgba(255,69,58,.5)}}
+ code{{font-size:.85em}}
+</style>
+<h1>Install <code>{var}</code></h1>
+<p class=sub>Paste the value. It goes straight into <code>~/.hermes/.env</code> — never into chat, never into a shell history.</p>
+{msg}
+<form method=post action="/save">
+ <input type=hidden name=nonce value="{nonce}">
+ <label for=v>{var}</label>
+ <input id=v name=value type=password autocomplete=off autofocus spellcheck=false placeholder="paste here">
+ <button type=submit>Save</button>
+</form>
+"""
+
+RESULT = """<!doctype html><meta charset=utf-8><title>{title}</title>
+<style>
+ body{{font:16px/1.5 -apple-system,system-ui,sans-serif;max-width:34rem;margin:12vh auto;padding:0 1.5rem}}
+ .msg{{padding:1rem 1.1rem;border-radius:10px}}
+ .ok{{background:rgba(48,209,88,.15);border:1px solid rgba(48,209,88,.5)}}
+ .bad{{background:rgba(255,69,58,.15);border:1px solid rgba(255,69,58,.5)}}
+ code{{font-size:.85em}}
+</style>
+<div class="msg {cls}">{body}</div>
+"""
+
+
+def render(template, **kw):
+    return template.format(**{k: html.escape(str(v)) if k != "msg" else v
+                              for k, v in kw.items()})
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    var = "GEMINI_API_KEY"
+    nonce = ""
+
+    def log_message(self, *a):  # keep the console quiet
+        pass
+
+    def _send(self, code, body):
+        data = body.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        self._send(200, render(PAGE, var=self.var, nonce=self.nonce, msg=""))
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        form = urllib.parse.parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
+        if form.get("nonce", [""])[0] != self.nonce:
+            return self._send(403, render(RESULT, title="Rejected", cls="bad",
+                                          body="Bad nonce. Reload the page."))
+
+        value = (form.get("value", [""])[0] or "").strip()
+        if not value:
+            return self._send(400, render(PAGE, var=self.var, nonce=self.nonce,
+                                          msg='<div class="msg bad">Nothing pasted.</div>'))
+        if len(value.split()) > 1:
+            return self._send(400, render(PAGE, var=self.var, nonce=self.nonce,
+                                          msg='<div class="msg bad">That looks like several '
+                                              'words. Paste only the key.</div>'))
+
+        shape = SHAPES.get(self.var)
+        if shape and not shape.match(value):
+            return self._send(400, render(PAGE, var=self.var, nonce=self.nonce,
+                                          msg=f'<div class="msg bad">Not a valid {html.escape(self.var)} — '
+                                              f'got {len(value)} chars starting '
+                                              f'<code>{html.escape(value[:4])}…</code></div>'))
+
+        with open(ENV_PATH) as fh:
+            original = fh.read()
+        pattern = re.compile(rf"^{re.escape(self.var)}=.*$", re.M)
+        if not pattern.search(original):
+            return self._send(500, render(RESULT, title="No line", cls="bad",
+                                          body=f"<code>{html.escape(self.var)}</code> not found in .env."))
+
+        backup = f"{ENV_PATH}.bak-{time.strftime('%Y%m%d-%H%M%S')}"
+        with open(backup, "w") as fh:
+            fh.write(original)
+        os.chmod(backup, 0o600)  # the backup is a full copy of every secret
+        updated, _ = pattern.subn(f"{self.var}={value}", original, count=1)
+        with open(ENV_PATH, "w") as fh:
+            fh.write(updated)
+        os.chmod(ENV_PATH, 0o600)
+
+        check = ""
+        cls = "ok"
+        if self.var in VERIFY:
+            url = VERIFY[self.var].format(v=urllib.parse.quote(value, safe=""))
+            try:
+                out = subprocess.run(
+                    ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}",
+                     "-m", "15", url], capture_output=True, text=True, timeout=25)
+                code = out.stdout.strip()
+                if code == "200":
+                    check = "<br>Live check: <strong>HTTP 200 — the key works.</strong>"
+                else:
+                    cls = "bad"
+                    check = f"<br>Live check: <strong>HTTP {html.escape(code)} — the key was rejected.</strong>"
+            except Exception as exc:  # noqa: BLE001
+                check = f"<br>Live check skipped: {html.escape(str(exc))}"
+
+        pile = prune_family(ENV_PATH)
+
+        self._send(200, render(
+            RESULT, title="Saved", cls=cls,
+            body=f"<strong>{html.escape(self.var)} saved</strong> to "
+                 f"<code>~/.hermes/.env</code>.<br>"
+                 f"Backup: <code>{html.escape(os.path.basename(backup))}</code>"
+                 f"{check}<br>{html.escape(pile)}<br><br>You can close this tab."))
+
+        print(f"\n  ✓ {self.var} written to .env"
+              f"{' — live check passed' if cls == 'ok' else ' — LIVE CHECK FAILED'}")
+        print(f"  backup: {backup}")
+        print(f"  {pile}")
+        threading_shutdown()
+
+
+def threading_shutdown():
+    import threading
+    threading.Thread(target=server.shutdown, daemon=True).start()
+
+
+def tailscale_ip():
+    """The tailnet address, so a phone can reach the form. Best-effort."""
+    for cmd in (["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "ip", "-4"],
+                ["tailscale", "ip", "-4"]):
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+            ip = out.stdout.strip().splitlines()[0].strip() if out.stdout.strip() else ""
+            if ip.startswith("100."):
+                return ip
+        except Exception:  # noqa: BLE001
+            continue
+    return ""
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("var")
+    ap.add_argument("--port", type=int, default=8899)
+    ap.add_argument("--bind", default="127.0.0.1",
+                    help="bind address; use the tailnet IP to paste from a phone")
+    ap.add_argument("--ttl", type=int, default=1800,
+                    help="seconds before the form gives up and exits (0 = never)")
+    args = ap.parse_args()
+
+    Handler.var = args.var
+    Handler.nonce = os.urandom(8).hex()
+
+    server = http.server.HTTPServer((args.bind, args.port), Handler)
+
+    ts = tailscale_ip()
+    wildcard = args.bind in ("0.0.0.0", "::", "")
+    if wildcard:
+        urls = [f"http://127.0.0.1:{args.port}/"]
+        if ts:
+            urls.append(f"http://{ts}:{args.port}/")
+    else:
+        # Advertise exactly what is bound: a tailnet bind is NOT reachable on 127.0.0.1.
+        urls = [f"http://{args.bind}:{args.port}/"]
+    print(f"\n  Open this in your browser:\n")
+    for u in urls:
+        print(f"    {u}")
+    print(f"\n  Paste {args.var}, click Save. This process exits when you do.")
+    print(f"  Idle timeout: {args.ttl}s.\n")
+    sys.stdout.flush()
+
+    if args.ttl:
+        import threading
+        timer = threading.Timer(args.ttl, server.shutdown)
+        timer.daemon = True
+        timer.start()
+
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass

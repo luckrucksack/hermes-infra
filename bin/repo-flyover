@@ -1,0 +1,1080 @@
+#!/usr/bin/env python3
+"""repo-flyover — mechanical, high-signal sweep of a git repository.
+
+Stage 1 of the repo-flyover protocol: compute cheap signals, rank them into
+hotspots, emit a compact human summary on stdout and a JSON file a subagent can
+be handed one hotspot at a time from.
+
+Never reads a whole codebase into an agent's context. Never hangs: every
+subprocess has a timeout and the whole run has a deadline.
+
+Usage:
+    repo-flyover [PATH] [--json PATH] [--top N] [--deadline SECONDS]
+                 [--since-days 180] [--churn-commits 200] [--max-hotspots 60]
+                 [--no-lint] [--quiet]
+
+Exit: 0 ok, 2 not a git repo, 3 nothing scanned.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from collections import defaultdict
+
+SCHEMA = 1
+
+CODE_EXTS = {
+    ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".sh", ".bash",
+    ".go", ".rs", ".rb", ".java", ".kt", ".swift", ".c", ".h", ".cpp",
+    ".hpp", ".ps1", ".lua", ".php",
+}
+DOC_EXTS = {".md", ".mdx", ".rst"}
+CONF_EXTS = {".yml", ".yaml", ".json", ".toml", ".ini", ".cfg"}
+TEXT_EXTS = CODE_EXTS | DOC_EXTS | CONF_EXTS | {".txt", ".html", ".css"}
+
+# Directories never worth scanning for content signals.
+PRUNE_DIRS = {
+    ".git", "node_modules", "dist", "build", ".venv", "venv", "__pycache__",
+    ".next", ".turbo", "coverage", ".mypy_cache", ".pytest_cache", ".tox",
+    "vendor", "third_party", ".cache", ".ruff_cache", "site-packages",
+    ".idea", ".vscode-test", "target", "Pods",
+}
+# Excluded from corpus/reference scanning: shipped-but-inactive trees, generated docs.
+CORPUS_PRUNE_PREFIXES = (
+    "optional-skills/", "website/node_modules/", "plugin-catalog/",
+)
+
+MAX_FILE_BYTES = 400_000
+CORPUS_CAP_BYTES = 40_000_000
+CORPUS_CAP_FILES = 9000
+
+TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_\-]{1,63}")
+DEBT_RE = re.compile(r"\b(TODO|FIXME|HACK|XXX|DEPRECATED)\b")
+COMMENT_CTX_RE = re.compile(r"(#|//|/\*|\*|<!--|--|;)\s*(TODO|FIXME|HACK|XXX|DEPRECATED)\b")
+MD_LINK_RE = re.compile(r"\[[^\]]*\]\(\s*([^)\s]+?)(?:\s+\"[^\"]*\")?\s*\)")
+MD_REF_RE = re.compile(r"^\s*\[[^\]]+\]:\s*(\S+)")
+MD_CODE_RE = re.compile(r"`([^`\n]+)`")
+USES_RE = re.compile(r"uses:\s*([A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+)@([A-Za-z0-9_.\-]+)")
+
+SEV_RANK = {"high": 3, "med": 2, "low": 1}
+LABEL = {
+    "churn_size": "churny+large",
+    "size_outlier": "oversized",
+    "long_function": "long-function",
+    "debt_marker": "debt-marker",
+    "stale_referenced": "stale-but-used",
+    "unreferenced": "unreferenced",
+    "doc_drift_link": "doc-link-dead",
+    "doc_drift_path": "doc-path-dead",
+    "doc_orphan": "doc-orphan",
+    "doc_superseded": "doc-superseded",
+    "config_rot": "repo-junk",
+    "action_deprecated": "ci-action-old",
+    "test_gap": "no-test",
+    "lint": "lint",
+}
+
+
+class Budget:
+    def __init__(self, seconds: float):
+        self.t0 = time.monotonic()
+        self.deadline = self.t0 + seconds
+
+    def left(self) -> float:
+        return max(0.0, self.deadline - time.monotonic())
+
+    def ok(self, need: float = 0.4) -> bool:
+        return self.left() > need
+
+
+def git(repo: str, args: list[str], budget: Budget, timeout: float = 20.0,
+        max_bytes: int = 24_000_000) -> tuple[int, str]:
+    t = min(timeout, budget.left())
+    if t <= 0.05:
+        return 124, ""
+    env = dict(os.environ)
+    env.update({"GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0",
+                "GIT_PAGER": "cat", "LC_ALL": "C"})
+    try:
+        p = subprocess.run(["git", "-C", repo] + args, capture_output=True,
+                           timeout=t, env=env)
+    except subprocess.TimeoutExpired:
+        return 124, ""
+    except OSError:
+        return 127, ""
+    return p.returncode, p.stdout[:max_bytes].decode("utf-8", "replace")
+
+
+def read_text(path: str, limit: int = MAX_FILE_BYTES) -> str | None:
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read(limit)
+    except OSError:
+        return None
+    if b"\x00" in data[:4096]:
+        return None
+    return data.decode("utf-8", "replace")
+
+
+def count_lines(path: str) -> int:
+    n = 0
+    last = b"\n"
+    try:
+        with open(path, "rb") as fh:
+            while True:
+                chunk = fh.read(1 << 20)
+                if not chunk:
+                    break
+                n += chunk.count(b"\n")
+                last = chunk[-1:]
+    except OSError:
+        return 0
+    return n + (0 if last == b"\n" else 1)
+
+
+def ext_of(rel: str) -> str:
+    return os.path.splitext(rel)[1].lower()
+
+
+def pruned(rel: str) -> bool:
+    parts = rel.split("/")
+    return any(p in PRUNE_DIRS for p in parts[:-1])
+
+
+def vendored(rel: str) -> bool:
+    """Vendored API dumps: shipped for reference, not code anyone maintains here."""
+    if rel.startswith("optional-skills/") and "/references/" in "/" + rel:
+        return True
+    b = os.path.basename(rel).lower()
+    return b.startswith(("llms-full", "llms-txt")) or b == "llms.txt"
+
+
+def cluster_of(rel: str) -> str:
+    parts = rel.split("/")
+    if len(parts) == 1:
+        return "(root)"
+    if parts[0] in {"src", "lib", "app", "apps", "packages", "internal", "pkg",
+                    "tests", "docs", "scripts", "tools", "crates"} and len(parts) > 2:
+        return parts[0] + "/" + parts[1]
+    return parts[0]
+
+
+def stable_id(signal: str, path: str, line: int) -> str:
+    h = hashlib.sha1(f"{signal}:{path}:{line}".encode()).hexdigest()[:8]
+    return f"H-{signal.replace('_', '')[:6]}-{h}"
+
+
+class Flyover:
+    def __init__(self, repo: str, args):
+        self.repo = repo
+        self.args = args
+        self.budget = Budget(args.deadline)
+        self.hotspots: list[dict] = []
+        self.notes: list[str] = []
+        self.files: list[str] = []
+        self.lines: dict[str, int] = {}
+        self.tokens: set[str] = set()
+        self.test_tokens: set[str] = set()
+        self.corpus_bytes = 0
+        self.corpus_files = 0
+        self.corpus_skipped = 0
+        self.corpus_skipped_code = 0
+        self.churn: dict[str, int] = {}
+        self.last_touch: dict[str, int] = {}
+        self.stale_window_start: int | None = None
+        self.head = ""
+        self.branch = ""
+        self.commit_count = 0
+        self.dirty = 0
+        self.meta: dict = {}
+
+    # ---------- emission ----------
+    def add(self, signal: str, path: str, line: int, severity: str, score: float,
+            title: str, action: str, detail: str = "", metrics: dict | None = None):
+        self.hotspots.append({
+            "id": stable_id(signal, path, line),
+            "signal": signal,
+            "label": LABEL.get(signal, signal),
+            "severity": severity,
+            "score": round(score, 2),
+            "path": path,
+            "line": int(line or 0),
+            "cluster": cluster_of(path),
+            "title": title,
+            "detail": detail,
+            "action": action,
+            "metrics": metrics or {},
+            "status": "open",
+        })
+
+    # ---------- stage 1: inventory + git facts ----------
+    def inventory(self):
+        rc, out = git(self.repo, ["rev-parse", "--show-toplevel"], self.budget, 5)
+        if rc != 0 or not out.strip():
+            print(f"repo-flyover: not a git repository: {self.repo}", file=sys.stderr)
+            sys.exit(2)
+        self.repo = out.strip()
+
+        _, self.branch = git(self.repo, ["rev-parse", "--abbrev-ref", "HEAD"], self.budget, 5)
+        _, self.head = git(self.repo, ["rev-parse", "--short", "HEAD"], self.budget, 5)
+        _, cnt = git(self.repo, ["rev-list", "--count", "HEAD"], self.budget, 10)
+        try:
+            self.commit_count = int(cnt.strip() or 0)
+        except ValueError:
+            self.commit_count = 0
+        _, st = git(self.repo, ["status", "--porcelain"], self.budget, 15)
+        self.dirty = len([l for l in st.splitlines() if l.strip()])
+
+        rc, out = git(self.repo, ["ls-files", "-z"], self.budget, 20, 48_000_000)
+        self.files = [p for p in out.split("\x00") if p]
+        self.meta = {
+            "path": self.repo,
+            "name": os.path.basename(self.repo.rstrip("/")),
+            "branch": self.branch.strip(),
+            "head": self.head.strip(),
+            "commits": self.commit_count,
+            "tracked_files": len(self.files),
+            "dirty_entries": self.dirty,
+        }
+
+    # ---------- churn + last touch ----------
+    def churn_scan(self):
+        n = self.args.churn_commits
+        rc, out = git(self.repo, ["log", "--no-merges", "--format=@@%ct",
+                                  "--name-only", "-n", str(n)], self.budget, 25)
+        if rc != 0:
+            self.notes.append("churn: git log failed (empty repo or shallow clone)")
+            return
+        ts = 0
+        for ln in out.splitlines():
+            if ln.startswith("@@"):
+                try:
+                    ts = int(ln[2:])
+                except ValueError:
+                    ts = 0
+                continue
+            p = ln.strip()
+            if not p:
+                continue
+            self.churn[p] = self.churn.get(p, 0) + 1
+
+        days = self.args.since_days
+        rc, out = git(self.repo, ["log", "--no-merges", "--format=@@%ct", "--name-only",
+                                  f"--since={days} days ago", "-n", "4000"],
+                      self.budget, 30)
+        if rc == 0:
+            for ln in out.splitlines():
+                if ln.startswith("@@"):
+                    try:
+                        ts = int(ln[2:])
+                    except ValueError:
+                        continue
+                    if self.stale_window_start is None or ts < self.stale_window_start:
+                        self.stale_window_start = ts
+                    continue
+                p = ln.strip()
+                if p and p not in self.last_touch:
+                    self.last_touch[p] = ts
+        if self.stale_window_start is None and self.last_touch:
+            self.stale_window_start = min(self.last_touch.values())
+
+    # ---------- content pass: line counts, token corpus ----------
+    def content_scan(self):
+        text_files = [f for f in self.files if ext_of(f) in TEXT_EXTS and not pruned(f)]
+        # code first so the token corpus stays code-weighted when it is capped
+        text_files.sort(key=lambda p: (0 if ext_of(p) in CODE_EXTS else 1, p))
+        for rel in text_files:
+            if not self.budget.ok(0.8):
+                self.notes.append(f"content scan stopped at deadline; {len(text_files)} text files total")
+                break
+            ap = os.path.join(self.repo, rel)
+            try:
+                size = os.path.getsize(ap)
+            except OSError:
+                continue
+            if size > MAX_FILE_BYTES:
+                self.lines[rel] = count_lines(ap)
+                self.corpus_skipped += 1
+                if ext_of(rel) in CODE_EXTS:
+                    self.corpus_skipped_code += 1
+                continue
+            text = read_text(ap)
+            if text is None:
+                continue
+            self.lines[rel] = text.count("\n") + (1 if text and not text.endswith("\n") else 0)
+            if self.corpus_bytes < CORPUS_CAP_BYTES and self.corpus_files < CORPUS_CAP_FILES:
+                toks = TOKEN_RE.findall(text)
+                self.tokens.update(toks)
+                if is_test_path(rel):
+                    self.test_tokens.update(toks)
+                self.corpus_bytes += size
+                self.corpus_files += 1
+            else:
+                self.corpus_skipped += 1
+        self.meta["corpus"] = {
+            "files_scanned": self.corpus_files,
+            "files_skipped": self.corpus_skipped,
+            "bytes_scanned": self.corpus_bytes,
+        }
+
+    # ---------- signal: churn x size ----------
+    def sig_churn_size(self):
+        covered = set()
+        for rel, changes in sorted(self.churn.items(), key=lambda kv: -kv[1]):
+            if changes < self.args.min_churn:
+                continue
+            if is_generated(rel) or vendored(rel):
+                continue
+            lines = self.lines.get(rel, 0)
+            if lines < 300:
+                continue
+            score = changes * (1.0 + lines / 1000.0)
+            sev = "high" if (changes >= 15 and lines >= 1000) else ("med" if lines >= 700 else "low")
+            if is_test_path(rel):
+                score *= 0.4
+                sev = "low"
+            covered.add(rel)
+            self.add(
+                "churn_size", rel, 1, sev, score,
+                f"{changes} changes in last {self.args.churn_commits} commits, {lines} lines",
+                "read the diff history for this file, then split it before the next change",
+                detail=f"churn={changes} lines={lines}",
+                metrics={"changes": changes, "lines": lines},
+            )
+        self._churn_covered = covered
+
+    # ---------- signal: size outliers ----------
+    def sig_size(self):
+        covered = getattr(self, "_churn_covered", set())
+        for rel, lines in self.lines.items():
+            if rel in covered or is_generated(rel) or vendored(rel):
+                continue
+            e = ext_of(rel)
+            if e not in CODE_EXTS and e not in DOC_EXTS:
+                continue  # data/spec/config files are long by nature, not by sloppiness
+            if e in DOC_EXTS:
+                limit, med_at, high_at = 600, 1500, 4000
+            else:
+                limit, med_at, high_at = 900, 2500, 8000
+            if lines < limit:
+                continue
+            sev = "high" if lines >= high_at else ("med" if lines >= med_at else "low")
+            score = lines / 250.0
+            if is_test_path(rel):
+                score *= 0.5
+                sev = "low"
+            self.add(
+                "size_outlier", rel, 1, sev, score,
+                f"{lines} lines (threshold {limit})",
+                "skim headings/defs only, then split or cut — do not read top to bottom",
+                metrics={"lines": lines, "threshold": limit},
+            )
+
+    # ---------- signal: long functions (candidates only) ----------
+    def sig_long_functions(self):
+        covered = getattr(self, "_churn_covered", set())
+        cands = [p for p in set(list(covered) + [h["path"] for h in self.hotspots
+                                                 if h["signal"] == "size_outlier"])
+                 if ext_of(p) in {".py", ".js", ".ts", ".tsx", ".jsx", ".mjs"}]
+        for rel in sorted(cands)[:200]:
+            if not self.budget.ok(1.0):
+                self.notes.append("long-function scan stopped at deadline")
+                return
+            ap = os.path.join(self.repo, rel)
+            text = read_text(ap, 800_000)
+            if not text:
+                continue
+            funcs = []
+            if ext_of(rel) == ".py":
+                funcs = py_functions(text)
+            else:
+                funcs = js_functions(text)
+            for name, start, length in funcs:
+                if length < 120:
+                    continue
+                sev = "med" if length >= 250 else "low"
+                self.add(
+                    "long_function", rel, start, sev, length / 100.0,
+                    f"{name}() is {length} lines",
+                    "read only this def; extract the middle third into a helper",
+                    detail=f"def={name} lines={length}",
+                    metrics={"function": name, "lines": length},
+                )
+
+    # ---------- signal: debt markers ----------
+    def sig_debt(self):
+        globs = []
+        for e in sorted(CODE_EXTS | CONF_EXTS | {".md"}):
+            globs += ["*" + e]
+        rc, out = git(self.repo, ["grep", "-nIw", "-E",
+                                  "(TODO|FIXME|HACK|XXX|DEPRECATED)", "--"] + globs,
+                      self.budget, 30, 12_000_000)
+        if rc not in (0, 1):
+            self.notes.append("debt markers: git grep failed")
+            return
+        per_file: dict[str, list[tuple[int, str]]] = defaultdict(list)
+        for ln in out.splitlines():
+            parts = ln.split(":", 2)
+            if len(parts) < 3:
+                continue
+            path, lno, text = parts
+            if pruned(path) or is_generated(path) or vendored(path):
+                continue
+            if not COMMENT_CTX_RE.search(text):
+                continue  # 'XXX' in a price format or a regex sample is not a debt marker
+            try:
+                n = int(lno)
+            except ValueError:
+                continue
+            if len(per_file[path]) < 40:
+                per_file[path].append((n, text.strip()[:160]))
+        if not per_file:
+            return
+        # blame the first marker of the worst files only (age signal, capped)
+        ranked = sorted(per_file.items(), key=lambda kv: -len(kv[1]))[:25]
+        blame_budget = 12
+        for path, marks in ranked:
+            count = len(marks)
+            if count < self.args.min_markers:
+                continue
+            age_days = None
+            if blame_budget > 0 and self.budget.ok(2.0):
+                blame_budget -= 1
+                age_days = self.blame_age(path, marks[0][0])
+            sev = "low"
+            if count >= 8 or (age_days or 0) > 730:
+                sev = "med"
+            if path in getattr(self, "_churn_covered", set()) and count >= 3:
+                sev = "med"
+            sample = ", ".join(str(n) for n, _ in marks[:4])
+            age_txt = f", oldest marker {age_days}d old" if age_days is not None else ""
+            self.add(
+                "debt_marker", path, marks[0][0], sev, count * 1.5 + (age_days or 0) / 365.0,
+                f"{count} debt markers{age_txt}",
+                "read only the marker lines; fix, or convert to an issue and delete the marker",
+                detail=f"lines {sample}" + (f" (+{count - 4} more)" if count > 4 else ""),
+                metrics={"markers": count, "sample_lines": [n for n, _ in marks[:4]],
+                         "oldest_days": age_days},
+            )
+
+    def blame_age(self, path: str, line: int) -> int | None:
+        rc, out = git(self.repo, ["blame", "--porcelain", "-L", f"{line},{line}", "--", path],
+                      self.budget, 6, 400_000)
+        if rc != 0:
+            return None
+        for ln in out.splitlines():
+            if ln.startswith("author-time "):
+                try:
+                    return max(0, int((time.time() - int(ln.split()[1])) // 86400))
+                except ValueError:
+                    return None
+        return None
+
+    # ---------- signal: staleness ----------
+    def sig_stale(self):
+        if not self.stale_window_start:
+            self.notes.append("staleness: no commit window available")
+            return
+        cutoff_days = self.args.since_days
+        cutoff = time.time() - cutoff_days * 86400
+        corpus_ok = self.corpus_skipped == 0
+        emitted = 0
+        for rel in self.files:
+            if emitted >= 12:
+                break
+            e = ext_of(rel)
+            if e not in CODE_EXTS or pruned(rel) or vendored(rel) or is_test_path(rel):
+                continue
+            if rel in self.last_touch:
+                continue  # touched inside the window
+            stem = os.path.splitext(os.path.basename(rel))[0]
+            if stem in {"__init__", "setup", "conftest", "index", "main", "cli", "types"}:
+                continue
+            if not corpus_ok:
+                continue
+            if stem not in self.tokens:
+                continue  # unreferenced; a different signal owns it
+            days = int((time.time() - self.stale_window_start) // 86400)
+            sev = "med" if days > 365 else "low"
+            self.add(
+                "stale_referenced", rel, 1, sev, 20 + days / 30.0,
+                f"untouched for >{days}d but still referenced",
+                "read the import sites, not the file: decide keep-as-is, rewrite, or delete",
+                detail=f"last commit older than {self.stale_window_start} window start",
+                metrics={"min_untouched_days": days, "lines": self.lines.get(rel, 0)},
+            )
+            emitted += 1
+
+    # ---------- signal: unreferenced files ----------
+    def sig_unreferenced(self):
+        if self.corpus_skipped_code:
+            self.notes.append(
+                f"unreferenced check skipped: {self.corpus_skipped_code} code files were too large "
+                f"or past the {CORPUS_CAP_BYTES // 1_000_000}MB corpus cap — "
+                "a name missing from a partial corpus is not evidence")
+            return
+        emitted = 0
+        skip_stems = {"__init__", "setup", "conftest", "__main__", "index", "main",
+                      "manage", "noxfile", "tasks", "cli", "version", "_version"}
+        for rel in sorted(self.files):
+            if emitted >= 12:
+                break
+            e = ext_of(rel)
+            if e not in CODE_EXTS or pruned(rel) or vendored(rel) or is_test_path(rel):
+                continue
+            if rel.startswith(("scripts/", "bin/", "examples/", "docs/", ".github/")):
+                continue
+            stem = os.path.splitext(os.path.basename(rel))[0]
+            if stem in skip_stems or len(stem) < 3:
+                continue
+            if stem in self.tokens:
+                continue
+            self.add(
+                "unreferenced", rel, 1, "low", 12.0,
+                f"no reference to '{stem}' anywhere in scanned content",
+                "grep for the name once; if truly dead, delete it (git rm) rather than leave it",
+                metrics={"stem": stem, "lines": self.lines.get(rel, 0)},
+            )
+            emitted += 1
+
+    # ---------- signal: docs ----------
+    def sig_docs(self):
+        md_files = [f for f in self.files if ext_of(f) in DOC_EXTS and not pruned(f)]
+        link_targets: set[str] = set()
+        nav_targets: set[str] = set()
+        docs_dir = "docs"
+        mk = os.path.join(self.repo, "mkdocs.yml")
+        if os.path.exists(mk):
+            mtext = read_text(mk, 200_000) or ""
+            m = re.search(r"^docs_dir:\s*['\"]?([^'\"\n]+)", mtext, re.M)
+            if m:
+                docs_dir = m.group(1).strip()
+            for tok in re.findall(r"[\w./\-]+\.md", mtext):
+                nav_targets.add(os.path.normpath(os.path.join(docs_dir, tok)))
+        top_dirs = {p.split("/")[0] for p in self.files if "/" in p}
+        for rel in md_files:
+            if not self.budget.ok(0.8):
+                self.notes.append("doc scan stopped at deadline")
+                break
+            text = read_text(os.path.join(self.repo, rel), 1_500_000)
+            if not text:
+                continue
+            base = os.path.dirname(rel)
+            historical = "/archive/" in "/" + rel or rel.startswith("archive/")
+            lines = text.splitlines()
+            bad_links = 0
+            for i, line in enumerate(lines, 1):
+                targets = [m.group(1) for m in MD_LINK_RE.finditer(line)]
+                m2 = MD_REF_RE.match(line)
+                if m2:
+                    targets.append(m2.group(1))
+                for t in targets:
+                    if not t or t.startswith(("http://", "https://", "mailto:", "tel:",
+                                              "data:", "#", "/", "{{", "<", "ftp:", "file:")):
+                        continue
+                    t = t.split("#", 1)[0].split("?", 1)[0].strip()
+                    if not t or "*" in t or "{" in t:
+                        continue
+                    if "." not in t and "/" not in t:
+                        continue  # bare placeholder like (url) or (link)
+                    if any(c in t for c in '"=`') or not re.search(r"[A-Za-z]", t):
+                        continue  # not a path: a title fragment, a number, a shell arg
+                    resolved = os.path.normpath(os.path.join(base, t))
+                    link_targets.add(resolved)
+                    if resolved.startswith(".."):
+                        continue  # outside the repo; not our business
+                    if not path_exists_loose(self.repo, resolved):
+                        if bad_links >= 6:
+                            continue
+                        bad_links += 1
+                        sev = "med" if os.path.basename(rel).lower() in {
+                            "readme.md", "index.md", "repo-map.md"} else "low"
+                        self.add(
+                            "doc_drift_link", rel, i, sev, 30.0,
+                            f"link target missing: {t}",
+                            "fix the link or delete the line — a dead link in a doc is a false claim",
+                            detail=f"-> {resolved}",
+                            metrics={"target": t, "resolved": resolved},
+                        )
+                # inline code spans that look like repo paths
+                if historical:
+                    continue
+                for span in MD_CODE_RE.findall(line):
+                    s = span.strip()
+                    if "/" not in s or " " in s or len(s) > 120:
+                        continue
+                    if any(c in s for c in "<>{}$*?") or "..." in s:
+                        continue
+                    if not re.search(r"\.(py|sh|js|ts|tsx|md|ya?ml|json|toml|txt|cfg|ini)$", s):
+                        continue
+                    if s.startswith(("http", "/", "~", "-")):
+                        continue
+                    first = s.split("/")[0]
+                    if first not in top_dirs and not s.startswith("./"):
+                        continue  # not anchored to this repo — likely an external path
+                    ok = (os.path.exists(os.path.join(self.repo, s))
+                          or os.path.exists(os.path.join(self.repo, base, s)))
+                    if ok:
+                        continue
+                    self.add(
+                        "doc_drift_path", rel, i, "low", 8.0,
+                        f"doc references a path that does not exist: {s}",
+                        "check whether the path moved; update or delete the mention",
+                        metrics={"path_mention": s},
+                    )
+            # orphan docs (mkdocs repos only)
+            if nav_targets and rel.startswith(docs_dir + "/") and rel not in nav_targets:
+                if os.path.basename(rel) != "index.md":
+                    linked = " (linked from another doc)" if rel in link_targets else ""
+                    self.add(
+                        "doc_orphan", rel, 1, "low", 6.0,
+                        f"not in mkdocs nav{linked} — unreachable from the published site",
+                        "add it to nav or delete it; an unlisted doc is invisible to readers",
+                    )
+        self.meta["docs"] = {"markdown_files": len(md_files), "nav_targets": len(nav_targets)}
+        self.sig_superseded_docs(md_files, nav_targets)
+
+    def sig_superseded_docs(self, md_files: list[str], nav_targets: set[str]):
+        """A dated doc whose newer same-family sibling exists: the old one is a stale claim."""
+        fam: dict[tuple[str, str], list[tuple[str, str]]] = defaultdict(list)
+        date_re = re.compile(r"^(.*?)(\d{4}-\d{2}-\d{2})$")
+        for rel in md_files:
+            stem = os.path.splitext(os.path.basename(rel))[0]
+            m = date_re.match(stem)
+            if not m:
+                continue
+            fam[(os.path.dirname(rel), m.group(1).rstrip("-_"))].append((m.group(2), rel))
+        for (_, prefix), items in fam.items():
+            if len(items) < 2:
+                continue
+            items.sort()
+            newest_date, newest = items[-1]
+            for date, old in items[:-1]:
+                if old in nav_targets and newest not in nav_targets:
+                    self.add(
+                        "doc_superseded", old, 1, "med", 40.0,
+                        f"superseded by {os.path.basename(newest)} ({newest_date}), but this one is in nav",
+                        "point nav and links at the newer doc; archive this one or mark it superseded",
+                        detail=f"newer sibling: {newest} (not in nav)",
+                        metrics={"newer": newest, "newer_date": newest_date},
+                    )
+
+    # ---------- signal: config rot ----------
+    def sig_config_rot(self):
+        junk = []
+        for rel in self.files:
+            b = os.path.basename(rel)
+            if b in {".DS_Store", "Thumbs.db"} or b.endswith((".bak", ".orig", ".rej", ".swp")):
+                junk.append((rel, "editor/OS junk committed"))
+            elif any(p in PRUNE_DIRS for p in rel.split("/")[:-1]) and \
+                    any(p in {"node_modules", "dist", "build", "__pycache__", ".venv"} for p in rel.split("/")[:-1]):
+                junk.append((rel, "build/dependency output committed"))
+        for rel, why in junk[:12]:
+            self.add("config_rot", rel, 1, "low", 10.0, why,
+                     "git rm --cached it and add the pattern to .gitignore")
+        if len(junk) > 12:
+            self.notes.append(f"config rot: {len(junk) - 12} more junk paths not listed")
+
+        wf_dir = os.path.join(self.repo, ".github", "workflows")
+        if os.path.isdir(wf_dir):
+            for name in sorted(os.listdir(wf_dir)):
+                if not name.endswith((".yml", ".yaml")):
+                    continue
+                rel = f".github/workflows/{name}"
+                text = read_text(os.path.join(wf_dir, name), 400_000)
+                if not text:
+                    continue
+                for i, line in enumerate(text.splitlines(), 1):
+                    m = USES_RE.search(line)
+                    if not m:
+                        continue
+                    action, ver = m.group(1), m.group(2)
+                    major = re.match(r"v(\d+)", ver)
+                    if not major:
+                        continue
+                    major = int(major.group(1))
+                    old = False
+                    if action.startswith("actions/") and major <= 2:
+                        old = True
+                    if action in {"actions/setup-python", "actions/setup-node"} and major <= 3:
+                        old = True
+                    if action in {"actions/cache", "actions/download-artifact"} and major <= 2:
+                        old = True
+                    if action == "actions/upload-artifact" and major <= 3:
+                        old = True
+                    if old:
+                        self.add(
+                            "action_deprecated", rel, i, "med", 25.0,
+                            f"{action}@{ver} runs on a retired Node runtime",
+                            f"bump {action} to a current major and re-run CI — do not guess, check the action's releases",
+                            metrics={"action": action, "version": ver},
+                        )
+
+    # ---------- signal: test gaps ----------
+    def sig_test_gap(self):
+        test_stems = set()
+        test_count = 0
+        for rel in self.files:
+            if not is_test_path(rel):
+                continue
+            test_count += 1
+            b = os.path.basename(rel)
+            stem = b
+            for pref in ("test_",):
+                if stem.startswith(pref):
+                    stem = stem[len(pref):]
+            for suf in ("_test.py", ".test.ts", ".test.tsx", ".test.js", ".test.jsx",
+                        ".spec.ts", ".spec.tsx", ".spec.js", ".spec.jsx", "_spec.rb"):
+                if stem.endswith(suf):
+                    stem = stem[: -len(suf)]
+            test_stems.add(os.path.splitext(stem)[0])
+        if test_count == 0:
+            self.notes.append("test-gap check skipped: repo has no test files")
+            return
+        emitted = 0
+        for rel in sorted(self.files):
+            if emitted >= 12:
+                break
+            e = ext_of(rel)
+            if e not in CODE_EXTS or pruned(rel) or vendored(rel) or is_test_path(rel):
+                continue
+            b = os.path.basename(rel)
+            stem = os.path.splitext(b)[0]
+            if stem in {"__init__", "setup", "conftest", "__main__", "version", "_version",
+                        "manage", "noxfile", "wsgi", "asgi"}:
+                continue
+            if self.lines.get(rel, 0) < 150:
+                continue
+            if (stem in test_stems or stem in self.test_tokens
+                    or any(ts.startswith(stem + "_") for ts in test_stems)):
+                continue
+            self.add(
+                "test_gap", rel, 1, "low", 5.0 + self.lines.get(rel, 0) / 300.0,
+                f"{self.lines.get(rel, 0)} lines, no test file by naming convention",
+                "check for indirect coverage first; if none, add one behaviour test for the main entry",
+                metrics={"lines": self.lines.get(rel, 0)},
+            )
+            emitted += 1
+
+    # ---------- signal: configured linters ----------
+    def sig_lint(self):
+        if self.args.no_lint:
+            return
+        ruff_cfg = (os.path.exists(os.path.join(self.repo, "ruff.toml"))
+                    or os.path.exists(os.path.join(self.repo, ".ruff.toml")))
+        if not ruff_cfg:
+            pyproj = os.path.join(self.repo, "pyproject.toml")
+            if os.path.exists(pyproj):
+                txt = read_text(pyproj, 200_000) or ""
+                ruff_cfg = "[tool.ruff" in txt
+        if ruff_cfg:
+            exe = shutil.which("ruff")
+            if not exe:
+                self.notes.append("ruff configured but not installed; lint skipped")
+            elif self.budget.ok(6.0):
+                t = min(25.0, self.budget.left())
+                try:
+                    p = subprocess.run([exe, "check", "--statistics", "--quiet", "."],
+                                       cwd=self.repo, capture_output=True, timeout=t)
+                    stats = p.stdout.decode("utf-8", "replace")
+                except (subprocess.TimeoutExpired, OSError):
+                    stats = ""
+                    self.notes.append("ruff timed out")
+                rows = []
+                for ln in stats.splitlines():
+                    m = re.match(r"\s*(\d+)\s+(\S+)\s+(.*)$", ln)
+                    if m:
+                        rows.append((int(m.group(1)), m.group(2), m.group(3)))
+                for count, code, desc in sorted(rows, reverse=True)[:5]:
+                    self.add("lint", ".", 0, "low", count / 10.0,
+                             f"ruff {code}: {count} — {desc}",
+                             "fix the top rule in the files ruff names; do not bulk-format",
+                             metrics={"rule": code, "count": count})
+        pkg = os.path.join(self.repo, "package.json")
+        if os.path.exists(pkg):
+            txt = read_text(pkg, 400_000) or ""
+            has_cfg = ('"eslintConfig"' in txt or any(
+                os.path.exists(os.path.join(self.repo, f))
+                for f in (".eslintrc", ".eslintrc.js", ".eslintrc.json", ".eslintrc.yml",
+                          "eslint.config.js", "eslint.config.mjs")))
+            binp = os.path.join(self.repo, "node_modules", ".bin", "eslint")
+            if has_cfg and os.path.exists(binp) and self.budget.ok(6.0):
+                try:
+                    p = subprocess.run([binp, ".", "-f", "unix"], cwd=self.repo,
+                                       capture_output=True, timeout=min(25.0, self.budget.left()))
+                    out = p.stdout.decode("utf-8", "replace")
+                except (subprocess.TimeoutExpired, OSError):
+                    out = ""
+                    self.notes.append("eslint timed out")
+                n = len([l for l in out.splitlines() if re.match(r"^.+:\d+:\d+:", l)])
+                if n:
+                    self.add("lint", ".", 0, "low", n / 20.0,
+                             f"eslint: {n} findings",
+                             "run eslint yourself on the top file only; fix rule by rule",
+                             metrics={"count": n})
+            elif has_cfg:
+                self.notes.append("eslint configured but node_modules/.bin/eslint absent; skipped")
+
+    # ---------- rank ----------
+    def rank(self):
+        # collapse: one hotspot per (path, signal) — keep the highest score
+        best: dict[tuple[str, str], dict] = {}
+        for h in self.hotspots:
+            k = (h["path"], h["signal"])
+            if k not in best or h["score"] > best[k]["score"]:
+                best[k] = h
+
+        # per-signal caps: a repo with 40 oversized files is ONE finding with a
+        # count, not 40 slots that bury every other signal
+        caps = {
+            "churn_size": 15, "size_outlier": 15, "long_function": 10,
+            "debt_marker": 12, "stale_referenced": 8, "unreferenced": 8,
+            "doc_drift_link": 12, "doc_drift_path": 10, "doc_orphan": 8,
+            "doc_superseded": 6, "config_rot": 8, "action_deprecated": 8,
+            "test_gap": 10, "lint": 5,
+        }
+        grouped: dict[str, list[dict]] = defaultdict(list)
+        for h in best.values():
+            grouped[h["signal"]].append(h)
+        kept = []
+        for sig, hs in grouped.items():
+            hs.sort(key=lambda h: (SEV_RANK[h["severity"]], h["score"]), reverse=True)
+            cap = caps.get(sig, 20)
+            kept.extend(hs[:cap])
+            if len(hs) > cap:
+                self.notes.append(f"{LABEL.get(sig, sig)}: {len(hs) - cap} more beyond the top {cap}")
+
+        ranked = sorted(kept, key=lambda h: (SEV_RANK[h["severity"]], h["score"]), reverse=True)
+        # drop low-value long-function noise when the file already has a high/med hotspot
+        heavy = {h["path"] for h in ranked if h["severity"] in {"high", "med"}}
+        ranked = [h for h in ranked
+                  if not (h["signal"] == "long_function" and h["severity"] == "low"
+                          and h["path"] in heavy)]
+        self.hotspots = ranked[: self.args.max_hotspots]
+        self.meta["dropped_hotspots"] = max(0, len(ranked) - len(self.hotspots))
+
+    def run(self):
+        self.inventory()
+        self.churn_scan()
+        self.content_scan()
+        for fn in (self.sig_churn_size, self.sig_size, self.sig_long_functions,
+                   self.sig_debt, self.sig_stale, self.sig_unreferenced,
+                   self.sig_docs, self.sig_config_rot, self.sig_test_gap, self.sig_lint):
+            if not self.budget.ok(1.5):
+                self.notes.append(f"{fn.__name__} skipped: deadline")
+                continue
+            try:
+                fn()
+            except Exception as exc:  # a broken signal must not kill the sweep
+                self.notes.append(f"{fn.__name__} failed: {type(exc).__name__}: {exc}")
+        self.rank()
+        return self.result()
+
+    def result(self) -> dict:
+        by_sev = defaultdict(int)
+        by_sig = defaultdict(int)
+        clusters: dict[str, list[str]] = defaultdict(list)
+        for h in self.hotspots:
+            by_sev[h["severity"]] += 1
+            by_sig[h["signal"]] += 1
+            clusters[h["cluster"]].append(h["id"])
+        return {
+            "schema": SCHEMA,
+            "generated": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "repo": self.meta,
+            "window": {
+                "churn_commits": self.args.churn_commits,
+                "stale_days": self.args.since_days,
+                "stale_window_start_epoch": self.stale_window_start,
+            },
+            "summary": {
+                "hotspots": len(self.hotspots),
+                "by_severity": dict(by_sev),
+                "by_signal": dict(by_sig),
+                "files_with_hotspots": len({h["path"] for h in self.hotspots}),
+            },
+            "clusters": [{"cluster": k, "count": len(v), "ids": v}
+                         for k, v in sorted(clusters.items(), key=lambda kv: -len(kv[1]))],
+            "hotspots": self.hotspots,
+            "notes": self.notes,
+            "runtime_s": round(time.monotonic() - self.budget.t0, 2),
+        }
+
+
+# ---------- language helpers ----------
+def py_functions(text: str) -> list[tuple[str, int, int]]:
+    import warnings
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            tree = ast.parse(text)
+    except (SyntaxError, ValueError, MemoryError):
+        return []
+    out = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            end = getattr(node, "end_lineno", None)
+            if end:
+                out.append((node.name, node.lineno, end - node.lineno + 1))
+    return out
+
+
+JS_FUNC_RE = re.compile(
+    r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\("
+    r"|^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\b|\()")
+
+
+def js_functions(text: str) -> list[tuple[str, int, int]]:
+    lines = text.splitlines()
+    out = []
+    for i, line in enumerate(lines):
+        m = JS_FUNC_RE.match(line)
+        if not m:
+            continue
+        name = m.group(1) or m.group(2)
+        depth = 0
+        started = False
+        for j in range(i, min(i + 900, len(lines))):
+            depth += lines[j].count("{") - lines[j].count("}")
+            if "{" in lines[j]:
+                started = True
+            if started and depth <= 0:
+                out.append((name, i + 1, j - i + 1))
+                break
+    return out
+
+
+def path_exists_loose(repo: str, rel: str) -> bool:
+    """A docs link may omit the extension or point at a page directory."""
+    base = os.path.join(repo, rel)
+    if os.path.exists(base):
+        return True
+    for suffix in (".md", ".mdx", "/index.md", "/README.md"):
+        if os.path.exists(base + suffix):
+            return True
+    return False
+
+
+def is_generated(rel: str) -> bool:
+    """Files that are large/churny by design: never a 'read this first' hotspot."""
+    b = os.path.basename(rel).lower()
+    if b in {"changelog.md", "license", "license.md", "notice", "contributors.md",
+             "third-party-notices.md"}:
+        return True
+    if ".min." in b or b.endswith((".lock", "-lock.json", ".lock.json", ".snap")):
+        return True
+    if any(k in b for k in ("i18n", "locale", "locales", "translations", "generated",
+                            "llms-full", "llms-txt", "llms.txt")):
+        return True
+    return False
+
+
+def is_test_path(rel: str) -> bool:
+    b = os.path.basename(rel)
+    low = "/" + rel.lower()
+    return (b.startswith("test_") or b.endswith("_test.py") or b.startswith("conftest")
+            or ".test." in b or ".spec." in b or "/tests/" in low or "/__tests__/" in low
+            or b.endswith("_spec.rb"))
+
+
+# ---------- output ----------
+def print_summary(res: dict, json_path: str, top: int, quiet: bool):
+    r = res["repo"]
+    s = res["summary"]
+    sev = s["by_severity"]
+    head = f"repo-flyover  {r['name']} @ {r['head']} ({r['branch']})"
+    print(head)
+    print(f"{r['tracked_files']} tracked files · {r['commits']} commits · "
+          f"{r['dirty_entries']} dirty · {res['runtime_s']}s")
+    print(f"hotspots: {s['hotspots']} "
+          f"(high {sev.get('high', 0)} / med {sev.get('med', 0)} / low {sev.get('low', 0)}) "
+          f"across {s['files_with_hotspots']} files")
+    if quiet:
+        print(f"json: {json_path}")
+        return
+    print()
+    print(f"TOP {min(top, len(res['hotspots']))}")
+    # signal diversity: no more than 3 of one label in the headline list
+    picked, per_label = [], defaultdict(int)
+    for h in res["hotspots"]:
+        if len(picked) >= top:
+            break
+        if per_label[h["label"]] >= 3:
+            continue
+        picked.append(h)
+        per_label[h["label"]] += 1
+    if len(picked) < top:
+        for h in res["hotspots"]:
+            if h not in picked:
+                picked.append(h)
+                if len(picked) >= top:
+                    break
+    for i, h in enumerate(picked, 1):
+        loc = h["path"] + (f":{h['line']}" if h["line"] else "")
+        print(f"{i:2d}. [{h['severity']}] {h['label']}  {loc}  — {h['title']}")
+        print(f"    act: {h['action']}")
+    if res["clusters"]:
+        print()
+        print("CLUSTERS")
+        print(" · ".join(f"{c['cluster']} ({c['count']})" for c in res["clusters"][:12]))
+    if res["notes"]:
+        print()
+        print("NOTES")
+        for n in res["notes"]:
+            print(f" - {n}")
+    print()
+    print(f"json: {json_path}")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="mechanical high-signal repo sweep")
+    ap.add_argument("path", nargs="?", default=os.getcwd())
+    ap.add_argument("--json", default=None, help="output JSON path")
+    ap.add_argument("--top", type=int, default=12, help="hotspots in the stdout summary")
+    ap.add_argument("--max-hotspots", type=int, default=60)
+    ap.add_argument("--deadline", type=float, default=55.0, help="hard wall-clock budget (s)")
+    ap.add_argument("--since-days", type=int, default=180)
+    ap.add_argument("--churn-commits", type=int, default=200)
+    ap.add_argument("--min-churn", type=int, default=6)
+    ap.add_argument("--min-markers", type=int, default=2)
+    ap.add_argument("--no-lint", action="store_true")
+    ap.add_argument("--quiet", action="store_true")
+    args = ap.parse_args(argv)
+
+    repo = os.path.abspath(os.path.expanduser(args.path))
+    if not os.path.isdir(repo):
+        print(f"repo-flyover: not a directory: {repo}", file=sys.stderr)
+        return 2
+
+    fo = Flyover(repo, args)
+    res = fo.run()
+
+    name = res["repo"]["name"]
+    if args.json:
+        json_path = os.path.abspath(os.path.expanduser(args.json))
+    else:
+        outdir = os.path.expanduser("~/workspace/flyovers")
+        os.makedirs(outdir, exist_ok=True)
+        json_path = os.path.join(outdir, f"{name}-{time.strftime('%Y-%m-%d')}.hotspots.json")
+    os.makedirs(os.path.dirname(json_path) or ".", exist_ok=True)
+    with open(json_path, "w", encoding="utf-8") as fh:
+        json.dump(res, fh, indent=2, ensure_ascii=False)
+
+    print_summary(res, json_path, args.top, args.quiet)
+    if not res["hotspots"]:
+        print("repo-flyover: zero hotspots — signals are too weak for this repo, not a clean bill",
+              file=sys.stderr)
+        return 3
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""code-guard-selftest — prove what code-guard flags, and what it must not.
+
+A blocking check is only worth having if its false-positive rate is known. The
+lexical classes in code-guard carry an honest limit (a reworded comment walks
+past a word list), so the structural class exists to be the one that cannot be
+argued with. This proves that claim rather than asserting it: every fixture below
+is a handler whose body was written on purpose, and the expectation for each is
+recorded next to it.
+
+The negative half is the point. A check that flags `except OSError: log(...)` or
+`except OSError: raise` would be switched off within a week, so those cases are
+asserted here as hard as the positive ones.
+
+Run it after any edit to code-guard. It writes only under the scratch directory
+and a throwaway git repo inside it.
+
+Exit 0 all expectations held; 1 a mismatch; 2 it could not look.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+GUARD = Path(os.environ.get("CODE_GUARD", Path.home() / ".hermes" / "bin" / "code-guard"))
+SCRATCH = Path.home() / ".hermes" / "cache" / "scratch" / "code-guard-selftest"
+
+PASSED = 0
+FAILED = 0
+
+
+def ok(what: str) -> None:
+    global PASSED
+    PASSED += 1
+    print(f"PASS  {what}")
+
+
+def bad(what: str) -> None:
+    global FAILED
+    FAILED += 1
+    print(f"FAIL  {what}")
+
+
+def head(title: str) -> None:
+    print(f"\n---------------------------------------- {title}")
+
+
+def run(args: list[str], cwd: Path | None = None) -> tuple[int, str]:
+    p = subprocess.run(
+        [sys.executable, str(GUARD), *args],
+        capture_output=True, text=True, cwd=str(cwd) if cwd else None,
+    )
+    return p.returncode, p.stdout + p.stderr
+
+
+def guard_json(args: list[str], cwd: Path | None = None) -> dict:
+    rc, out = run([*args, "--json"], cwd)
+    try:
+        return json.loads(out)
+    except json.JSONDecodeError:
+        raise SystemExit(f"code-guard did not return JSON (rc={rc}):\n{out}")
+
+
+def flagged_lines(doc: dict) -> set[int]:
+    return {f["line"] for f in doc["findings"] if f["kind"] == "silent-swallow"}
+
+
+def git(args: list[str], cwd: Path) -> tuple[int, str]:
+    p = subprocess.run(["git", *args], capture_output=True, text=True, cwd=str(cwd))
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+# Each entry: (label, handler source, must_be_flagged).
+# The label is what the finding text is checked against, so a mis-parse cannot
+# pass by flagging the wrong line.
+CASES: list[tuple[str, str, bool]] = [
+    # --- records nothing: must be flagged ---
+    ("plain pass", "    except OSError:\n        pass\n", True),
+    ("bare except pass", "    except:\n        pass\n", True),
+    ("continue in a loop", "    except ValueError:\n        continue\n", True),
+    ("break in a loop", "    except ValueError:\n        break\n", True),
+    ("a docstring is not a record", '    except OSError:\n        "optional file"\n', True),
+    ("pass with a trailing comment", "    except OSError:\n        pass  # nothing to do\n", True),
+    ("ellipsis", "    except OSError:\n        ...\n", True),
+    ("named exception, still silent", "    except OSError as exc:\n        pass\n", True),
+    ("tuple type, still silent", "    except (OSError, ValueError):\n        pass\n", True),
+    # --- records something: must NOT be flagged ---
+    ("a log call", '    except OSError as exc:\n        log.warning("open failed: %s", exc)\n', False),
+    ("a bare re-raise", "    except OSError:\n        raise\n", False),
+    ("a chained re-raise", '    except OSError as exc:\n        raise RuntimeError("open failed") from exc\n', False),
+    ("a return carrying the reason", '    except OSError as exc:\n        return f"unreadable: {exc}"\n', False),
+    ("a write to stderr", '    except OSError as exc:\n        sys.stderr.write(f"{exc}\\n")\n', False),
+    ("a counter update", '    except ValueError:\n        counts["bad"] += 1\n', False),
+    ("a print", "    except (OSError, ValueError) as exc:\n        print(exc, file=sys.stderr)\n", False),
+    ("pass followed by a call", "    except OSError:\n        pass\n        log.info(\"gone\")\n", False),
+    ("a docstring then a call", '    except OSError:\n        "optional"\n        log.info("gone")\n', False),
+]
+
+BODY = "def f():\n    try:\n        open('/x')\n{handler}\n"
+
+
+def main() -> int:
+    if not GUARD.exists():
+        print(f"code-guard-selftest: no {GUARD} — cannot look", file=sys.stderr)
+        return 2
+    if SCRATCH.exists():
+        shutil.rmtree(SCRATCH)
+    SCRATCH.mkdir(parents=True)
+
+    # ---- 1. the class table, one file per case so a line number is unambiguous ----
+    head("1. what a handler body has to do to be a swallow")
+    for n, (label, handler, expected) in enumerate(CASES):
+        f = SCRATCH / f"case{n:02d}.py"
+        f.write_text(BODY.format(handler=handler))
+        doc = guard_json(["--paths", str(f)])
+        got = bool(flagged_lines(doc))
+        if got == expected:
+            ok(f"{'flagged' if expected else 'clean '}  {label}")
+        else:
+            bad(f"{label}: expected {'flagged' if expected else 'clean'}, got {'flagged' if got else 'clean'}")
+
+    # ---- 2. the finding has to say which handler and which line ----
+    head("2. the finding text and the line number")
+    f = SCRATCH / "text.py"
+    f.write_text(BODY.format(handler="    except (OSError, ValueError) as exc:\n        pass\n"))
+    doc = guard_json(["--paths", str(f)])
+    (finding,) = [x for x in doc["findings"] if x["kind"] == "silent-swallow"]
+    if finding["line"] == 4:
+        ok("the line is the except clause, not the body")
+    else:
+        bad(f"line was {finding['line']}, expected 4")
+    if "except (OSError, ValueError) as exc: pass" in finding["why"]:
+        ok("the message names the handler as written")
+    else:
+        bad(f"the message did not name the handler: {finding['why']}")
+    if finding["blocking"]:
+        ok("silent-swallow is a blocking class")
+    else:
+        bad("silent-swallow was not marked blocking")
+
+    # ---- 3. severity: advisory findings print but do not block ----
+    head("3. a lexical finding still prints under --severity blocking")
+    f = SCRATCH / "lexical.py"
+    f.write_text("# this is a workaround for now\nx = 1\n")
+    rc_all, out_all = run(["--paths", str(f), "--severity", "all"])
+    rc_blk, out_blk = run(["--paths", str(f), "--severity", "blocking"])
+    if rc_all == 1 and rc_blk == 0:
+        ok("the lexical finding sets the code under all, not under blocking")
+    else:
+        bad(f"severities were all={rc_all} blocking={rc_blk}, expected 1 and 0")
+    if "justification-comment" in out_blk:
+        ok("it still printed under --severity blocking")
+    else:
+        bad("the advisory finding went quiet under --severity blocking")
+
+    # ---- 4. diff scoping: the tree check follows the hunk, not the file ----
+    head("4. an untouched swallow must not fail an unrelated commit")
+    repo = SCRATCH / "repo"
+    repo.mkdir()
+    git(["init", "-q"], repo)
+    git(["config", "user.email", "selftest@example.invalid"], repo)
+    git(["config", "user.name", "selftest"], repo)
+    (repo / "old.py").write_text(
+        "def a():\n    try:\n        open('/x')\n    except OSError:\n        pass\n\n\n"
+        "def b():\n    return 1\n"
+    )
+    (repo / "keep.py").write_text("def c():\n    return 2\n")
+    git(["add", "-A"], repo)
+    git(["commit", "-qm", "pre-existing swallow, committed before the gate"], repo)
+    baseline = git(["rev-parse", "HEAD"], repo)[1]
+
+    # 4a. change a line far away from the swallow
+    (repo / "old.py").write_text(
+        "def a():\n    try:\n        open('/x')\n    except OSError:\n        pass\n\n\n"
+        "def b():\n    return 11\n"
+    )
+    git(["add", "old.py"], repo)
+    rc, out = run(["--staged", "--severity", "blocking"], repo)
+    if rc == 0:
+        ok("an unrelated edit in the same file is not blocked")
+    else:
+        bad(f"an unrelated edit was blocked (rc={rc}):\n{out}")
+
+    # 4b. now touch the swallow itself
+    (repo / "old.py").write_text(
+        "def a():\n    try:\n        open('/x')\n    except OSError:\n        pass  # ignore\n\n\n"
+        "def b():\n    return 11\n"
+    )
+    git(["add", "old.py"], repo)
+    rc, out = run(["--staged", "--severity", "blocking"], repo)
+    if rc == 1 and "silent-swallow" in out:
+        ok("touching the swallow itself is blocked")
+    else:
+        bad(f"touching the swallow was not blocked (rc={rc}):\n{out}")
+
+    # ---- 5. a file it cannot parse is named, not guessed at ----
+    head("5. an unparseable file is reported, never scanned by a looser rule")
+    f = SCRATCH / "broken.py"
+    f.write_text("def f(:\n    except OSError:\n        pass\n")
+    doc = guard_json(["--paths", str(f)])
+    if doc["notes"] and "not parseable" in doc["notes"][0]:
+        ok("the note names the file and says why")
+    else:
+        bad(f"no note for an unparseable file: {doc['notes']}")
+    if not doc["findings"]:
+        ok("nothing was invented for a file it could not read")
+    else:
+        bad(f"it produced findings for an unparseable file: {doc['findings']}")
+
+    # ---- 6. the gate's own outcomes are unchanged ----
+    head("6. the older outcomes still hold")
+    rc, out = run(["--paths", str(SCRATCH / "case00.py"), "--quiet"])
+    if rc == 1:
+        ok("a silent swallow exits 1")
+    else:
+        bad(f"a silent swallow exited {rc}")
+    empty = SCRATCH / "empty.py"
+    empty.write_text("")
+    doc = guard_json(["--paths", str(empty)])
+    if doc["outcome"] == "nothing-to-look-at" and doc["scanned"] == 0:
+        ok("an empty file scans 0 lines and says nothing to look at")
+    else:
+        bad(f"empty file reported {doc['outcome']} with {doc['scanned']} lines")
+    rc, out = run(["--paths", str(SCRATCH / "nope.py")])
+    if rc == 2 and "cannot look" in out:
+        ok("a missing path is exit 2, never a verdict")
+    else:
+        bad(f"a missing path gave rc={rc}: {out}")
+
+    # ---- 7. vendored trees are not ours ----
+    head("7. vendored trees are skipped, and the skip is stated")
+    tree = SCRATCH / "tree"
+    (tree / ".venv" / "lib").mkdir(parents=True, exist_ok=True)
+    (tree / "ours.py").write_text(
+        "def f():\n    try:\n        pass\n    except OSError:\n        pass\n")
+    (tree / ".venv" / "lib" / "theirs.py").write_text(
+        "def g():\n    try:\n        pass\n    except OSError:\n        pass\n")
+    doc = guard_json(["--paths", str(tree)])
+    paths = {f["path"] for f in doc["findings"]}
+    if any(".venv" in p for p in paths):
+        bad(f"a finding came from inside .venv: {sorted(paths)}")
+    else:
+        ok("no finding comes from inside .venv")
+    if any(p.endswith("ours.py") for p in paths):
+        ok("the project's own file next to it is still read")
+    else:
+        bad(f"the project's own file was skipped too: {sorted(paths)}")
+    if doc["scanned"] > 0:
+        ok("the walk still reports how much it read")
+    else:
+        bad("the walk reported reading nothing at all")
+
+    print(f"\n---------------------------------------- summary")
+    print(f"passed {PASSED}, failed {FAILED}")
+    if FAILED == 0:
+        shutil.rmtree(SCRATCH, ignore_errors=True)
+    return 1 if FAILED else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

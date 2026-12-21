@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Does the update gate ask the right question before it restarts the gateway?
+
+A restart ends every turn running at that moment, so the gate that waits for the
+fleet to be quiet is the one guard standing between an update and the work it was
+meant to serve. This checks both halves of that gate, and it decides the restart-gate
+rule, which now lives in the `hermes-maintenance` skill.
+
+Half one, the probe's contract: `scripts/fleet-idle.sh` exits 0 idle, 1 busy naming
+the profile and its last activity, 2 when it cannot look.
+
+Half two, the gate's use of it: the wait loop in `scripts/post-update-land.sh` turns
+those three answers into three distinct log lines. The defect this exists to catch is
+an exit code read through an `if` compound, which swallows the code and reports a
+corrupt database as a cap -- a blind gate that says it looked.
+
+Exit 0 clean, 1 a failure naming which case, 2 cannot look.
+"""
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+
+HOME = os.path.expanduser("~")
+H = os.path.join(HOME, ".hermes")
+PROBE = os.path.join(H, "scripts", "fleet-idle.sh")
+GATE = os.path.join(H, "scripts", "post-update-land.sh")
+SCRATCH = os.path.join(H, "cache", "scratch")
+MARK = "# 2. The proven deferred path."        # step 2; everything after it is not our business
+
+fails = []
+
+
+def cannot_look(why):
+    print("fleet-idle-gate-check: cannot look — %s" % why)
+    sys.exit(2)
+
+
+def mktree(root, rows, corrupt=False):
+    if corrupt:
+        with open(os.path.join(root, "state.db"), "w") as fh:
+            fh.write("not a sqlite database\n" * 20)
+        return
+    for prof, (age_s, what) in rows.items():
+        path = (os.path.join(root, "state.db") if prof == "default"
+                else os.path.join(root, "profiles", prof, "state.db"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        con = sqlite3.connect(path)
+        con.execute("CREATE TABLE sessions (last_activity_at REAL, last_activity_description TEXT)")
+        con.execute("INSERT INTO sessions VALUES (?,?)", (time.time() - age_s, what))
+        con.commit()
+        con.close()
+
+
+def probe(home, quiet=120):
+    r = subprocess.run([PROBE, "--quiet-seconds", str(quiet), "--home", home],
+                       capture_output=True, text=True)
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+def harness(work, home, log):
+    """The gate's own step 1, taken from the live file so this tests what ships."""
+    src = open(GATE).read()
+    if MARK not in src:
+        cannot_look("%s no longer contains %r" % (GATE, MARK))
+    body = src[:src.index(MARK)]
+    body = body.replace("sleep 90", "sleep 0")            # the floor is not the subject
+    body = body.replace('LOG="$H/logs/post-update-land.log"', 'LOG="%s"' % log)
+    body = body.replace('"$H/scripts/fleet-idle.sh" --quiet-seconds "$QUIET_S"',
+                        '"$H/scripts/fleet-idle.sh" --quiet-seconds "$QUIET_S" --home %s' % home)
+    path = os.path.join(work, "gate-step1.sh")
+    with open(path, "w") as fh:
+        fh.write(body)
+    os.chmod(path, 0o755)
+    return path
+
+
+def gate(work, home, want, cap="0", quiet="120"):
+    log = os.path.join(work, "gate.log")
+    if os.path.exists(log):
+        os.unlink(log)
+    script = harness(work, home, log)
+    env = dict(os.environ, POST_UPDATE_QUIET_S=quiet, POST_UPDATE_CAP_S=cap)
+    subprocess.run(["bash", script], capture_output=True, text=True, env=env, cwd=work)
+    line = ""
+    if os.path.exists(log):
+        with open(log) as fh:
+            lines = [l.rstrip("\n") for l in fh if l.strip()]
+        line = lines[-1] if lines else ""
+    got = line.split("\t", 1)[1] if "\t" in line else line
+    if want in got:
+        print("  ok    %s" % got[:150])
+    else:
+        fails.append("gate line for %s\nexpected %r\ngot      %r" % (home, want, got))
+        print("  FAIL  %s" % (got[:150] or "(no line written)"))
+
+
+def main():
+    for path in (PROBE, GATE):
+        if not (os.path.exists(path) and os.access(path, os.X_OK)):
+            cannot_look("%s is missing or not executable" % path)
+
+    work = tempfile.mkdtemp(prefix="fleet-idle-gate-", dir=SCRATCH)
+    try:
+        trees = {}
+        for name, rows, corrupt in (("idle", {"default": (300, "finished a turn"),
+                                              "idle-b": (900, "finished a turn")}, False),
+                                    ("busy", {"default": (5, "starting new turn")}, False),
+                                    ("corrupt", {}, True),
+                                    ("empty", {}, None)):
+            root = os.path.join(work, name)
+            os.makedirs(os.path.join(root, "profiles"), exist_ok=True)
+            if corrupt:
+                mktree(root, {}, corrupt=True)
+            elif rows:
+                mktree(root, rows)
+            trees[name] = root
+
+        print("the probe's contract")
+        for name, want in (("idle", 0), ("busy", 1), ("corrupt", 2), ("empty", 2)):
+            rc, out = probe(trees[name])
+            ok = rc == want
+            if name == "busy":
+                ok = ok and "default" in out
+            if not ok:
+                fails.append("fleet-idle.sh on the %s tree: exit %s, wanted %s (%s)" % (name, rc, want, out))
+            print("  %-4s exit %s %s  %s" % ("ok" if ok else "FAIL", rc, "wanted %s" % want, out.splitlines()[0] if out else ""))
+
+        print("the gate's three answers, from its own step 1")
+        gate(work, trees["idle"], "fleet idle after")
+        gate(work, trees["busy"], "CAP after")
+        gate(work, trees["corrupt"], "could not read the fleet")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+    if fails:
+        print("\nfleet-idle-gate-check: %d failure(s)" % len(fails))
+        for f in fails:
+            print("  %s" % f.replace("\n", "\n  "))
+        sys.exit(1)
+    print("\nfleet-idle-gate-check: clean — the probe answers 0/1/2 and the gate logs three distinct lines")
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,181 @@
+#!/bin/bash
+# no-chat-timeout-guard — keep every Hermes chat window from ever timing out or
+# dropping typed text.
+#
+# WHY: an unsent message lives only in the client (localStorage for the Webapp
+# and desktop app). Nothing on the server stores it. So the only way to lose an
+# hour of writing is (a) the client never wrote it to disk, (b) the page was
+# reloaded/relaunched before it was written, or (c) the app was bounced to the
+# login screen by an expired session. This script closes all three, and re-applies
+# them after `hermes update`, which restores core files and would otherwise
+# silently bring the timeouts back.
+#
+# IDEMPOTENT: safe to run any number of times. Exits non-zero and names what
+# failed; every check is a live read, not a promise.
+#
+# USAGE: no-chat-timeout-guard [--check]
+#        --check  verify only, change nothing (used by post-update-check)
+
+set -uo pipefail
+CHECK=0; [ "${1:-}" = "--check" ] && CHECK=1
+FAIL=0; WARN=0
+ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
+bad()  { printf '  \033[31m✗ %s\033[0m\n' "$*"; FAIL=$((FAIL+1)); }
+warn() { printf '  \033[33m! %s\033[0m\n' "$*"; WARN=$((WARN+1)); }
+sect() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+
+HERMES="$HOME/.hermes"
+REPO="$HERMES/hermes-agent"
+HOMES=(
+  "$HERMES"
+  "$HERMES/profiles/ai-study-research-and-tutoring"
+  "$HERMES/profiles/daily-briefing"
+  "$HERMES/profiles/extremophilia-actual-play"
+  "$HERMES/profiles/machinery"
+  "$HERMES/profiles/music"
+  "$HERMES/profiles/research"
+  "$HERMES/profiles/ssdi"
+  "$HERMES/profiles/ttrpg"
+)
+MIN_TTL=34560000   # 400 days: the longest a browser keeps a cookie.
+
+# ── 1. No conversation is ever rotated by the clock ────────────────────────
+sect "1. Time-based conversation rotation (session_reset)"
+for home in "${HOMES[@]}"; do
+  [ -f "$home/config.yaml" ] || continue
+  name=$(basename "$home"); [ "$home" = "$HERMES" ] && name="default"
+  if grep -q '^session_reset:' "$home/config.yaml"; then
+    if [ "$CHECK" = 1 ]; then
+      bad "$name still carries a session_reset block — an idle chat is rotated away from you"
+    else
+      HERMES_HOME="$home" hermes config unset session_reset >/dev/null 2>&1
+      if grep -q '^session_reset:' "$home/config.yaml"; then
+        bad "$name: could not remove session_reset"
+      else
+        ok "$name: session_reset removed"
+      fi
+    fi
+  else
+    ok "$name: no session_reset"
+  fi
+done
+
+# ── 2. A chat window is never bounced to the login screen ──────────────────
+sect "2. Dashboard sign-in lifetime"
+ttl=$(HERMES_HOME="$HERMES" hermes config get dashboard.basic_auth.session_ttl_seconds 2>/dev/null | tail -1 | tr -dc '0-9')
+if [ -z "$ttl" ]; then
+  warn "no basic_auth TTL set — the plugin default (12h) applies"
+elif [ "$ttl" -lt "$MIN_TTL" ]; then
+  if [ "$CHECK" = 1 ]; then
+    bad "session_ttl_seconds=$ttl ($((ttl/86400))d) — the app will re-login and reload, stranding drafts"
+  else
+    HERMES_HOME="$HERMES" hermes config set dashboard.basic_auth.session_ttl_seconds "$MIN_TTL" >/dev/null 2>&1
+    now=$(HERMES_HOME="$HERMES" hermes config get dashboard.basic_auth.session_ttl_seconds 2>/dev/null | tail -1 | tr -dc '0-9')
+    [ "$now" -ge "$MIN_TTL" ] 2>/dev/null && ok "session_ttl_seconds raised to $now" || bad "could not raise session_ttl_seconds"
+  fi
+else
+  ok "session_ttl_seconds=$ttl ($((ttl/86400))d)"
+fi
+
+# ── 2b. An absent client never loses its parked chat session ───────────────
+# The dashboard parks a disconnected PTY session so a reload can reattach
+# (pty-attach-token.ts keeps the token in sessionStorage). The park lasts only
+# dashboard.ws_orphan_reap_grace_s, after which the session is reaped and the
+# typed line — which exists nowhere else — dies with it. 0 = park forever.
+# sessions.orphan_end_grace_s ends a viewerless session once its turn settles.
+sect "2b. Chat session reaper (the timer that drops a typed draft)"
+reap_rows=$("$REPO/venv/bin/python" - "$HERMES" <<'PY' 2>/dev/null
+import sys, glob, os, yaml
+root = sys.argv[1]
+paths = [os.path.join(root, "config.yaml")] + sorted(glob.glob(os.path.join(root, "profiles", "*", "config.yaml")))
+for p in paths:
+    if not os.path.isfile(p):
+        continue
+    try:
+        d = yaml.safe_load(open(p)) or {}
+    except Exception:
+        continue
+    name = "(default)" if p == os.path.join(root, "config.yaml") else os.path.basename(os.path.dirname(p))
+    rows = (("dashboard.ws_orphan_reap_grace_s", (d.get("dashboard") or {}).get("ws_orphan_reap_grace_s")),
+            ("sessions.orphan_end_grace_s", (d.get("sessions") or {}).get("orphan_end_grace_s")))
+    for key, val in rows:
+        print("%s\t%s\t%s" % (name, key, "unset" if val is None else val))
+PY
+)
+if [ -z "$reap_rows" ]; then
+  warn "could not read configs under $HERMES — re-check by hand"
+else
+  while IFS="$(printf '\t')" read -r rname rkey rval; do
+    [ -n "$rname" ] || continue
+    if [ "$rval" = "0" ] || [ "$rval" = "0.0" ]; then
+      ok "$rname: $rkey=0"
+    elif [ "$CHECK" = 1 ]; then
+      bad "$rname: $rkey=$rval — an absent client's parked PTY is reaped and its typed line dies with it"
+    else
+      rhome="$HERMES"
+      [ "$rname" = "(default)" ] || rhome="$HERMES/profiles/$rname"
+      HERMES_HOME="$rhome" hermes config set "$rkey" 0 >/dev/null 2>&1
+      rnow=$(HERMES_HOME="$rhome" hermes config get "$rkey" 2>/dev/null | tail -1 | tr -dc '0-9')
+      [ "$rnow" = "0" ] && ok "$rname: $rkey set to 0" || bad "$rname: could not set $rkey"
+    fi
+  done <<EOF
+$reap_rows
+EOF
+fi
+
+
+# ── 3. A gateway restart must not sweep a parked chat session ─────────────
+# startup_orphan_sweep closes tui/desktop/subagent/unknown session rows whose
+# start AND newest message are both older than HERMES_TUI_SESSION_TTL_S (default
+# 6h), on every gateway boot — including every `hermes update`. With it off the
+# row stays open, so the session stays attachable when the client returns.
+sect "3. Startup orphan sweep (a restart must not close a parked chat)"
+sweep_rows=$("$REPO/venv/bin/python" - "$HERMES" <<'PY' 2>/dev/null
+import sys, glob, os, yaml
+root = sys.argv[1]
+paths = [os.path.join(root, "config.yaml")] + sorted(glob.glob(os.path.join(root, "profiles", "*", "config.yaml")))
+for p in paths:
+    if not os.path.isfile(p):
+        continue
+    try:
+        d = yaml.safe_load(open(p)) or {}
+    except Exception:
+        continue
+    name = "(default)" if p == os.path.join(root, "config.yaml") else os.path.basename(os.path.dirname(p))
+    val = (d.get("dashboard") or {}).get("startup_orphan_sweep")
+    print("%s\t%s" % (name, "unset" if val is None else val))
+PY
+)
+if [ -z "$sweep_rows" ]; then
+  warn "could not read configs under $HERMES — re-check by hand"
+else
+  while IFS="$(printf '\t')" read -r sname sval; do
+    [ -n "$sname" ] || continue
+    case "$sval" in
+      False|false|0|no)
+        ok "$sname: startup_orphan_sweep=$sval" ;;
+      *)
+        if [ "$CHECK" = 1 ]; then
+          bad "$sname: startup_orphan_sweep=$sval — a gateway restart (and every hermes update) closes parked chat sessions"
+        else
+          shome="$HERMES"
+          [ "$sname" = "(default)" ] || shome="$HERMES/profiles/$sname"
+          HERMES_HOME="$shome" hermes config set dashboard.startup_orphan_sweep false >/dev/null 2>&1
+          snow=$(HERMES_HOME="$shome" hermes config get dashboard.startup_orphan_sweep 2>/dev/null | tail -1)
+          case "$snow" in
+            False|false) ok "$sname: startup_orphan_sweep set false" ;;
+            *) bad "$sname: could not set startup_orphan_sweep" ;;
+          esac
+        fi ;;
+    esac
+  done <<EOF
+$sweep_rows
+EOF
+fi
+
+sect "Result"
+if [ "$FAIL" -gt 0 ]; then
+  printf '  \033[31m%d check(s) failed\033[0m\n' "$FAIL"; exit 1
+fi
+printf '  no chat window can time out or lose a typed draft\n'
+exit 0

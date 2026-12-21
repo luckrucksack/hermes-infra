@@ -1,0 +1,1109 @@
+#!/Users/chriscoon/.hermes/hermes-agent/venv/bin/python3
+"""The reliability page: seven questions about this machine, answered by real
+commands, with no model in the loop.
+
+Run on events (launchd WatchPaths, com.hermes.reliability-page), never on a
+timer. Each run measures the seven checks, renders the page, and publishes a new
+Conduit page version only when an answer actually changed, so the page is as
+fresh as the last change and never pretends to be fresher.
+
+A check has four outcomes, not two: ok, warn, fail, and cannot. A check that
+could not run says so, with the reason, and never wears the colour of a real
+pass or a real failure. Absence of a record is never reported as a result.
+
+Usage:
+    reliability-page                 collect, render, publish if changed
+    reliability-page --dry-run       collect and render, publish nothing
+    reliability-page --html PATH     write the rendered page to PATH
+    reliability-page --json          print the snapshot as JSON
+    reliability-page --adopt ID      take ownership of an existing page id
+    reliability-page --self-test     prove every check ran or said why not
+    reliability-page --force         publish even when nothing changed
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import importlib.util
+import json
+import os
+import re
+import socket
+import sqlite3
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+HOME = os.path.expanduser("~")
+HH = os.path.join(HOME, ".hermes")
+BIN = os.path.join(HH, "bin", "reliability-page")
+STATE_DIR = os.path.join(HH, "state", "reliability")
+SNAPSHOT = os.path.join(STATE_DIR, "snapshot.json")
+PAGE_STATE = os.path.join(STATE_DIR, "page.json")
+OR_CACHE = os.path.join(STATE_DIR, "openrouter.json")
+RECOVERY_STATUS = os.path.join(HH, "bin", "recovery-status")
+LOG = os.path.join(HH, "logs", "reliability-page.log")
+
+PAGE_STORE = os.path.join(HH, "plugins", "conduit_push", "page_store.py")
+GUARD = os.path.join(HH, "scripts", "disk-guard.sh")
+GUARD_STATE = os.path.join(HH, "state", "disk-guard.state")
+WORKSTREAMS_DB = os.path.join(HH, "conduit", "workstreams.db")
+LINK_STATUS = os.path.join(HH, "conduit-link-status.json")
+BRIEFING_HOME = os.path.join(HH, "profiles", "daily-briefing")
+BRIEFING_JOBS = os.path.join(BRIEFING_HOME, "cron", "jobs.json")
+BRIEFING_LOG = os.path.join(BRIEFING_HOME, "logs", "agent.log")
+BRIEFING_AUDIO = os.path.join(BRIEFING_HOME, "briefing", "out")
+DEADLINES = os.path.join(HOME, "ssdi_case", "deadlines.md")
+BACKUPS = os.path.join(HH, "backups")
+ENV_FILE = os.path.join(HH, ".env")
+
+OR_CACHE_SECONDS = 300
+RUNWAY_DAYS = 7
+REFUSAL_WINDOW_S = 24 * 3600
+
+OK, WARN, FAIL, CANNOT = "ok", "warn", "fail", "cannot"
+
+
+def now() -> dt.datetime:
+    return dt.datetime.now()
+
+
+def stamp(when: dt.datetime | None = None) -> str:
+    return (when or now()).strftime("%Y-%m-%d %H:%M")
+
+
+def run(cmd: list[str], timeout: int = 10) -> tuple[int, str]:
+    try:
+        done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return done.returncode, (done.stdout or "") + (done.stderr or "")
+    except FileNotFoundError as exc:
+        return 127, f"{cmd[0]}: {exc}"
+    except subprocess.TimeoutExpired:
+        return 124, f"{cmd[0]}: timed out after {timeout}s"
+
+
+def check(cid, question, status, answer, detail, command, source, change_value=None):
+    return {
+        "id": cid,
+        "question": question,
+        "status": status,
+        "answer": answer,
+        "detail": detail,
+        "command": command,
+        "source": source,
+        "change_value": change_value,
+        "measured_at": stamp(),
+    }
+
+
+def cannot(cid, question, why, command, source, detail=""):
+    return check(cid, question, CANNOT, why, detail, command, source)
+
+
+def read_text(path: str) -> str | None:
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            return handle.read()
+    except OSError:
+        return None
+
+
+def ro_connect(path: str) -> sqlite3.Connection:
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def human_age(seconds: float) -> str:
+    def unit(count: int, word: str) -> str:
+        return f"{count} {word}" + ("" if count == 1 else "s")
+    if seconds < 90:
+        return unit(int(seconds), "second")
+    if seconds < 5400:
+        return unit(int(seconds // 60), "minute")
+    if seconds < 172800:
+        return unit(int(seconds // 3600), "hour")
+    return unit(int(seconds // 86400), "day")
+
+
+def plain(text: str) -> str:
+    text = re.sub(r"[*`_]", "", text)
+    text = "".join(ch for ch in text if ord(ch) < 0x2190)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+# --------------------------------------------------------------------------
+# 1. Was the morning briefing delivered?
+# --------------------------------------------------------------------------
+
+BRIEFING_CMD = (
+    "grep -E '\"(last_run_at|last_status|last_delivery_error|next_run_at)\"' "
+    "~/.hermes/profiles/daily-briefing/cron/jobs.json\n"
+    "grep 'Conduit call request' ~/.hermes/profiles/daily-briefing/logs/agent.log | tail -1\n"
+    "ls ~/.hermes/profiles/daily-briefing/briefing/out/briefing-$(date +%F).mp3"
+)
+
+
+def check_briefing() -> dict:
+    question = "Did my briefing call come this morning?"
+    raw = read_text(BRIEFING_JOBS)
+    if raw is None:
+        return cannot(question=question, cid="briefing", command=BRIEFING_CMD,
+                      source=BRIEFING_JOBS,
+                      why="The briefing scheduler's job file could not be read.")
+    try:
+        jobs = json.loads(raw)["jobs"]
+    except (ValueError, KeyError) as exc:
+        return cannot(question=question, cid="briefing", command=BRIEFING_CMD,
+                      source=BRIEFING_JOBS,
+                      why=f"The job file is not readable JSON ({exc}).")
+    job = next((j for j in jobs if j.get("name") == "Morning voice briefing"), None)
+    if job is None:
+        return cannot(question=question, cid="briefing", command=BRIEFING_CMD,
+                      source=BRIEFING_JOBS,
+                      why="No job named 'Morning voice briefing' is scheduled.")
+
+    expr = (job.get("schedule") or {}).get("expr") or ""
+    match = re.match(r"^(\d+)\s+(\d+)\s", expr)
+    due_hour, due_minute = (int(match.group(2)), int(match.group(1))) if match else (7, 0)
+    today = now().date()
+    due = dt.datetime.combine(today, dt.time(due_hour, due_minute))
+    last_run = job.get("last_run_at")
+    last_dt = None
+    if isinstance(last_run, str):
+        try:
+            last_dt = dt.datetime.fromisoformat(last_run).replace(tzinfo=None)
+        except ValueError:
+            last_dt = None
+
+    audio = os.path.join(BRIEFING_AUDIO, f"briefing-{today.isoformat()}.mp3")
+    audio_today = os.path.exists(audio)
+    rang_today = False
+    log = read_text(BRIEFING_LOG)
+    if log:
+        tail = log[-400000:]
+        rang_today = bool(re.search(rf"^{today.isoformat()} .*Conduit call request", tail, re.M))
+
+    ran_today = last_dt is not None and last_dt.date() == today
+    status_ok = job.get("last_status") == "ok"
+    delivery_error = job.get("last_delivery_error")
+
+    yesterday = (f"Yesterday's ran at {last_dt.strftime('%H:%M')}, status "
+                 f"{job.get('last_status')}.") if last_dt else "No earlier run is recorded."
+
+    if not ran_today and now() < due:
+        return check("briefing", question, OK,
+                     f"Not due yet. It runs at {due_hour:02d}:{due_minute:02d}, in "
+                     f"{human_age((due - now()).total_seconds())}.",
+                     f"{yesterday} Next run {job.get('next_run_at', 'unscheduled')}.", BRIEFING_CMD,
+                     f"{BRIEFING_JOBS}, {BRIEFING_LOG}")
+
+    if not ran_today:
+        return check("briefing", question, FAIL,
+                     f"Nothing has run since {due_hour:02d}:{due_minute:02d} today.",
+                     f"{yesterday} Next run {job.get('next_run_at', 'unscheduled')}.", BRIEFING_CMD,
+                     f"{BRIEFING_JOBS}, {BRIEFING_LOG}")
+
+    when = last_dt.strftime("%H:%M:%S")
+    if not status_ok or delivery_error:
+        return check("briefing", question, FAIL,
+                     f"Today's run at {when} reported {job.get('last_status')}.",
+                     f"Delivery error: {delivery_error or 'none recorded'}.", BRIEFING_CMD,
+                     f"{BRIEFING_JOBS}, {BRIEFING_LOG}")
+    if rang_today:
+        return check("briefing", question, OK,
+                     f"Rang your iPhone at {when}. Status ok.",
+                     f"Call logged in the profile's agent log. Audio built: "
+                     f"{'yes' if audio_today else 'not found for today'}.",
+                     BRIEFING_CMD, f"{BRIEFING_JOBS}, {BRIEFING_LOG}")
+    return check("briefing", question, WARN,
+                 f"The job ran at {when} and reported ok, but no call was logged.",
+                 f"Audio for today: {'built' if audio_today else 'not found'}. A run that built "
+                 f"the briefing without ringing means the audio file was the delivery.",
+                 BRIEFING_CMD, f"{BRIEFING_JOBS}, {BRIEFING_LOG}")
+
+
+# --------------------------------------------------------------------------
+# 2. Are the SSDI deadlines tracked?
+# --------------------------------------------------------------------------
+
+DEADLINE_CMD = (
+    "awk '/^## Active deadlines/{f=1;next} /^## /{f=0} f' ~/ssdi_case/deadlines.md | grep -n '^###'\n"
+    "cat ~/ssdi_case/deadlines.md   # each entry's body carries its own rule and source"
+)
+DEADLINE_CLOSED = re.compile(r"\b(closed|resolved|overtaken|date passed|satisfied)\b", re.I)
+
+
+def check_deadlines() -> dict:
+    question = "Are my SSDI deadlines safe?"
+    text = read_text(DEADLINES)
+    if text is None:
+        return cannot("deadlines", question, "The case file could not be read.",
+                      DEADLINE_CMD, DEADLINES,
+                      "~/ssdi_case/deadlines.md is the tracker; it is not on disk.")
+    lines = text.splitlines()
+    start = next((i for i, l in enumerate(lines) if l.strip().lower().startswith("## active")), None)
+    if start is None:
+        return cannot("deadlines", question, "No 'Active deadlines' section in the case file.",
+                      DEADLINE_CMD, DEADLINES)
+    section: list[str] = []
+    for line in lines[start + 1:]:
+        if line.startswith("## "):
+            break
+        section.append(line)
+
+    blocks: list[list[str]] = []
+    for line in section:
+        if line.startswith("###"):
+            blocks.append([line.lstrip("# ").strip()])
+        elif blocks:
+            blocks[-1].append(line)
+
+    active, closed = [], []
+    for block in blocks:
+        heading, whole = block[0], "\n".join(block)
+        if DEADLINE_CLOSED.search(whole):
+            closed.append(heading)
+        elif "<" in heading and ">" in heading:
+            continue  # the file's own template row, not an entry
+        else:
+            active.append((heading, whole))
+
+    if not active:
+        return check("deadlines", question, WARN, "No active deadline is tracked in the case file.",
+                     f"{len(closed)} entries in the active section are all marked closed.",
+                     DEADLINE_CMD, DEADLINES)
+
+    today = now().date()
+    dated, undated, uncited = [], [], []
+    for heading, whole in active:
+        found = re.search(r"\b(\d{4})-(\d{2})-(\d{2})\b", heading)
+        if found:
+            dated.append((dt.date(*map(int, found.groups())), heading))
+        else:
+            undated.append(heading)
+        if not re.search(r"\b\d+\s*CFR\b|\bPOMS\b|\bU\.S\.C\b", whole):
+            uncited.append(heading)
+
+    future = sorted([pair for pair in dated if pair[0] >= today])
+    stale = [pair for pair in dated if pair[0] < today]
+    notes = []
+    if stale:
+        notes.append("past its date and never marked closed: "
+                     + "; ".join(f"{h[:48]} ({d.isoformat()})" for d, h in stale))
+    if undated:
+        notes.append("no date: " + "; ".join(h[:48] for h in undated))
+    if uncited:
+        notes.append("no rule cited: " + "; ".join(h[:48] for h in uncited))
+    hygiene = (" A passed date with no outcome written down is not evidence it was missed, so this "
+               "check never calls the tracker broken." if stale else "")
+
+    detail = (f"Active entries: {len(active)}; {len(closed)} closed. "
+              + (" ".join(n.capitalize() + "." for n in notes) if notes else
+                 "Every active entry carries a date and cites its rule.")
+              + hygiene)
+
+    if not future:
+        return check("deadlines", question, WARN,
+                     "No future deadline is tracked in the case file.", detail,
+                     DEADLINE_CMD, DEADLINES)
+    soonest, label = future[0]
+    label = plain(label)
+    days = (soonest - today).days
+    status = OK if (days > 14 and not notes) else WARN
+    return check("deadlines", question, status,
+                 f"Next: {label[:80]} — in {days} days.",
+                 detail, DEADLINE_CMD, DEADLINES)
+
+
+# --------------------------------------------------------------------------
+# 3. Does the phone notification path work?
+# --------------------------------------------------------------------------
+
+PHONE_CMD = ("cat ~/.hermes/conduit-link-status.json\n"
+             "~/.hermes/bin/push-delivery-check; echo \"push-delivery-check exit=$?\"")
+
+
+def check_phone() -> dict:
+    question = "Will a notification reach my phone?"
+    raw = read_text(LINK_STATUS)
+    if raw is None:
+        return cannot("phone", question, "The link-status file is not on disk.",
+                      PHONE_CMD, LINK_STATUS)
+    try:
+        link = json.loads(raw)
+    except ValueError as exc:
+        return cannot("phone", question, f"The link-status file is not readable JSON ({exc}).",
+                      PHONE_CMD, LINK_STATUS)
+
+    now_ts = now().timestamp()
+    ok_at = link.get("push_ok_at") or 0
+    failed_at = link.get("push_failed_at") or 0
+    seen_at = max(link.get("app_seen_at") or 0, link.get("ios_seen_at") or 0)
+    reason = link.get("push_failed_reason") or "no reason recorded"
+
+    code, out = run([os.path.join(HH, "bin", "push-delivery-check")])
+    if code == 127:
+        static = None
+    else:
+        static = code
+
+    seen = f"Phone last seen {human_age(now_ts - seen_at)} ago." if seen_at else "The phone has never been seen."
+    if not ok_at and not failed_at:
+        return cannot("phone", question, "No push has been sent, so there is nothing to check.",
+                      PHONE_CMD, LINK_STATUS, seen)
+
+    if failed_at > ok_at:
+        return check("phone", question, FAIL,
+                     f"Nothing has been delivered since the push refused {human_age(now_ts - failed_at)} ago.",
+                     f"{reason} {seen}", PHONE_CMD, LINK_STATUS,
+                     change_value=f"fail|{reason}")
+    if failed_at and (now_ts - failed_at) <= REFUSAL_WINDOW_S:
+        refused = dt.datetime.fromtimestamp(failed_at).strftime("%H:%M")
+        delivered = dt.datetime.fromtimestamp(ok_at).strftime("%H:%M")
+        return check("phone", question, WARN,
+                     f"A push was refused at {refused} and the one after it was delivered at {delivered}.",
+                     f"{reason} The path works; the relay refused it once in the last day. "
+                     f"{seen}", PHONE_CMD, LINK_STATUS,
+                     change_value=f"warn|{refused}|{delivered}|{reason}")
+    if static == 1:
+        return check("phone", question, FAIL,
+                     "A push call site ignores the relay's answer, so a refusal would pass silently.",
+                     f"push-delivery-check reports sites that discard it. {seen}",
+                     PHONE_CMD, LINK_STATUS)
+    detail = f"Last push delivered {human_age(now_ts - ok_at)} ago. {seen}"
+    if failed_at:
+        detail += f" One earlier push was refused ({reason.strip('.')}), and the one after it went through."
+    if static is None:
+        detail += " push-delivery-check could not run."
+    return check("phone", question, OK, "The last push reached the phone.", detail,
+                 PHONE_CMD, LINK_STATUS)
+
+
+# --------------------------------------------------------------------------
+# 4. Is free space above the threshold?
+# --------------------------------------------------------------------------
+
+DISK_CMD = ("df -k /System/Volumes/Data\n"
+            "grep -E '^(VOLUME|THRESHOLD_GB|PANIC_GB|TARGET_GB)=' ~/.hermes/scripts/disk-guard.sh")
+
+
+def guard_constant(name: str, default: float) -> float:
+    text = read_text(GUARD) or ""
+    found = re.search(rf"^{name}=\$\{{{name}:-([0-9.]+)\}}", text, re.M)
+    if found:
+        return float(found.group(1))
+    found = re.search(rf"^{name}=([0-9.]+)", text, re.M)
+    return float(found.group(1)) if found else default
+
+
+def check_disk() -> dict:
+    question = "Is there room on the disk?"
+    volume = "/System/Volumes/Data"
+    text = read_text(GUARD) or ""
+    found = re.search(r"^VOLUME=(\S+)", text, re.M)
+    if found:
+        volume = found.group(1)
+    code, out = run(["df", "-k", volume])
+    if code != 0:
+        return cannot("disk", question, f"df could not read {volume}.", DISK_CMD, volume, out.strip())
+    rows = out.strip().splitlines()
+    if len(rows) < 2:
+        return cannot("disk", question, f"df gave no figures for {volume}.", DISK_CMD, volume)
+    fields = rows[1].split()
+    try:
+        free_kb = int(fields[3])
+    except (IndexError, ValueError):
+        return cannot("disk", question, "df's output could not be parsed.", DISK_CMD, volume,
+                      rows[1])
+    if not text:
+        return cannot("disk", question, "The disk guard's thresholds could not be read.",
+                      DISK_CMD, GUARD,
+                      f"Free space measured anyway: {free_kb / 1048576:.2f} GiB.")
+
+    threshold = guard_constant("THRESHOLD_GB", 15.0)
+    panic = guard_constant("PANIC_GB", 5.0)
+    target = guard_constant("TARGET_GB", 8.0)
+    free_gib = free_kb / 1048576
+    detail = (f"Free {free_gib:.2f} GiB. The guard's marks: quiet below {threshold:g}, "
+              f"escalates below {panic:g}, walks to {target:g}. Measured on {volume}.")
+    if free_gib >= threshold:
+        return check("disk", question, OK, f"{free_gib:.1f} GiB free, over the {threshold:g} GiB mark.",
+                     detail, DISK_CMD, f"{volume}, {GUARD}")
+    if free_gib >= panic:
+        return check("disk", question, WARN,
+                     f"{free_gib:.1f} GiB free, under the {threshold:g} GiB mark but above the "
+                     f"{panic:g} GiB floor.", detail, DISK_CMD, f"{volume}, {GUARD}")
+    return check("disk", question, FAIL,
+                 f"{free_gib:.1f} GiB free, under the {panic:g} GiB floor.",
+                 detail, DISK_CMD, f"{volume}, {GUARD}")
+
+
+# --------------------------------------------------------------------------
+# 5. Is the backup current and restore-tested?
+# --------------------------------------------------------------------------
+
+BACKUP_CMD = ("~/.hermes/bin/recovery-status\n"
+              "pgrep -fl recovery-backup || echo 'no recovery backup is running'\n"
+              "ls -lt ~/.hermes/backups | head -5")
+
+
+def newest_backup() -> tuple[str, float] | None:
+    best: tuple[str, float] | None = None
+    for root, _dirs, files in os.walk(BACKUPS):
+        for name in files:
+            path = os.path.join(root, name)
+            try:
+                mtime = os.path.getmtime(path)
+            except OSError:
+                continue
+            if best is None or mtime > best[1]:
+                best = (path, mtime)
+    return best
+
+
+def first_json_object(text: str):
+    """The first JSON object inside a tool's output, or None.
+
+    A tool that also writes progress on stderr is still answering in JSON, so the
+    object is found inside the text rather than assuming the whole text is JSON.
+    """
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        return json.loads(text[start:end + 1])
+    except ValueError:
+        return None
+
+
+def check_backup() -> dict:
+    question = "Is my backup current and proven?"
+    artifact = newest_backup()
+    local = ("No file is under ~/.hermes/backups." if artifact is None else
+             f"Newest file in that folder: {os.path.relpath(artifact[0], HH)}, "
+             f"{human_age(now().timestamp() - artifact[1])} old; a file landing there is not a "
+             f"recorded run.")
+    source = f"{RECOVERY_STATUS}, {BACKUPS}"
+
+    # The tool that owns the off-machine copy answers this, and it is asked rather
+    # than second-guessed. It used to read a record file that nothing wrote, which
+    # made a cannot check out of a question the machine could answer.
+    code, out = run([RECOVERY_STATUS], timeout=30)
+    busy = ""
+    if run(["/usr/bin/pgrep", "-fl", "recovery-backup"])[1].strip():
+        busy = " A recovery backup is running right now, so a snapshot may be arriving."
+    if not out.strip():
+        return cannot("backup", question,
+                      f"{RECOVERY_STATUS} answered nothing (exit {code}), so this cannot be "
+                      f"checked.",
+                      BACKUP_CMD, source, f"{local}{busy}")
+    status = first_json_object(out)
+    if status is None:
+        return cannot("backup", question,
+                      f"{RECOVERY_STATUS} answered something that is not readable JSON, so its "
+                      f"verdict cannot be trusted: {' '.join(out.split())[:180]}",
+                      BACKUP_CMD, source, f"{local}{busy}")
+
+    verdict = str(status.get("verdict") or "unknown")
+    reason = str(status.get("reason") or "the tool gave no reason")
+    repo = str(status.get("repository") or "no repository named")
+    checked = str(status.get("checked_at") or "no time given")
+    drill = status.get("restore_drill")
+    backup = status.get("backup")
+    detail = (f"Repository {repo}, checked {checked}. The tool's own words: {reason}. "
+              f"Restore drill: {drill if drill else 'never recorded'}. "
+              f"Latest snapshot: {json.dumps(backup) if backup else 'none reported'}.{busy} {local}")
+    cv = f"verdict={verdict}|snapshot={bool(backup)}|drill={bool(drill)}"
+
+    if verdict == "fail":
+        return check("backup", question, FAIL, f"The backup tool says: {reason}", detail,
+                     BACKUP_CMD, source, change_value=cv)
+    if verdict == "ok":
+        if not drill:
+            return check("backup", question, WARN,
+                         f"The tool reports the copy is current, and no restore has ever been "
+                         f"tested.", detail, BACKUP_CMD, source, change_value=cv)
+        return check("backup", question, OK, "The copy is current and a restore has been tested.",
+                     detail, BACKUP_CMD, source, change_value=cv)
+    # Anything else is the tool declining to call it, and that is reported in its
+    # own words rather than as a pass or a failure of my invention.
+    return cannot("backup", question, f"The backup tool's verdict is {verdict}: {reason}",
+                  BACKUP_CMD, source, detail)
+
+
+# --------------------------------------------------------------------------
+# 6. Is anything waiting on Chris?
+# --------------------------------------------------------------------------
+
+WAITING_CMD = (
+    "sqlite3 -readonly ~/.hermes/conduit/workstreams.db \"select ref,status from work where "
+    "closed_at=0 and status in ('needs_you','interrupted')\"\n"
+    "sqlite3 -readonly ~/.hermes/conduit/workstreams.db \"select count(*) from proposals where "
+    "status='open'\""
+)
+
+
+def check_waiting() -> dict:
+    question = "Is anything waiting on me?"
+    if not os.path.exists(WORKSTREAMS_DB):
+        return cannot("waiting", question, "The workstream database is not on disk.",
+                      WAITING_CMD, WORKSTREAMS_DB)
+    try:
+        conn = ro_connect(WORKSTREAMS_DB)
+        rows = conn.execute(
+            "select ref, kind, status, closed_at, turn_at, progress, title "
+            "from work where closed_at = 0").fetchall()
+        open_proposals = conn.execute(
+            "select count(*) from proposals where status = 'open'").fetchone()[0]
+        conn.close()
+    except sqlite3.Error as exc:
+        return cannot("waiting", question, f"The workstream database could not be read ({exc}).",
+                      WAITING_CMD, WORKSTREAMS_DB)
+
+    waiting = []
+    tally = {"running": 0, "ready": 0, "done": 0, "stopped": 0}
+    for row in rows:
+        if row["kind"] != "workstream":
+            continue
+        if row["status"] in tally:
+            tally[row["status"]] += 1
+        if row["status"] in ("needs_you", "interrupted"):
+            waiting.append((row["ref"], row["status"], row["title"]))
+            continue
+        if row["status"] in ("done", "ready"):
+            try:
+                progress = json.loads(row["progress"] or "{}")
+            except ValueError:
+                progress = {}
+            asked = progress.get("screen")
+            if (isinstance(asked, str) and asked
+                    and float(progress.get("screen_at") or 0) >= float(row["turn_at"] or 0)):
+                waiting.append((row["ref"], "screen", row["title"]))
+
+    detail = (f"Workstreams: {tally['running']} running, {tally['ready']} ready, "
+              f"{tally['done']} done, {tally['stopped']} stopped. Open questions for you: "
+              f"{open_proposals}. Counted from the same predicate the phone's work strip uses; a "
+              f"decision written inside a report is not counted here.")
+    if waiting:
+        names = "; ".join(f"{ref} ({why})" for ref, why, _ in waiting[:4])
+        return check("waiting", question, WARN,
+                     f"{len(waiting)} workstream{'s' if len(waiting) > 1 else ''} stopped on you: {names}.",
+                     detail, WAITING_CMD, WORKSTREAMS_DB)
+    return check("waiting", question, OK, "Nothing is waiting on you.", detail,
+                 WAITING_CMD, WORKSTREAMS_DB)
+
+
+# --------------------------------------------------------------------------
+# 7. Is model spend inside budget?
+# --------------------------------------------------------------------------
+
+SPEND_CMD = (
+    "set -a; . ~/.hermes/.env; set +a   # OPENROUTER_API_KEY\n"
+    "curl -s -H \"Authorization: Bearer $OPENROUTER_API_KEY\" https://openrouter.ai/api/v1/key\n"
+    "curl -s -H \"Authorization: Bearer $OPENROUTER_API_KEY\" https://openrouter.ai/api/v1/credits"
+)
+
+
+def openrouter_key() -> str | None:
+    text = read_text(ENV_FILE)
+    if not text:
+        return None
+    for line in text.splitlines():
+        if line.startswith("OPENROUTER_API_KEY"):
+            return line.split("=", 1)[1].strip().strip('"').strip("'") or None
+    return None
+
+
+def fetch_json(url: str, key: str) -> dict:
+    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {key}",
+                                                   "Accept": "application/json"})
+    with urllib.request.urlopen(request, timeout=10) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def openrouter_figures() -> tuple[dict | None, float | None, str]:
+    cached: dict | None = None
+    cached_at: float | None = None
+    raw = read_text(OR_CACHE)
+    if raw:
+        try:
+            saved = json.loads(raw)
+            cached, cached_at = saved.get("data"), float(saved.get("fetched_at") or 0)
+        except (ValueError, TypeError):
+            cached, cached_at = None, None
+    if cached and cached_at and (now().timestamp() - cached_at) < OR_CACHE_SECONDS:
+        return cached, cached_at, ""
+
+    key = openrouter_key()
+    if not key:
+        return cached, cached_at, "No OpenRouter key is in ~/.hermes/.env."
+    try:
+        fetched = {"key": fetch_json("https://openrouter.ai/api/v1/key", key),
+                   "credits": fetch_json("https://openrouter.ai/api/v1/credits", key)}
+    except (urllib.error.URLError, urllib.error.HTTPError, ValueError, socket.timeout) as exc:
+        return cached, cached_at, f"OpenRouter did not answer ({exc})."
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        with open(OR_CACHE, "w", encoding="utf-8") as handle:
+            json.dump({"fetched_at": now().timestamp(), "data": fetched}, handle)
+    except OSError:
+        pass
+    return fetched, now().timestamp(), ""
+
+
+def guard_spend_state() -> dict:
+    """What the disk guard's spend check last wrote down, read from its own record.
+
+    The alert on this number belongs to the disk guard, which runs on a tick it
+    already had. The row reports what the guard wrote rather than guessing at it:
+    a page claiming an alert is armed without having read the guard has no check
+    behind the claim. A key that is absent comes back absent.
+    """
+    text = read_text(GUARD_STATE)
+    if text is None:
+        return {}
+    out = {}
+    for line in text.splitlines():
+        if "=" in line:
+            name, value = line.split("=", 1)
+            out[name.strip()] = value.strip()
+    return out
+
+
+def check_spend() -> dict:
+    question = "Is the model spend inside budget?"
+    figures, fetched_at, error = openrouter_figures()
+    source = "https://openrouter.ai/api/v1/key and /credits (cached for 5 minutes)"
+    if not figures:
+        return cannot("spend", question,
+                      error or "No spend figure could be read from OpenRouter.",
+                      SPEND_CMD, source)
+    age = human_age(now().timestamp() - fetched_at) if fetched_at else "unknown"
+
+    key = (figures.get("key") or {}).get("data") or {}
+    credits = (figures.get("credits") or {}).get("data") or {}
+    monthly = key.get("usage_monthly")
+    weekly = key.get("usage_weekly")
+    limit = key.get("limit")
+    remaining = key.get("limit_remaining")
+    budget = key.get("effective_budget") or None
+    purchased = credits.get("total_credits")
+    used = credits.get("total_usage")
+    balance = (purchased - used) if isinstance(purchased, (int, float)) and isinstance(used, (int, float)) else None
+    daily_burn = (weekly / 7) if isinstance(weekly, (int, float)) else None
+    stale = f" Measured {age} ago." if age != "unknown" else ""
+    if error:
+        stale += f" {error} This is the last figure that could be read."
+
+    money = lambda v: f"${v:,.2f}" if isinstance(v, (int, float)) else "unknown"
+    base = f"This month {money(monthly)}."
+
+    if isinstance(remaining, (int, float)) and isinstance(limit, (int, float)) and limit > 0:
+        share = remaining / limit
+        detail = (f"{base} The key's cap is {money(limit)} and {money(remaining)} of it is left "
+                  f"({share * 100:.0f}%)." + stale)
+        if share <= 0:
+            return check("spend", question, FAIL, "The key's spend cap is used up.", detail,
+                         SPEND_CMD, source)
+        if share <= 0.2:
+            return check("spend", question, WARN,
+                         f"{share * 100:.0f}% of the key's spend cap is left.", detail,
+                         SPEND_CMD, source)
+        return check("spend", question, OK, f"{share * 100:.0f}% of the key's spend cap is left.",
+                     detail, SPEND_CMD, source)
+
+    if budget and isinstance(budget.get("remaining_usd"), (int, float)):
+        left = budget["remaining_usd"]
+        detail = (f"{base} The enforced budget leaves {money(left)} of "
+                  f"{money(budget.get('limit_usd'))}." + stale)
+        return check("spend", question, OK if left > 0 else FAIL,
+                     f"{money(left)} left under the enforced budget.", detail, SPEND_CMD,
+                     "https://openrouter.ai/api/v1/key")
+
+    if balance is None:
+        return cannot("spend", question,
+                      "OpenRouter reports no cap and no credit balance, so there is nothing to "
+                      "measure spend against.", SPEND_CMD, source)
+
+    runway = (balance / daily_burn) if daily_burn else None
+    detail = (f"{base} Prepaid credit: {money(balance)} of {money(purchased)} left. "
+              f"Burn {money(daily_burn)} a day (the last seven). ")
+    detail += (f"About {runway:.1f} days of credit." if runway else "No burn rate to project from.")
+    detail += " No budget is set on the key or the account, so nothing is enforced." + stale
+
+    # The floor, and the alert standing on it. Both are read from the guard's own
+    # record, so the number that fires is the number shown here.
+    guard = guard_spend_state()
+    floor = guard.get("spend_floor")
+    park = guard.get("spend_park")
+    if floor is None:
+        alert_note = (" The guard that watches this balance keeps no floor in its record, so whether "
+                      "an alert would fire is a cannot check. Its BALANCE log line names the floor "
+                      "it used.")
+        alert_key = "floor=unreadable"
+    else:
+        if guard.get("spend_fired_park") == "1":
+            standing = "has already pushed the park alert for this dip"
+        elif guard.get("spend_fired_floor") == "1":
+            standing = "has already pushed for this dip"
+        else:
+            standing = "is armed"
+        alert_note = (f" The disk guard checks this balance on the tick it already runs, pushes at "
+                      f"or below ${floor} and again at ${park}, and re-arms only when a top-up "
+                      f"lifts the balance back over ${floor}. It {standing}.")
+        alert_key = (f"floor={floor}|park={park}|fired={guard.get('spend_fired_floor')}"
+                     f"|parkfired={guard.get('spend_fired_park')}")
+    detail += alert_note
+    detail += " Reproduce the alert half with ~/.hermes/scripts/disk-guard.sh --spend-check."
+
+    runway_txt = (f"about {runway:.1f} days at the current rate" if runway
+                  else "with no burn rate to project from")
+    coarse = f"{int(balance)}|{alert_key}"
+    if balance <= 0:
+        return check("spend", question, FAIL, "The prepaid credit is used up; calls will fail.",
+                     detail, SPEND_CMD, source, change_value=f"fail|{coarse}")
+    if floor is not None and balance <= float(floor):
+        return check("spend", question, WARN,
+                     f"No budget is set. {money(balance)} of prepaid credit is left, at or below "
+                     f"the ${floor} alert floor, {runway_txt}.",
+                     detail, SPEND_CMD, source, change_value=f"at-floor|{coarse}")
+    if runway is not None and runway <= RUNWAY_DAYS:
+        return check("spend", question, WARN,
+                     f"No budget is set. {money(balance)} of prepaid credit is left, {runway_txt}.",
+                     detail, SPEND_CMD, source, change_value=f"low-runway|{coarse}")
+    return check("spend", question, OK,
+                 f"No budget is set, and {money(balance)} of prepaid credit is left.",
+                 detail, SPEND_CMD, source, change_value=f"ok|{coarse}")
+
+
+CHECKS = (check_briefing, check_deadlines, check_phone, check_disk, check_backup,
+          check_waiting, check_spend)
+
+
+# --------------------------------------------------------------------------
+# The page
+# --------------------------------------------------------------------------
+
+LABELS = {OK: "OK", WARN: "ATTENTION", FAIL: "BROKEN", CANNOT: "CANNOT CHECK"}
+
+STYLE = """
+:root{color-scheme:light dark;
+--bg:#fff;--fg:#14181f;--muted:#5b6472;--line:#e3e6eb;--card:#f7f8fa;
+--ok:#1a7f37;--okbg:#e7f5ec;--warn:#8a5a00;--warnbg:#fdf3e0;--fail:#b42318;--failbg:#fdecea;
+--cannot:#556070;--cannotbg:#eef0f3;}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0f1216;--fg:#e8eaed;--muted:#9aa3b0;--line:#252b34;--card:#161b21;
+--ok:#5dd07e;--okbg:#12261a;--warn:#f0b849;--warnbg:#2a2010;--fail:#ff8a7a;--failbg:#2c1513;
+--cannot:#9aa3b0;--cannotbg:#1c222a;}}
+*{box-sizing:border-box}
+body{margin:0;padding:18px 16px 40px;background:var(--bg);color:var(--fg);
+font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+-webkit-text-size-adjust:100%;max-width:760px}
+h1{font-size:23px;margin:0 0 2px;letter-spacing:-.01em}
+.verdict{margin:0 0 2px;font-weight:600}
+.stamp{margin:0 0 18px;color:var(--muted);font-size:14px}
+.row{border:1px solid var(--line);border-left-width:5px;border-radius:12px;padding:13px 14px;
+margin:0 0 10px;background:var(--card)}
+.row.s-ok{border-left-color:var(--ok)}
+.row.s-warn{border-left-color:var(--warn)}
+.row.s-fail{border-left-color:var(--fail)}
+.row.s-cannot{border-left-color:var(--cannot)}
+.top{display:flex;gap:9px;align-items:baseline;flex-wrap:wrap;margin-bottom:5px}
+.chip{font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+padding:3px 8px;border-radius:999px;white-space:nowrap}
+.s-ok .chip{color:var(--ok);background:var(--okbg)}
+.s-warn .chip{color:var(--warn);background:var(--warnbg)}
+.s-fail .chip{color:var(--fail);background:var(--failbg)}
+.s-cannot .chip{color:var(--cannot);background:var(--cannotbg)}
+h2{font-size:16px;margin:0;font-weight:600}
+.answer{margin:0;font-size:16.5px}
+.detail{margin:6px 0 0;color:var(--muted);font-size:13.5px}
+details{margin-top:8px}
+summary{color:var(--muted);font-size:13.5px;cursor:pointer}
+code{display:block;white-space:pre-wrap;word-break:break-word;font-size:12.5px;
+font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);
+border:1px solid var(--line);border-radius:8px;padding:8px;margin:7px 0 4px}
+.src{margin:0;color:var(--muted);font-size:12.5px}
+code.inline{display:inline;padding:1px 5px;margin:0;font-size:12px}
+footer{margin-top:18px;color:var(--muted);font-size:13.5px;border-top:1px solid var(--line);
+padding-top:12px}
+"""
+
+
+def esc(text: str) -> str:
+    return (str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+
+
+def render(snapshot: dict) -> str:
+    rows = snapshot["checks"]
+    counts: dict[str, int] = {}
+    for row in rows:
+        counts[row["status"]] = counts.get(row["status"], 0) + 1
+    attention = counts.get(WARN, 0) + counts.get(FAIL, 0)
+    cannots = counts.get(CANNOT, 0)
+
+    if counts.get(FAIL):
+        verdict = f"{counts[FAIL]} of 7 is broken"
+    elif attention:
+        verdict = f"{attention} of 7 need attention"
+    elif cannots:
+        verdict = f"{cannots} of 7 cannot be checked"
+    else:
+        verdict = "All 7 answering"
+
+    parts = [
+        "<!doctype html>", '<html lang="en"><head><meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width,initial-scale=1">',
+        "<title>Reliability</title>", f"<style>{STYLE}</style></head><body>",
+        "<h1>Reliability</h1>",
+        f'<p class="verdict">{esc(verdict)}</p>',
+        f'<p class="stamp">Answers last changed {esc(snapshot["changed_at"])}'
+        f'{esc(snapshot["run_note"])}</p>',
+        '<p class="stamp">Rebuilt when a file behind these answers changes, and at least every '
+        '15 minutes otherwise.</p>',
+    ]
+    for row in rows:
+        parts.append(f'<section class="row s-{row["status"]}">')
+        parts.append(f'<div class="top"><span class="chip">{esc(LABELS[row["status"]])}</span>'
+                     f'<h2>{esc(row["question"])}</h2></div>')
+        parts.append(f'<p class="answer">{esc(row["answer"])}</p>')
+        if row.get("detail"):
+            parts.append(f'<p class="detail">{esc(row["detail"])}</p>')
+        parts.append("<details><summary>How this is checked</summary>"
+                     f'<code>{esc(row["command"])}</code>'
+                     f'<p class="src">Reads {esc(row["source"])}. Reproduce this row with '
+                     f'<code class="inline">{esc(row["reproduce"])}</code></p></details>')
+        parts.append("</section>")
+    parts.append(
+        f'<footer>Seven questions, each answered by a command, no model in the loop. '
+        f'This page republishes itself the moment any answer above changes: a launchd job watches '
+        f'the files behind the checks, and nothing runs on a timer. A check that cannot run says '
+        f'so and never wears the colour of a pass or a failure. Last written '
+        f'{esc(snapshot["written_at"])}.</footer>')
+    parts.append("</body></html>")
+    return "\n".join(parts)
+
+
+def change_key(snapshot: dict) -> str:
+    """What counts as a change: the statuses and their coarse values. Ordinary
+    noise (a wobbling free-space reading, a cent of spend) is not a change."""
+    coarse = []
+    for row in snapshot["checks"]:
+        value = row.get("change_value")
+        coarse.append([row["id"], row["status"], value])
+    return json.dumps(coarse, sort_keys=True)
+
+
+def coarse(snapshot: dict) -> None:
+    for row in snapshot["checks"]:
+        row["change_value"] = row.get("change_value") or coarse_value(row["id"], row)
+
+
+def coarse_value(cid: str, row: dict) -> str:
+    answer = row["answer"]
+    if cid == "briefing":
+        return "pending" if answer.startswith("Not due yet") else answer
+    if cid == "disk":
+        found = re.search(r"([\d.]+) GiB", answer)
+        return str(int(float(found.group(1)))) if found else answer
+    if cid == "spend":
+        found = re.findall(r"\$([\d,.]+)", answer)
+        return ",".join(str(int(float(f.replace(",", "")))) for f in found)
+    if cid == "deadlines":
+        found = re.search(r"(-?\d+) days", answer)
+        return found.group(1) if found else answer
+    return answer
+
+
+# --------------------------------------------------------------------------
+# Publishing
+# --------------------------------------------------------------------------
+
+
+def page_store():
+    spec = importlib.util.spec_from_file_location("reliability_page_store", PAGE_STORE)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["reliability_page_store"] = module
+    spec.loader.exec_module(module)
+    return module.PageStore(HH)
+
+
+def page_state() -> dict:
+    raw = read_text(PAGE_STATE)
+    if not raw:
+        return {}
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return {}
+
+
+def write_page_state(state: dict) -> None:
+    os.makedirs(STATE_DIR, exist_ok=True)
+    with open(PAGE_STATE, "w", encoding="utf-8") as handle:
+        json.dump(state, handle, indent=2)
+
+
+def log(line: str) -> None:
+    os.makedirs(os.path.dirname(LOG), exist_ok=True)
+    with open(LOG, "a", encoding="utf-8") as handle:
+        handle.write(f"{dt.datetime.now().isoformat(timespec='seconds')}\t{line}\n")
+
+
+def collect() -> dict:
+    rows = []
+    for fn in CHECKS:
+        try:
+            row = fn()
+        except Exception as exc:  # a broken check is its own honest answer
+            name = fn.__name__.replace("check_", "")
+            row = cannot(name, f"({name})", f"The check itself raised {type(exc).__name__}: "
+                         f"{exc}", "n/a", "n/a")
+        row["reproduce"] = f"{BIN} --check {row['id']}"
+        rows.append(row)
+    snapshot = {
+        "written_at": stamp(),
+        "checks": rows,
+        "version": 1,
+    }
+    return snapshot
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="The reliability page.")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--html", metavar="PATH")
+    parser.add_argument("--adopt", metavar="PAGE_ID")
+    parser.add_argument("--check", metavar="ID", help="answer one check and print how it is made")
+    parser.add_argument("--session", metavar="ID", help="record which chat published a version")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+
+    snapshot = collect()
+    coarse(snapshot)
+    state = page_state()
+
+    if args.check:
+        row = next((r for r in snapshot["checks"] if r["id"] == args.check), None)
+        if row is None:
+            print(f"no check named {args.check}; the seven are: "
+                  + ", ".join(r["id"] for r in snapshot["checks"]))
+            return 2
+        print(f"{row['status'].upper():<6} {row['question']}")
+        print(f"       {row['answer']}")
+        if row.get("detail"):
+            print(f"       {row['detail']}")
+        print(f"\n{row['command']}")
+        print(f"\nread {row['source']}")
+        return 0
+
+    if args.adopt:
+        state["page_id"] = args.adopt
+        state["change_key"] = change_key(snapshot)
+        state["runs"] = state.get("runs", 0)
+        write_page_state(state)
+        print(f"adopted {args.adopt}")
+        return 0
+
+    if args.self_test:
+        bad = 0
+        for row in snapshot["checks"]:
+            if row["status"] not in (OK, WARN, FAIL, CANNOT):
+                print(f"BAD STATE {row['id']}: {row['status']}")
+                bad += 1
+            if not row.get("command") or row["command"] in ("n/a", ""):
+                print(f"NO COMMAND {row['id']}")
+                bad += 1
+            if not row.get("answer"):
+                print(f"NO ANSWER {row['id']}")
+                bad += 1
+            print(f"{row['status']:>6}  {row['id']:<9} {row['answer'][:96]}")
+        print(f"self-test: {len(snapshot['checks'])} checks, {bad} problems")
+        return 1 if bad else 0
+
+    if args.json:
+        print(json.dumps(snapshot, indent=2))
+        return 0
+
+    previous_key = state.get("change_key")
+    key = change_key(snapshot)
+    changed = key != previous_key
+    snapshot["changed_at"] = snapshot["written_at"] if changed else state.get("changed_at",
+                                                                             snapshot["written_at"])
+    runs = state.get("runs", 0) + 1
+    since = 1 if changed else state.get("runs_since_change", 0) + 1
+    snapshot["run_note"] = "" if changed else (
+        f". Checked {since} time{'s' if since > 1 else ''} since, nothing moved")
+    snapshot["written_at"] = stamp()
+    html = render(snapshot)
+
+    os.makedirs(STATE_DIR, exist_ok=True)
+    with open(SNAPSHOT, "w", encoding="utf-8") as handle:
+        json.dump(snapshot, handle, indent=2)
+    if args.html:
+        with open(args.html, "w", encoding="utf-8") as handle:
+            handle.write(html)
+
+    if args.dry_run:
+        print(html)
+        return 0
+
+    page_id = state.get("page_id")
+    if not page_id:
+        if not changed and not args.force:
+            print("nothing to publish yet")
+            return 0
+        try:
+            store = page_store()
+            meta = store.publish(
+                title="Reliability",
+                html=html,
+                description="Seven questions about this machine, each answered by a real command.",
+                note="First version." if changed else "Forced.",
+                session_id=args.session)
+        except Exception as exc:
+            log(f"create-failed\t{type(exc).__name__}: {exc}")
+            print(f"create failed: {type(exc).__name__}: {exc}")
+            return 3
+        version = meta["versions"][-1]["n"] if meta.get("versions") else 0
+        write_page_state({"page_id": meta["id"], "change_key": key,
+                          "changed_at": snapshot["changed_at"], "runs": runs,
+                          "runs_since_change": 0, "version": version})
+        log(f"created\tv{version}\truns={runs}\tpage={meta['id']}")
+        print(f"created page {meta['id']} at v{version}")
+        return 0
+
+    if not changed and not args.force:
+        write_page_state({**state, "runs": runs, "runs_since_change": since})
+        log(f"unchanged\truns={runs}\tpage={page_id}")
+        print(f"unchanged ({since} runs since the answers moved); page {page_id} left as it was")
+        return 0
+
+    try:
+        store = page_store()
+        meta = store.publish(
+            title="Reliability",
+            html=html,
+            page_id=page_id,
+            description="Seven questions about this machine, each answered by a real command.",
+            note="Answers changed." if changed else "Forced.",
+            session_id=args.session)
+    except Exception as exc:
+        log(f"publish-failed\t{type(exc).__name__}: {exc}")
+        print(f"publish failed: {type(exc).__name__}: {exc}")
+        return 3
+
+    version = meta["versions"][-1]["n"] if meta.get("versions") else 0
+    write_page_state({"page_id": meta["id"], "change_key": key, "changed_at": snapshot["changed_at"],
+                      "runs": runs, "runs_since_change": 0, "version": version})
+    log(f"published\tv{version}\truns={runs}\tpage={meta['id']}")
+    print(f"published v{version} to {meta['id']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

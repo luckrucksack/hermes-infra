@@ -36,3 +36,6 @@ __pycache__/
 
 # OS
 .DS_Store
+
+# Vendored third-party docs dumps: not our work, and full of key-shaped strings
+**/llms-txt.md

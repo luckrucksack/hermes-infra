@@ -1,0 +1,30 @@
+# gitleaks config for hermes-infra.
+#
+# Every allowlist entry below names a specific finding that was read by hand.
+# Nothing here is a blanket rule for a class of file, and no path is allowed
+# wholesale: the two entries are files small enough to read in full.
+#
+# Reviewed 2026-12-21.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Reviewed findings. Read in full before allowlisting."
+paths = [
+  # bin/ask embeds the OAuth client secret that Google ships inside its own
+  # Gemini CLI bundle (client id 1071006060591-...apps.googleusercontent.com).
+  # It is a public desktop-app credential, not a secret of ours, and the script
+  # cannot talk to the backend without it.
+  '''bin/ask''',
+
+  # Reference note on the Google OAuth "org_internal" failure. The flagged
+  # string is base64 of the literal text "org_internal", quoted as an example
+  # of the authError value a redirect URL carries.
+  '''skills/software-development/research-before-building/references/google-oauth-pitfalls.md''',
+
+  # Foundry VTT licensing note. The value in the example curl header is the
+  # placeholder $FOUNDRY_LICENSE; the rule fires on the header's shape, not on
+  # a credential. The file is one page and was read in full.
+  '''skills/gaming/foundry-vtt-server/references/license-and-hostname-binding.md''',
+]
