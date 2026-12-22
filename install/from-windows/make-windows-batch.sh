@@ -46,6 +46,57 @@ pathlib.Path(out).write_bytes(text.replace("\n", "\r\n").encode())
 print(f"wrote {out} ({len(text)} bytes, CRLF line endings)")
 PY
 
+# cmd.exe parses a parenthesised block by counting brackets, so an unescaped "(" or
+# ")" inside an echo or rem line that sits inside a block ends the block early and
+# the script dies on a syntax error. That is invisible in review and impossible to
+# test here, so it is checked on every generation. It caught one.
+python3 - "$OUT" <<'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+lines = path.read_text().splitlines()
+depth, neg, flagged = 0, [], []
+for i, raw in enumerate(lines, 1):
+    s = raw.strip()
+    if s.startswith(("REM", "::")):
+        continue
+    if depth > 0 and s.lower().startswith("echo"):
+        t = raw.replace("^(", "").replace("^)", "")
+        in_q = False
+        for ch in t:
+            if ch == '"':
+                in_q = not in_q
+            elif not in_q and ch in "()":
+                flagged.append((i, s[:70]))
+                break
+    t = raw.replace("^(", "").replace("^)", "")
+    in_q = False
+    for ch in t:
+        if ch == '"':
+            in_q = not in_q
+        elif not in_q:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth < 0:
+                    neg.append(i)
+                    depth = 0
+problems = []
+if depth != 0:
+    problems.append(f"parentheses do not balance: {depth:+d} at the end")
+if neg:
+    problems.append(f"closing bracket with nothing open, lines {neg[:5]}")
+if flagged:
+    problems.append(f"unescaped brackets in echo inside a block, lines {[i for i, _ in flagged][:5]}")
+if problems:
+    for p in problems:
+        print("refusing:", p, file=sys.stderr)
+    for i, t in flagged[:5]:
+        print(f"  line {i}: {t}", file=sys.stderr)
+    sys.exit(1)
+print(f"checked: {len(lines)} lines, brackets balance, no unescaped brackets in block echoes")
+PY
+
 # The same for the PowerShell bootstrap, which exists because the machine's own
 # PowerShell cannot start. Both cmd-side files are served, so the box can fetch
 # whichever it needs from the one address it already knows.

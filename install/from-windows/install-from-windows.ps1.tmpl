@@ -126,8 +126,51 @@ if ($canFree -lt $PartSize) {
 }
 Ok ("room for the new partition: {0:N1} GB freeable, will take {1:N1} GB" -f ($canFree/1GB), ($PartSize/1GB))
 
+# An earlier run may have left a medium behind, and a re-run must not shrink C: a
+# second time to build another one. Two volumes labelled CIDATA are worse than
+# none: cloud-init finds its answer file by that label and would read whichever it
+# reaches first, which could be a stale answer file. So anything else wearing the
+# label is renamed out of the way before a new one is built, and a usable medium is
+# reused instead of rebuilt.
+Write-Host "    looking for a medium from an earlier run"
+$reuse = $null
+foreach ($v in @(Get-Volume -ErrorAction SilentlyContinue | Where-Object { $_.FileSystemLabel -eq $PartLabel })) {
+  $letter = $v.DriveLetter
+  $usable = $letter -and (Test-Path "${letter}:\casper\vmlinuz") -and (Test-Path "${letter}:\EFI\boot\bootx64.efi")
+  if ($usable -and -not $reuse) {
+    $reuse = $v
+  } else {
+    # Either a second copy of our own medium or something else wearing the label.
+    # Either way the label has to go, because two CIDATA volumes are ambiguous.
+    try {
+      Set-Volume -UniqueId $v.UniqueId -NewFileSystemLabel 'NOT-CIDATA' -ErrorAction Stop
+      Warn "renamed a second volume labelled $PartLabel$(if ($letter) { " ($letter`:)" }) to NOT-CIDATA so cloud-init cannot read the wrong medium"
+    } catch {
+      Warn "a second volume labelled $PartLabel could not be renamed ($($_.Exception.Message)). With two of them cloud-init may read the answer file off the wrong one; rename or remove it by hand before booting."
+    }
+  }
+}
+$reuseComplete = $false
+$missing = @()
+if ($reuse) {
+  $drive = "$($reuse.DriveLetter):"
+  foreach ($f in 'casper\vmlinuz', 'casper\initrd', 'EFI\boot\bootx64.efi', 'EFI\boot\grubx64.efi', 'boot\grub\grub.cfg') {
+    if (-not (Test-Path "$drive\$f")) { $missing += $f }
+  }
+  $reuseComplete = ($missing.Count -eq 0)
+  if ($reuseComplete) {
+    Ok "an earlier run's medium on $drive is complete, reusing it: no shrink, no second partition"
+  } else {
+    Warn ("reusing $drive but it is missing {0}; re-copying the installer's files into it" -f ($missing -join ', '))
+  }
+} else {
+  Ok 'no medium from an earlier run; building one'
+}
+
 Step 1 "download the installer image and prove it is the right one"
-if ((Test-Path $IsoPath) -and ((Get-FileHash $IsoPath -Algorithm SHA256).Hash -eq $IsoSha.ToUpper())) {
+if ($reuseComplete) {
+  Ok "not needed: the medium on $drive already has the installer's files"
+} elseif ((Test-Path $IsoPath) -and ((Get-FileHash $IsoPath -Algorithm SHA256).Hash -eq $IsoSha.ToUpper())) {
   Ok "$IsoPath is already here and its hash matches"
 } else {
   Write-Host "    downloading 4.08 GB to $IsoPath (curl.exe is in Windows 10 and later)"
@@ -139,64 +182,77 @@ if ((Test-Path $IsoPath) -and ((Get-FileHash $IsoPath -Algorithm SHA256).Hash -e
 }
 
 Step 2 'shrink C: to make room'
-$after = $null
-# Try the size that was planned, then smaller ones. A refusal here is the
-# commonest failure on a real machine and it is not always about total space: an
-# unmovable file sits somewhere specific, so a smaller shrink can still succeed.
-foreach ($size in @($PartSize, 6144MB, 5120MB)) {
-  if ($size -gt $PartSize) { continue }
-  try {
-    Resize-Partition -DriveLetter C -Size ($part.Size - $size) -ErrorAction Stop
-    $PartSize = $size
-    $after = Get-Partition -DriveLetter C
-    Ok ("C: is now {0:N1} GB, leaving {1:N1} GB unallocated" -f ($after.Size/1GB), ($size/1GB))
-    break
-  } catch {
-    Warn ("the shrink to {0:N1} GB was refused: {1}" -f ($size/1GB), $_.Exception.Message)
+if ($reuse) {
+  Ok "not needed: reusing the medium already on $drive"
+} else {
+  $after = $null
+  # Try the size that was planned, then smaller ones. A refusal here is the
+  # commonest failure on a real machine and it is not always about total space: an
+  # unmovable file sits somewhere specific, so a smaller shrink can still succeed.
+  foreach ($size in @($PartSize, 6144MB, 5120MB)) {
+    if ($size -gt $PartSize) { continue }
+    try {
+      Resize-Partition -DriveLetter C -Size ($part.Size - $size) -ErrorAction Stop
+      $PartSize = $size
+      $after = Get-Partition -DriveLetter C
+      Ok ("C: is now {0:N1} GB, leaving {1:N1} GB unallocated" -f ($after.Size/1GB), ($size/1GB))
+      break
+    } catch {
+      Warn ("the shrink to {0:N1} GB was refused: {1}" -f ($size/1GB), $_.Exception.Message)
+    }
   }
-}
-if (-not $after) {
-  Fail 'C: refused every shrink size down to 5 GB. What frees more: set the page file to none on C:, turn off System Restore, then run: defrag C: /X'
+  if (-not $after) {
+    Fail 'C: refused every shrink size down to 5 GB. What frees more: set the page file to none on C:, turn off System Restore, then run: defrag C: /X'
+  }
 }
 
 Step 3 'create the FAT32 partition, labelled CIDATA'
-# The label matters: cloud-init's NoCloud data source finds its answer file by
-# looking for a filesystem with this label. The partition has to be FAT32,
-# because that is what UEFI firmware can read to boot from. It goes in the space
-# C: just gave up, which is immediately after C:.
-$offset = $after.Offset + $after.Size
-try {
-  $newPart = New-Partition -DiskNumber $disk.Number -Offset $offset -Size $PartSize -AssignDriveLetter -ErrorAction Stop
-} catch {
-  Fail "could not create the partition in the freed space: $($_.Exception.Message)"
+if ($reuse) {
+  Ok "not needed: reusing the medium already on $drive"
+} else {
+  # The label matters: cloud-init's NoCloud data source finds its answer file by
+  # looking for a filesystem with this label. The partition has to be FAT32,
+  # because that is what UEFI firmware can read to boot from. It goes in the space
+  # C: just gave up, which is immediately after C:.
+  $offset = $after.Offset + $after.Size
+  try {
+    $newPart = New-Partition -DiskNumber $disk.Number -Offset $offset -Size $PartSize -AssignDriveLetter -ErrorAction Stop
+  } catch {
+    Fail "could not create the partition in the freed space: $($_.Exception.Message)"
+  }
+  if (-not $newPart.DriveLetter) { Fail 'the new partition was created but got no drive letter; assign one by hand and run this again' }
+  $drive = "$($newPart.DriveLetter):"
+  try {
+    $vol = Format-Volume -DriveLetter $newPart.DriveLetter -FileSystem FAT32 -NewFileSystemLabel $PartLabel -Confirm:$false -ErrorAction Stop
+  } catch {
+    Fail "the partition exists as $drive but could not be formatted FAT32: $($_.Exception.Message)"
+  }
+  if ($vol.FileSystemLabel -ne $PartLabel) { Fail "the label came out as '$($vol.FileSystemLabel)'" }
+  if ($vol.FileSystem -ne 'FAT32') { Fail "the filesystem came out as $($vol.FileSystem)" }
+  Ok "new partition is $drive, FAT32, label $($vol.FileSystemLabel), $([math]::Round($newPart.Size/1GB,1)) GB"
 }
-if (-not $newPart.DriveLetter) { Fail 'the new partition was created but got no drive letter; assign one by hand and run this again' }
-$drive = "$($newPart.DriveLetter):"
-try {
-  $vol = Format-Volume -DriveLetter $newPart.DriveLetter -FileSystem FAT32 -NewFileSystemLabel $PartLabel -Confirm:$false -ErrorAction Stop
-} catch {
-  Fail "the partition exists as $drive but could not be formatted FAT32: $($_.Exception.Message)"
-}
-if ($vol.FileSystemLabel -ne $PartLabel) { Fail "the label came out as '$($vol.FileSystemLabel)'" }
-if ($vol.FileSystem -ne 'FAT32') { Fail "the filesystem came out as $($vol.FileSystem)" }
-Ok "new partition is $drive, FAT32, label $($vol.FileSystemLabel), $([math]::Round($newPart.Size/1GB,1)) GB"
 
 Step 4 "copy the installer's own files onto it"
-# The ISO's *contents*, not the ISO: FAT32 cannot hold a single file over 4 GB and
-# the image is 4.08 GB. Its biggest internal file is 814 MB.
-try { Mount-DiskImage -ImagePath $IsoPath -ErrorAction Stop | Out-Null }
-catch { Fail "the ISO could not be mounted ($($_.Exception.Message)). Mount it by hand (right-click the .iso, Mount), note its drive letter, and re-run from step 4." }
-$isoVol = Get-Volume | Where-Object { $_.FileSystem -eq 'CDFS' -and $_.DriveLetter } | Select-Object -First 1
-if (-not $isoVol) { Fail 'the ISO mounted but no CDFS volume appeared; dismount it by hand and retry' }
-$src = "$($isoVol.DriveLetter):\"
-Write-Host "    copying from $src (this is the slow step, several minutes)"
-try { Copy-Item -Path "$src*" -Destination "$drive\" -Recurse -Force -ErrorAction Stop }
-catch { Fail "the copy failed: $($_.Exception.Message)" }
-Dismount-DiskImage -ImagePath $IsoPath | Out-Null
-foreach ($f in 'casper\vmlinuz', 'casper\initrd', 'EFI\boot\bootx64.efi', 'EFI\boot\grubx64.efi', 'boot\grub\grub.cfg') {
-  if (-not (Test-Path "$drive\$f")) { Fail "$f did not copy" }
+if ($reuseComplete) {
+  Ok 'not needed: the files are already on the medium'
+} else {
+  # The ISO's *contents*, not the ISO: FAT32 cannot hold a single file over 4 GB and
+  # the image is 4.08 GB. Its biggest internal file is 814 MB.
+  try { Mount-DiskImage -ImagePath $IsoPath -ErrorAction Stop | Out-Null }
+  catch { Fail "the ISO could not be mounted ($($_.Exception.Message)). Mount it by hand (right-click the .iso, Mount), note its drive letter, and re-run from step 4." }
+  $isoVol = Get-Volume | Where-Object { $_.FileSystem -eq 'CDFS' -and $_.DriveLetter } | Select-Object -First 1
+  if (-not $isoVol) { Fail 'the ISO mounted but no CDFS volume appeared; dismount it by hand and retry' }
+  $src = "$($isoVol.DriveLetter):\"
+  Write-Host "    copying from $src (this is the slow step, several minutes)"
+  # -Force also overwrites the read-only files a previous run left behind.
+  try { Copy-Item -Path "$src*" -Destination "$drive\" -Recurse -Force -ErrorAction Stop }
+  catch { Fail "the copy failed: $($_.Exception.Message)" }
+  Dismount-DiskImage -ImagePath $IsoPath | Out-Null
+  foreach ($f in 'casper\vmlinuz', 'casper\initrd', 'EFI\boot\bootx64.efi', 'EFI\boot\grubx64.efi', 'boot\grub\grub.cfg') {
+    if (-not (Test-Path "$drive\$f")) { Fail "$f did not copy" }
+  }
+  Ok 'casper/, EFI/ and boot/ are all on the partition'
 }
-Ok 'casper/, EFI/ and boot/ are all on the new partition'
 
 Step 5 'write the answer file and the boot menu'
 $userData = @'
@@ -205,13 +261,22 @@ $userData = @'
 $metaData = @'
 @@SEED_META_DATA@@
 '@
-Set-Content -Path "$drive\user-data" -Value $userData -Encoding UTF8 -NoNewline
-Set-Content -Path "$drive\meta-data" -Value $metaData -Encoding UTF8 -NoNewline
+# Files copied from the ISO keep the ISO's read-only attribute, so writing over
+# boot\grub\grub.cfg with a plain Set-Content is refused with "Access to the path
+# is denied" (measured on the B100 2026-12-22, at the grub.cfg write, after the
+# copy had succeeded). Clear the attribute, then write, and route every write on
+# the medium through here so no later one can be caught by this again.
+function Write-Medium([string]$Path, [string]$Text) {
+  if (Test-Path $Path) { Set-ItemProperty -Path $Path -Name IsReadOnly -Value $false -ErrorAction SilentlyContinue }
+  Set-Content -Path $Path -Value $Text -Encoding UTF8 -NoNewline -Force
+}
+Write-Medium "$drive\user-data" $userData
+Write-Medium "$drive\meta-data" $metaData
 # Also as autoinstall.yaml at the root of the installation medium. Subiquity checks
 # that location too, and having both means the install does not depend on
 # cloud-init's NoCloud data source behaving.
 $bare = ($userData -split "`n" | Where-Object { $_ -notmatch '^#cloud-config' }) -join "`n"
-Set-Content -Path "$drive\autoinstall.yaml" -Value $bare -Encoding UTF8 -NoNewline
+Write-Medium "$drive\autoinstall.yaml" $bare
 
 # The boot menu. The ISO's own config would start the installer interactively, and
 # it has a 30 second timeout on a machine with no keyboard.
@@ -224,7 +289,7 @@ menuentry "Install Ubuntu Server 24.04 (unattended, erases the whole disk)" {
   initrd /casper/initrd
 }
 '@
-Set-Content -Path "$drive\boot\grub\grub.cfg" -Value $grubCfg -Encoding UTF8 -NoNewline
+Write-Medium "$drive\boot\grub\grub.cfg" $grubCfg
 foreach ($f in 'user-data', 'meta-data', 'autoinstall.yaml', 'boot\grub\grub.cfg') {
   if ((Get-Item "$drive\$f").Length -eq 0) { Fail "$f was written empty" }
 }

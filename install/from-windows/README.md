@@ -104,9 +104,35 @@ is no way forward, and otherwise say what happened and continue.
 | ISO download, hash | **Stop.** A wrong image is not survivable. |
 | ISO mount | **Stop**, naming the manual route (right-click, Mount). |
 | Copy | **Stop** with the exception. |
-| `bcdedit /copy` and the firmware order | **Warn and continue.** This is the door that needs the firmware to cooperate, and the Windows-menu door in step 7 does not. Losing this one must not lose the run. |
+| `bcdedit /copy` and the firmware order | **Warn and continue.** This is the door that needs the firmware to cooperate, and the Windows-menu door does not. Losing this one must not lose the run. |
 | Windows-menu entries | **Stop** if the first one cannot be created: it is the last door. |
 | Verification | Warns. It is a report, not a gate. |
+
+## Re-running, and the three traps that creates
+
+Measured on the B100 2026-12-22: the run reached the copy, succeeded, then died at
+`D:\boot\grub\grub.cfg` with `Access to the path is denied`. Files copied from the
+ISO keep its read-only attribute, and a plain `Set-Content` is refused by it. The
+PowerShell version now writes every file on the medium through `Write-Medium`, which
+clears `IsReadOnly` first; the batch version clears the attribute with `attrib -r`
+before each write. Anything else written into the copied tree has to do the same.
+
+Two more things a re-run would otherwise get wrong:
+
+- **A second volume labelled CIDATA.** cloud-init finds its answer file by that
+  label, so with two of them it reads whichever it reaches first, which could be a
+  stale answer file from the failed run. Every volume wearing the label other than
+  the one being used is renamed to `NOT-CIDATA` before anything is built. If the
+  rename fails the script says so and names the consequence, because that failure is
+  silent otherwise: the install would simply use the wrong file.
+- **Shrinking C: again.** A complete medium from an earlier run is reused as it is:
+  no download, no shrink, no second partition. A CIDATA partition that is missing
+  files is reused for the files it has and re-copied into, again without a second
+  shrink. Only when there is no medium at all does it build one.
+
+The reuse check looks for `casper/vmlinuz` and `EFI/boot/bootx64.efi` to recognise
+our own medium, and then for `casper/initrd`, `EFI/boot/grubx64.efi` and
+`boot/grub/grub.cfg` to call it complete.
 
 ## Two doors, because the firmware may honour neither
 

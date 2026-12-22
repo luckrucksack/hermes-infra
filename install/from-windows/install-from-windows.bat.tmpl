@@ -106,7 +106,7 @@ reg query "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power" /v Hiber
 if errorlevel 1 (
   echo     WARN could not confirm Fast Startup is off; check with:  powercfg /a
 ) else (
-  echo     OK   Fast Startup is off (hibernation disabled, hiberfil.sys removed)
+  echo     OK   Fast Startup is off ^(hibernation disabled, hiberfil.sys removed^)
 )
 manage-bde -status %SystemDrive% 2>nul | findstr /i "Protection On" >nul
 if not errorlevel 1 (
@@ -142,87 +142,157 @@ if defined REGET (
   echo     OK   downloaded, SHA256 matches
 )
 
-REM ---- 4. shrink C: ---------------------------------------------------------
+REM ---- 4. an earlier medium, if any -----------------------------------------
+REM A re-run must not shrink C: a second time to build another medium. Two volumes
+REM labelled CIDATA are worse than none: cloud-init finds its answer file by that
+REM label and would read whichever it reaches first, which could be a stale one. So
+REM anything else wearing the label is renamed out of the way, and a usable medium
+REM is reused rather than rebuilt.
 echo.
-echo === 4. shrink C: by %PARTMB% MB
-echo select volume C > "%DP%"
-echo shrink querymax >> "%DP%"
-diskpart /s "%DP%" > "%WORK%\querymax.out" 2>&1
-for /f "tokens=8" %%a in ('findstr /i "reclaimable" "%WORK%\querymax.out"') do set "MAXMB=%%a"
-if defined MAXMB set /a MAXNUM=!MAXMB! >nul 2>&1
-if defined MAXNUM (
-  echo     C: can give up !MAXMB! MB
-  if !MAXNUM! LSS 5120 (
-    echo     FAIL C: can only give !MAXMB! MB, and 5120 MB is the least the
-    echo          installer's own files fit in. Stop here.
-    echo          What frees more: set the page file to none on C:, turn off
-    echo          System Restore, then run:  defrag C: /X
-    goto :end
+echo === 4. an earlier run, if any
+set "REUSE="
+set "REUSEDRIVE="
+set "REUSECOMPLETE="
+for %%d in (D E F G H I J K L M N O P Q R S T V W X Y Z) do (
+  if exist %%d:\ (
+    vol %%d: | findstr /i "%LABEL%" >nul
+    if not errorlevel 1 (
+      if defined REUSE (
+        label %%d: NOT-CIDATA >nul 2>&1
+        if errorlevel 1 (
+          echo     WARN a second volume labelled %LABEL% ^(%%d:^) could not be renamed.
+          echo          With two of them cloud-init may read the answer file off the
+          echo          wrong one. Rename or remove it by hand before booting.
+        ) else (
+          echo     OK   renamed a second volume labelled %LABEL% ^(%%d:^) to NOT-CIDATA
+        )
+      ) else (
+        if exist "%%d:\casper\vmlinuz" if exist "%%d:\EFI\boot\bootx64.efi" (
+          set "REUSE=1"
+          set "REUSEDRIVE=%%d"
+        ) else (
+          label %%d: NOT-CIDATA >nul 2>&1
+          if errorlevel 1 (
+            echo     WARN %%d: is labelled %LABEL% but is not our medium, and could not
+            echo          be renamed. Two %LABEL% volumes are ambiguous; rename it by hand.
+          ) else (
+            echo     OK   %%d: was labelled %LABEL% but is not our medium; renamed it
+          )
+        )
+      )
+    )
   )
-  if !MAXNUM! LSS %PARTMB% (
-    set "PARTMB=!MAXNUM!"
-    echo     WARN C: cannot give 8192 MB; taking !PARTMB! MB instead
+)
+if defined REUSE (
+  set "LETTER=!REUSEDRIVE!"
+  set "REUSECOMPLETE=1"
+  if not exist "!REUSEDRIVE!:\casper\initrd" set "REUSECOMPLETE="
+  if not exist "!REUSEDRIVE!:\EFI\boot\grubx64.efi" set "REUSECOMPLETE="
+  if not exist "!REUSEDRIVE!:\boot\grub\grub.cfg" set "REUSECOMPLETE="
+  if defined REUSECOMPLETE (
+    echo     OK   the medium from an earlier run on !REUSEDRIVE!: is complete, reusing it:
+    echo          no second shrink, no second partition
+  ) else (
+    echo     WARN reusing !REUSEDRIVE!: but files are missing, re-copying them
   )
 ) else (
-  echo     WARN could not read the reclaimable size; attempting the shrink anyway
+  echo     OK   no medium from an earlier run; building one
 )
-echo select volume C > "%DP%"
-echo shrink desired=%PARTMB% >> "%DP%"
-echo create partition primary size=%PARTMB% >> "%DP%"
-echo format fs=fat32 quick label=%LABEL% >> "%DP%"
-echo assign letter=%LETTER% >> "%DP%"
-diskpart /s "%DP%" > "%WORK%\diskpart.out" 2>&1
-findstr /i "error" "%WORK%\diskpart.out" >nul
-if not errorlevel 1 (
-  echo     FAIL diskpart reported an error. Its output:
-  type "%WORK%\diskpart.out"
-  echo          Common causes: unmovable files block the shrink, or drive %LETTER%: is
-  echo          already taken. Change LETTER near the top of this file and re-run.
-  goto :end
-)
-if not exist "%LETTER%:\" (
-  echo     FAIL the new partition did not appear as %LETTER%:
-  goto :end
-)
-vol %LETTER%: | findstr /i "%LABEL%" >nul
-if errorlevel 1 (
-  echo     FAIL the new partition's label is not %LABEL%
-  vol %LETTER%:
-  goto :end
-)
-echo     OK   new partition is %LETTER%: FAT32, labelled %LABEL%
 
-REM ---- 5. copy the installer's files onto it -------------------------------
-echo.
-echo === 5. copy the image's contents onto %LETTER%:
-echo     Mounting the ISO (a File Explorer window will open; that is normal)
-explorer "%ISO%"
-set "ISODRIVE="
-for /l %%i in (1,1,15) do (
-  if not defined ISODRIVE (
-    for %%d in (D E F G H I J K L M N O P Q R S T V W X Y Z) do (
-      if not defined ISODRIVE if exist "%%d:\casper\vmlinuz" set "ISODRIVE=%%d"
+REM ---- 5. shrink C: ---------------------------------------------------------
+if defined REUSE (
+  echo.
+  echo === 5. shrink C: not needed, reusing the medium already on %LETTER%:
+) else (
+  echo.
+  echo === 5. shrink C: by %PARTMB% MB
+  echo select volume C > "%DP%"
+  echo shrink querymax >> "%DP%"
+  diskpart /s "%DP%" > "%WORK%\querymax.out" 2>&1
+  for /f "tokens=8" %%a in ('findstr /i "reclaimable" "%WORK%\querymax.out"') do set "MAXMB=%%a"
+  if defined MAXMB set /a MAXNUM=!MAXMB! >nul 2>&1
+  if defined MAXNUM (
+    echo     C: can give up !MAXMB! MB
+    if !MAXNUM! LSS 5120 (
+      echo     FAIL C: can only give !MAXMB! MB, and 5120 MB is the least the
+      echo          installer's own files fit in. Stop here.
+      echo          What frees more: set the page file to none on C:, turn off
+      echo          System Restore, then run:  defrag C: /X
+      goto :end
     )
-    if not defined ISODRIVE timeout /t 2 /nobreak >nul
+    if !MAXNUM! LSS %PARTMB% (
+      set "PARTMB=!MAXNUM!"
+      echo     WARN C: cannot give 8192 MB; taking !PARTMB! MB instead
+    )
+  ) else (
+    echo     WARN could not read the reclaimable size; attempting the shrink anyway
   )
+  echo select volume C > "%DP%"
+  echo shrink desired=%PARTMB% >> "%DP%"
+  echo create partition primary size=%PARTMB% >> "%DP%"
+  echo format fs=fat32 quick label=%LABEL% >> "%DP%"
+  echo assign letter=%LETTER% >> "%DP%"
+  diskpart /s "%DP%" > "%WORK%\diskpart.out" 2>&1
+  findstr /i "error" "%WORK%\diskpart.out" >nul
+  if not errorlevel 1 (
+    echo     FAIL diskpart reported an error. Its output:
+    type "%WORK%\diskpart.out"
+    echo          Common causes: unmovable files block the shrink, or drive %LETTER%: is
+    echo          already taken. Change LETTER near the top of this file and re-run.
+    goto :end
+  )
+  if not exist "%LETTER%:\" (
+    echo     FAIL the new partition did not appear as %LETTER%:
+    goto :end
+  )
+  vol %LETTER%: | findstr /i "%LABEL%" >nul
+  if errorlevel 1 (
+    echo     FAIL the new partition's label is not %LABEL%
+    vol %LETTER%:
+    goto :end
+  )
+  echo     OK   new partition is %LETTER%: FAT32, labelled %LABEL%
 )
-if not defined ISODRIVE (
-  echo     FAIL could not find the mounted ISO. Mount it by hand ^(right-click the
-  echo          .iso, Mount^), note its drive letter, set it below and re-run from
-  echo          step 5.
-  goto :end
-)
-echo     OK   the ISO is mounted as !ISODRIVE!:
-xcopy "!ISODRIVE!:\*" "%LETTER%:\" /E /I /H /Y /Q
-if errorlevel 1 ( echo     FAIL xcopy reported an error & goto :end )
-for %%f in ("casper\vmlinuz" "casper\initrd" "EFI\boot\bootx64.efi" "EFI\boot\grubx64.efi" "boot\grub\grub.cfg") do (
-  if not exist "%LETTER%:\%%~f" ( echo     FAIL %%~f did not copy & goto :end )
-)
-echo     OK   casper\, EFI\ and boot\ are all there
 
-REM ---- 6. answer file and boot menu ----------------------------------------
+REM ---- 6. copy the installer's files onto it -------------------------------
+if defined REUSECOMPLETE (
+  echo.
+  echo === 6. copy the image's contents: not needed, they are already there
+) else (
+  echo.
+  echo === 6. copy the image's contents onto %LETTER%:
+  echo     Mounting the ISO ^(a File Explorer window will open; that is normal^)
+  explorer "%ISO%"
+  set "ISODRIVE="
+  for /l %%i in (1,1,15) do (
+    if not defined ISODRIVE (
+      for %%d in (D E F G H I J K L M N O P Q R S T V W X Y Z) do (
+        if not defined ISODRIVE if exist "%%d:\casper\vmlinuz" set "ISODRIVE=%%d"
+      )
+      if not defined ISODRIVE timeout /t 2 /nobreak >nul
+    )
+  )
+  if not defined ISODRIVE (
+    echo     FAIL could not find the mounted ISO. Mount it by hand ^(right-click the
+    echo          .iso, Mount^), note its drive letter, set it below and re-run from
+    echo          step 6.
+    goto :end
+  )
+  echo     OK   the ISO is mounted as !ISODRIVE!:
+  xcopy "!ISODRIVE!:\*" "%LETTER%:\" /E /I /H /Y /Q
+  if errorlevel 1 ( echo     FAIL xcopy reported an error & goto :end )
+  for %%f in ("casper\vmlinuz" "casper\initrd" "EFI\boot\bootx64.efi" "EFI\boot\grubx64.efi" "boot\grub\grub.cfg") do (
+    if not exist "%LETTER%:\%%~f" ( echo     FAIL %%~f did not copy & goto :end )
+  )
+  echo     OK   casper\, EFI\ and boot\ are all there
+)
+
+REM ---- 7. answer file and boot menu ----------------------------------------
 echo.
-echo === 6. write the answer file and the boot menu
+echo === 7. write the answer file and the boot menu
+REM The files copied from the ISO carry its read-only attribute, so clear it on
+REM anything being written over, including on a re-run into a used medium.
+for %%f in (user-data meta-data autoinstall.yaml) do attrib -r -h -s "%LETTER%:\%%f" >nul 2>&1
 copy /y "%WORK%\user-data" "%LETTER%:\user-data" >nul
 copy /y "%WORK%\meta-data" "%LETTER%:\meta-data" >nul
 if exist "%WORK%\autoinstall.yaml" copy /y "%WORK%\autoinstall.yaml" "%LETTER%:\autoinstall.yaml" >nul
@@ -248,9 +318,9 @@ findstr /i "toram" "%LETTER%:\boot\grub\grub.cfg" >nul
 if errorlevel 1 ( echo     FAIL the boot menu was not written & goto :end )
 echo     OK   boot menu written, with toram
 
-REM ---- 7. the boot entry ----------------------------------------------------
+REM ---- 8. the boot entry ----------------------------------------------------
 echo.
-echo === 7. add the firmware boot entry and put it first
+echo === 8. add the firmware boot entry and put it first
 bcdedit /copy {bootmgr} /d "%BOOTDESC%" > "%WORK%\bcd.txt" 2>&1
 set "NEWGUID="
 for /f "tokens=7" %%g in ('findstr /i "successfully" "%WORK%\bcd.txt"') do set "NEWGUID=%%g"
@@ -260,7 +330,7 @@ if defined NEWGUID (
 )
 if not defined NEWGUID (
   echo     WARN bcdedit /copy gave no usable entry id, so the firmware entry is
-  echo          skipped. Step 8 puts the same loader in the Windows menu instead,
+  echo          skipped. Step 9 puts the same loader in the Windows menu instead,
   echo          and that door does not need the firmware to cooperate.
 ) else (
   bcdedit /set "!NEWGUID!" device partition=%LETTER%: >nul
@@ -268,14 +338,14 @@ if not defined NEWGUID (
   bcdedit /set "{fwbootmgr}" displayorder !NEWGUID! /addfirst >nul
   if errorlevel 1 (
     echo     WARN the firmware order could not be changed. This firmware may ignore
-    echo          new entries; step 8 is the other door.
+    echo          new entries; step 9 is the other door.
   ) else (
     bcdedit /set "{fwbootmgr}" default !NEWGUID! >nul
     echo     OK   entry !NEWGUID! points at %LETTER%:\EFI\boot\bootx64.efi and is first
   )
 )
 
-REM ---- 8. a second door, inside Windows Boot Manager itself ---------------
+REM ---- 9. a second door, inside Windows Boot Manager itself ---------------
 REM The firmware may ignore a new firmware entry entirely, and it demonstrably
 REM boots Windows. So this door lives inside Windows' own menu, which the
 REM firmware reaches by itself. Two application types, because the right one
@@ -289,7 +359,7 @@ REM               nothing and might work on this firmware.
 REM displaybootmenu makes the menu visible at all: without it Windows boots
 REM straight through and the entries are never seen.
 echo.
-echo === 8. a second door inside the Windows Boot Manager menu
+echo === 9. a second door inside the Windows Boot Manager menu
 set "GUID_BOOTAPP={a7b3c1d2-4e5f-4a6b-9c8d-1e2f3a4b5c6d}"
 set "GUID_BOOTSECT={b8c4d2e3-5f60-4b7c-8d9e-2f3a4b5c6d7e}"
 bcdedit /create %GUID_BOOTAPP% /d "Ubuntu installer (bootapp)" /application bootapp >nul 2>&1
@@ -326,10 +396,10 @@ if errorlevel 1 (
 echo     The default stays Windows: nothing installs unless you choose it.
 
 echo.
-echo === 9. verify
+echo === 10. verify
 if not defined NEWGUID (
   echo     WARN no firmware entry was created, so there is no firmware order to
-  echo          check. The Windows menu entry from step 8 is the door.
+  echo          check. The Windows menu entry from step 9 is the door.
 ) else (
   bcdedit /enum firmware | findstr /i "%BOOTDESC%" >nul
   if errorlevel 1 (
@@ -353,8 +423,10 @@ echo.
 echo  Reboot with a full restart, not a shutdown:
 echo      shutdown /r /t 0
 echo.
-echo  If Windows comes back instead, the firmware did not take the entry: use its
-echo  boot menu (F12 or F7 at power-on) and pick "%BOOTDESC%".
+echo  If Windows comes back instead, the firmware did not take the entry. Two ways
+echo  in: the Windows boot menu, which should show for 5 seconds with "Ubuntu
+echo  installer (bootapp)" first, or the firmware's own menu at F12 or F7 with
+echo  "%BOOTDESC%".
 echo.
 echo  The 4 GB image at %ISO% can be deleted afterwards. It is about to be erased
 echo  anyway.
