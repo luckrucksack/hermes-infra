@@ -167,6 +167,11 @@ else
     printf '   After the tailnet login, run: sudo %s/tailscale-node.sh cert && sudo %s\n' "$REPO_DIR" "$REPO_DIR/install-privacy-stack.sh"
 fi
 
+# Re-running must not rotate a password he may already have saved in a browser: reuse the
+# one on disk unless a new one was handed in.
+if [ -z "${AGH_PASSWORD:-}" ] && [ -s /root/hermina-adguard-password ]; then
+    AGH_PASSWORD=$(cat /root/hermina-adguard-password)
+fi
 AGH_PASSWORD="${AGH_PASSWORD:-$(openssl rand -base64 18)}"
 AGH_HASH=$(htpasswd -bnBC 10 "" "$AGH_PASSWORD" | tr -d ':\n')
 [ -n "$AGH_HASH" ] || die "could not make a bcrypt hash (apache2-utils)"
