@@ -295,3 +295,4 @@ of which exist or apply on macOS).
 | `gateway-dns-redirect.nft` | port-53 redirect and DoT blocking, for gateway mode only |
 | `coverage.md` | device by device: what is filtered, what is not, and what to do instead |
 | `enforcement.md` | how every client ends up on this resolver, and the bypasses |
+| `provenance-audit.md` | who makes each piece, what it phones home to, the off switches, and the Home app address plan |
