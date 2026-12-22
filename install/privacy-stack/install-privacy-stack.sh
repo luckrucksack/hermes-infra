@@ -115,8 +115,11 @@ else
             break
         fi
     done
-    [ "$resolved" = yes ] && ok "unbound resolves (slow first answer after a restart)" \
-        || die "unbound does not resolve; check: journalctl -u unbound -n 50"
+    if [ "$resolved" = yes ]; then
+        ok "unbound resolves (slow first answer after a restart)"
+    else
+        die "unbound does not resolve; check: journalctl -u unbound -n 50"
+    fi
 fi
 if [ "$(dig +time=5 +tries=1 @127.0.0.1 -p 5335 dnssec-failed.org A | grep -c SERVFAIL)" = 1 ]; then
     ok "DNSSEC validation is on (dnssec-failed.org is rejected)"
