@@ -58,6 +58,10 @@ profiles/*/logs/
 # Collector state
 .inbox-collector-state.json
 
+# Rendered install seed: a crypt(3) hash of a live password and the box's public
+# key. Regenerate with install/render-seed.sh; never commit.
+install/seed/
+
 # OS
 .DS_Store
 

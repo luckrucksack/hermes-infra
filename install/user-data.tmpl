@@ -1,0 +1,47 @@
+#cloud-config
+# Rendered from user-data.tmpl by render-seed.sh. Do not edit the seed copy by
+# hand; edit the template and re-render, or the two drift.
+#
+# Delivery: this file is placed on a FAT volume labelled CIDATA next to the
+# Ubuntu installer on the same stick. cloud-init's NoCloud data source reads it
+# and Subiquity takes the autoinstall directives from it. That route is
+# Canonical's suggested one and the only one writable from macOS, because the
+# ISO partition itself is read-only ISO9660.
+autoinstall:
+  version: 1
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+  timezone: America/Los_Angeles
+
+  identity:
+    hostname: @@HOSTNAME@@
+    username: @@USERNAME@@
+    # crypt(3) SHA-512, produced by password-hash.py. The plaintext was printed
+    # once by render-seed.sh and is not stored anywhere in this repository.
+    password: "@@PASSWORD_HASH@@"
+
+  ssh:
+    install-server: true
+    # Key only. The password above is for the console and sudo, not for ssh.
+    allow-pw: false
+    authorized-keys:
+      - "@@SSH_PUBKEY@@"
+
+  # One disk, LVM: the layout leaves room to grow later without repartitioning.
+  storage:
+    layout:
+      name: lvm
+
+  packages:
+    - openssh-server
+    - curl
+    - git
+    - jq
+    - ripgrep
+    - python3-venv
+    - sqlite3
+
+  # The box has no keyboard and no monitor. Reboot on its own so it comes back up
+  # on the network unattended; Subiquity otherwise waits at the end forever.
+  shutdown: reboot

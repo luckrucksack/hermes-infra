@@ -98,8 +98,14 @@ KEEP = {
     MANIFEST,
     # Documents the env vars an install needs. Hand maintained, no live source.
     "config/.env.template",
+    # The clone entry point: written by hand, run on a fresh box, never produced
+    # by a mirror run. Without this line `--prune` deletes it.
+    "provision.sh",
 }
-KEEP_PREFIX = ("docs/",)
+# Directories written by hand that a mirror run never produces. A tracked file
+# missing from the manifest is normally an orphan from an older copy strategy,
+# which is what --prune is for; these are not orphans and must survive it.
+KEEP_PREFIX = ("docs/", "install/")
 
 # Text is normalised on the way in: trailing whitespace stripped, line endings
 # unified to LF, exactly one final newline. Without this the repo slowly fills
