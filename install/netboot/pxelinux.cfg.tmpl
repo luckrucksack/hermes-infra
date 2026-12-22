@@ -1,0 +1,8 @@
+DEFAULT install
+PROMPT 0
+TIMEOUT 10
+LABEL install
+  MENU LABEL Install Ubuntu Server 24.04 (unattended, erases the whole disk)
+  KERNEL vmlinuz
+  INITRD initrd
+  APPEND root=/dev/ram0 ramdisk_size=8388608 autoinstall ip=dhcp cloud-config-url=/dev/null url=@@ISO_URL@@ ds=nocloud-net;s=@@SEED_URL@@

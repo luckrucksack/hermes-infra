@@ -267,6 +267,11 @@ sweep is evidence, not a blind spot. The box has never been on this network.
    `make-install-stick.sh` streams the verified ISO onto a stick and attaches that seed. Both
    default to `hermina`; if the box is meant to be `b100`, re-render with `--hostname b100` and
    the media follows.
+   With no USB stick, `install/netboot/` does the same install over the LAN: the Mac runs
+   proxy-DHCP, TFTP and a small HTTP server, and the box fetches its bootloader, kernel, RAM disk
+   and the same answer file. It needs nothing plugged into the box, but it does need network
+   boot enabled in its firmware and ahead of the internal disk in the boot order, which is a
+   firmware setting and therefore needs a keyboard.
 2. **Wire it, do not use Wi-Fi 5.** 2.5 GbE into the router, with a DHCP reservation so its
    address does not move. `ethtool` should show the link at 2500 Mb/s if the switch allows it.
 3. **Verify the hardware against section 1** while the machine is bare: `lscpu`, `free -h`,

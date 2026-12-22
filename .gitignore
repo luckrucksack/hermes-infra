@@ -62,6 +62,11 @@ profiles/*/logs/
 # key. Regenerate with install/render-seed.sh; never commit.
 install/seed/
 
+# Netboot assets: ~90 MB of bootloader, kernel and RAM disk, all re-fetchable with
+# fetch-assets.sh, plus the per-session configs and logs.
+install/netboot/assets/
+install/netboot/run/
+
 # OS
 .DS_Store
 

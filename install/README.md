@@ -1,5 +1,14 @@
 # Install media for the B100
 
+Two routes to the same unattended install. Pick by whether a USB stick exists:
+
+| Route | Use when | Start at |
+|---|---|---|
+| Network boot | no stick, which is where this stands now | `netboot/README.md` |
+| USB stick | a stick is available | this file |
+
+Both carry the same answer file, so both wipe the disk the same way.
+
 Turns a USB stick into an unattended Ubuntu Server installer for the box Chris
 cabled to the router on 2026-12-21. It is headless: no keyboard, no monitor, so
 nothing here may stop and ask a question.
