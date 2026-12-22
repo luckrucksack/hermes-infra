@@ -20,7 +20,7 @@ assorted IoT, the Mac). That is why the filtering has to live on the network.
 | resolver | **Unbound 1.26** | free (BSD) | ~8–22 MB (measured) | recursion from the root servers: no third party holds a log of the house's lookups, plus DNSSEC validation |
 | private access | **Tailscale** (Personal) | free | ~40 MB | WireGuard with NAT traversal, works on the phone, free forever, and it can carry the house's DNS to a device that is away from home |
 | egress | **nothing by default**; Mullvad via Tailscale if wanted | $5/month per 5 devices | 0 | a whole-house VPN breaks the Roku and Netflix, and buys nothing the rest of this stack does not already buy |
-| client side | uBlock Origin in Firefox on the Mac; AdGuard for Safari on the iPhone/iPad | free | — | the ads DNS cannot reach are the ones served from the same domain as the content |
+| client side | uBlock Origin in Firefox on the Mac; AdGuard for Safari on the iPhone/iPad | free |, | the ads DNS cannot reach are the ones served from the same domain as the content |
 
 ### The filter: AdGuard Home, not Pi-hole
 
@@ -111,16 +111,16 @@ DNS blocks a name. It cannot block an ad served from the same name as the conten
 that is the whole of YouTube's in-stream advertising (AdGuard's own documentation says so;
 techloghub's comparison repeats it). So the client-side answer, per device:
 
-- **Mac** — Firefox with **uBlock Origin**, which is now the last major browser where the
+- **Mac**, Firefox with **uBlock Origin**, which is now the last major browser where the
   full extension still works (Chrome's Manifest V3 replaced it with the much weaker uBO
   Lite; Safari never had it). This is a recommendation, not a change: nothing here touches
   the Mac's configuration.
-- **iPhone / iPad** — **AdGuard for Safari** (free, App Store) covers Safari; the YouTube
+- **iPhone / iPad**, **AdGuard for Safari** (free, App Store) covers Safari; the YouTube
   *app* cannot be filtered, so the only answers there are watching YouTube in Safari, or
   paying for YouTube Premium.
-- **Roku Ultra** — no client-side option exists. The DNS filter removes the home-screen
+- **Roku Ultra**, no client-side option exists. The DNS filter removes the home-screen
   ads; the YouTube channel's ads stay.
-- **Watch, IoT, the car** — nothing to install, and nothing needs installing.
+- **Watch, IoT, the car**, nothing to install, and nothing needs installing.
 
 ---
 
@@ -131,7 +131,7 @@ techloghub's comparison repeats it). So the client-side answer, per device:
 | AdGuard Home v1.0.3 | free | 120 MB settled, 320 MB peak with both blocklists (measured here) |
 | Unbound | free | 8 MB settled, 22 MB during a cold pass (measured here) |
 | Tailscale | free (Personal: unlimited devices, 6 users) | ~40 MB |
-| uBlock Origin / AdGuard for Safari | free | — |
+| uBlock Origin / AdGuard for Safari | free |, |
 | **total** | **$0** | **under 400 MB of the box's 16 GB** |
 | optional: Mullvad via Tailscale | $5/month per 5 devices | 0 |
 
@@ -270,7 +270,7 @@ of which exist or apply on macOS).
 - **The password path works**: the bcrypt hash `htpasswd -B` produces is accepted by this
   AdGuard Home build (API login returned 200), which is what the installer relies on.
 - **One config trap found and fixed by measurement**: Unbound's `harden-referral-path: yes`
-  broke *every* cold lookup on 1.26.3 — twelve out of twelve SERVFAIL, against twelve of
+  broke *every* cold lookup on 1.26.3, twelve out of twelve SERVFAIL, against twelve of
   twelve resolved with the single line removed, cold median 133 ms. The shipped
   `unbound.conf` leaves it off and says why in a comment.
 - **Not verified, because it cannot be run here**: the systemd units, the nftables ruleset

@@ -39,7 +39,7 @@ table inet hermina {
         ip protocol icmp limit rate 10/second accept
         ip6 nexthdr ipv6-icmp limit rate 10/second accept
 
-        # SSH — the only way into this machine.
+        # SSH: the only way into this machine.
         tcp dport 22 ip saddr $LAN accept
         tcp dport 22 iifname $TAILIF accept
 

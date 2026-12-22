@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermina — the network privacy stack, unattended.
+# Hermina: the network privacy stack, unattended.
 #
 # Installs, in this order: the resolver (unbound), the filter (AdGuard Home) in front of
 # it, the tailnet (Tailscale, exit node + subnet router), and the firewall. Every step is

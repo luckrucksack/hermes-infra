@@ -11,7 +11,7 @@ the network's own view of itself rather than a guess.
 | Apple Watch | `.185` (`watch.lan`) | through the iPhone, or straight to the mesh when on Wi-Fi alone | **yes**, for whatever the iPhone is on | inherits the iPhone's | no (the Watch cannot run Tailscale) |
 | Vanessa's phone | `.76` (`vanessas-phone.lan`) | asks the mesh | **yes** | plain on the LAN | no |
 | myChevrolet (the car) | `.123` (`mychevrolet.lan`) | asks the mesh | **yes** for its Wi-Fi traffic; it also has its own cellular, which nothing here touches | plain on the LAN | no |
-| Roku Ultra | on the mesh | **hardcoded to a public resolver**, ignores the router's DNS | **no, for its DNS** — but the home-screen ads are still blocked, because the Roku does ask DNS for those names before its own resolver answers | plain | no |
+| Roku Ultra | on the mesh | **hardcoded to a public resolver**, ignores the router's DNS | **no, for its DNS**, but the home-screen ads are still blocked, because the Roku does ask DNS for those names before its own resolver answers | plain | no |
 | Google Nest Wifi mesh | `.1`, the router, DHCP and DNS | *is* the DNS server for everything above; forwards to this box | it is the middleman | plain | n/a |
 | the Mac | `.82` (Ethernet), `.221` (`macbookair.lan`, Wi-Fi) | asks the mesh; Tailscale's MagicDNS is in front of it | **yes**, when MagicDNS defers to the system resolver | plain on the LAN, WireGuard for tailnet names | no |
 | assorted IoT | various | asks the mesh | **yes**, unless the device hardcodes a resolver | plain | no |
@@ -33,7 +33,7 @@ client-side answer for each:
 
 | what gets through | why | the answer |
 |---|---|---|
-| **YouTube in-stream ads** (every device) | served from the same domains as the video (`googlevideo.com` and YouTube's own), so blocking them blocks the video | Mac: uBlock Origin in Firefox. iPhone/iPad: AdGuard for Safari, and watch YouTube in Safari rather than the app. Roku: nothing works — YouTube Premium or live with it. This is AdGuard's own documented limit, not a configuration mistake |
+| **YouTube in-stream ads** (every device) | served from the same domains as the video (`googlevideo.com` and YouTube's own), so blocking them blocks the video | Mac: uBlock Origin in Firefox. iPhone/iPad: AdGuard for Safari, and watch YouTube in Safari rather than the app. Roku: nothing works, YouTube Premium or live with it. This is AdGuard's own documented limit, not a configuration mistake |
 | **Twitch, Spotify, Instagram and Facebook in-feed ads** | same reason: same domain as the content | browser extensions on the Mac; the apps themselves are unfixable at DNS level |
 | **first-party ads** (a news site's own house ads) | served from the site's own domain | browser extension |
 | **Roku's telemetry and channel-level ads** | the Roku ignores the router's DNS | nothing at the network level; the home-screen ads still go, because those names are resolved through the mesh before the Roku's hardcoded resolver answers |

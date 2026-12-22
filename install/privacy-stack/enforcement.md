@@ -3,13 +3,13 @@
 ## The mechanism, in one line
 
 The mesh is the DNS server for the house; the mesh is told to forward to this box. Every
-device that asks the mesh — which is every device that honours DHCP, which is every device
-on the Wi-Fi — is filtered without being touched, and cannot opt out from its own settings
+device that asks the mesh, which is every device that honours DHCP, which is every device
+on the Wi-Fi, is filtered without being touched, and cannot opt out from its own settings
 screen.
 
 The evidence that this is how it works, rather than a hope: this Mac's own DHCP
-acknowledgement from the mesh carries `domain_name_server (ip_mult): {192.168.86.1}` —
-option 6 is the mesh itself — and Google's help page says the same in words: the mesh
+acknowledgement from the mesh carries `domain_name_server (ip_mult): {192.168.86.1}` , 
+option 6 is the mesh itself, and Google's help page says the same in words: the mesh
 "will automatically offer to receive DNS queries from clients on your network, contact a
 public DNS server, and respond to your clients with the response"
 (support.google.com/googlehome/answer/6274141, read 2026-12-22).
@@ -40,8 +40,8 @@ the same app from a phone on cellular. That is the better trade for this house.
 | 4 | **iCloud Private Relay** (Safari on iPhone, iPad, Mac) | his Apple devices, if iCloud+ is on | **No.** It resolves DNS in Apple's cloud | Apple's own escape hatch: Settings → Wi-Fi → the network → **Limit IP Address Tracking** off (support.apple.com/102022). Blocking `mask.icloud.com` / `mask-h2.icloud.com` also disables it, but that needs router-side DNS rules the mesh does not have |
 | 5 | **a VPN app on the client** | nothing here today | **No** | by design; nothing to do |
 
-Everything else — the iPhone's Safari and apps, the iPad, the Watch, Vanessa's phone, the
-car, the Mac, the IoT — asks the mesh and is filtered.
+Everything else, the iPhone's Safari and apps, the iPad, the Watch, Vanessa's phone, the
+car, the Mac, the IoT, asks the mesh and is filtered.
 
 ## The tailnet path: filtering away from home
 
@@ -51,7 +51,7 @@ Two ways, and they are not the same thing:
   address (`100.x.y.z`) as a global nameserver and turn on "Override local DNS". Every
   device in the tailnet then resolves through this house's filter wherever it is, over
   WireGuard. **This includes the Mac**, which is why it is a decision rather than a default
-  — and it is the one item here that would touch the Mac's configuration, so it is not
+ , and it is the one item here that would touch the Mac's configuration, so it is not
   done.
 - **Per-device, without touching anything else.** iOS and iPadOS accept a DNS
   configuration profile (Apple's `DNSSettings` payload, developer.apple.com/documentation/devicemanagement/dnssettings)

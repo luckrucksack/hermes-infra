@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermina — prove the stack works, rather than assume it does.
+# Hermina: prove the stack works, rather than assume it does.
 #
 # Every check has three outcomes, and they are told apart on purpose:
 #   ok      the thing was tested and works
@@ -40,7 +40,7 @@ AUTH=()
 [ -n "$AGH_PASS" ] && AUTH=(-u "$AGH_USER:$AGH_PASS")
 api() { curl -sS -m 10 "${AUTH[@]}" "$AGH_API$1" 2>/dev/null; }
 
-printf '\nHermina verification — %s\n' "$(date -Iseconds 2>/dev/null || date)"
+printf '\nHermina verification, %s\n' "$(date -Iseconds 2>/dev/null || date)"
 
 # ------------------------------------------------------------------ units
 printf '\n1 · services survive a reboot\n'

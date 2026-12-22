@@ -1,5 +1,5 @@
 [Unit]
-Description=AdGuard Home — network-wide DNS filter for the house
+Description=AdGuard Home, network-wide DNS filter for the house
 Documentation=https://adguard-dns.io/kb/adguard-home/
 # The mesh is the only upstream client, so the filter must be up before anything asks it
 # anything, and it must come back on its own after a reboot with no hand on it.
