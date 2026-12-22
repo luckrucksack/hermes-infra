@@ -17,13 +17,19 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference    = 'SilentlyContinue'
 
-# ---- settings ---------------------------------------------------------------
 $IsoUrl   = 'http://releases.ubuntu.com/24.04/ubuntu-24.04.5-live-server-amd64.iso'
 $IsoSha   = '97f3d7ffb032c3eb3b23d2c8be9cc76e60c2c1f2c0146ba5ba9fe01cafae0fd8'
 $IsoPath  = 'C:\ubuntu-server-24.04.5.iso'
 $PartSize = 8GB                      # the ISO's contents are 4.08 GB
 $PartLabel = 'CIDATA'                # cloud-init looks for this label, and its case
 $BootDesc  = 'Ubuntu Server installer'
+
+# Point the entry the firmware already boots at the installer's loader, so the
+# firmware starts it directly and Windows Boot Manager is out of the path. This is
+# the step that gets the install running; set it to $false to leave Windows
+# bootable and rely on the boot menu entries alone. Step 8 writes the way back to
+# the medium before it changes anything.
+$RetargetBootmgr = $true
 
 function Step($n, $text) { Write-Host "`n=== $n. $text" -ForegroundColor Cyan }
 function Ok($text)       { Write-Host "    OK   $text" -ForegroundColor Green }
@@ -320,42 +326,114 @@ if (-not $new) {
   }
 }
 
-Step 7 'a second door, inside the Windows Boot Manager menu'
-# The firmware may ignore a new firmware entry entirely, and it demonstrably boots
-# Windows. So this door lives inside Windows' own menu, which the firmware reaches
-# by itself. Two application types, because which one works depends on the firmware:
-# bootapp is the type that loads another EFI application, and bootsector is the
-# real-mode type that may do nothing under UEFI. Both cost nothing to create.
+Step 7 'entries in the Windows Boot Manager menu'
+# Two entries, and the honest state of the evidence on both.
+#
+# Measured on this machine 2026-12-22: a bootapp entry gives "Windows failed to
+# start, File: \EFI\boot\bootx64.efi, Status 0xc000007b", which is Windows Boot
+# Manager refusing to load a Linux loader as one of its own boot applications.
+#
+# bootsector is created first and made the default because that is what was asked
+# for, but the source behind it does not support it: on superuser question 777634,
+# the asker had already tried `/application bootsector` with the same device and
+# path and reported "But the same error occurs", and the answer recommending it
+# says outright that the author could not verify it. So this is a test of the
+# hypothesis on this machine, not a fix. Step 8 is the door with evidence behind it.
 $guidBootapp  = '{a7b3c1d2-4e5f-4a6b-9c8d-1e2f3a4b5c6d}'
 $guidBootsect = '{b8c4d2e3-5f60-4b7c-8d9e-2f3a4b5c6d7e}'
-bcdedit /create "$guidBootapp" /d 'Ubuntu installer (bootapp)' /application bootapp | Out-Null
-bcdedit /enum "$guidBootapp" | Out-Null
-if ($LASTEXITCODE -ne 0) { Fail 'could not create the bootapp entry' }
-bcdedit /set "$guidBootapp" device partition="$drive" | Out-Null
-bcdedit /set "$guidBootapp" path '\EFI\boot\bootx64.efi' | Out-Null
-bcdedit /displayorder "$guidBootapp" /addfirst | Out-Null
-Ok '"Ubuntu installer (bootapp)" is first in the Windows boot menu'
-
 bcdedit /create "$guidBootsect" /d 'Ubuntu installer (bootsector)' /application bootsector | Out-Null
-if ($LASTEXITCODE -eq 0) {
+bcdedit /enum "$guidBootsect" | Out-Null
+if ($LASTEXITCODE -ne 0) {
+  Warn 'could not create the bootsector entry'
+} else {
   bcdedit /set "$guidBootsect" device partition="$drive" | Out-Null
   bcdedit /set "$guidBootsect" path '\EFI\boot\bootx64.efi' | Out-Null
-  bcdedit /displayorder "$guidBootsect" /addlast | Out-Null
-  Ok '"Ubuntu installer (bootsector)" is in the menu too, last'
+  bcdedit /displayorder "$guidBootsect" /addfirst | Out-Null
+  bcdedit /default "$guidBootsect" | Out-Null
+  Ok '"Ubuntu installer (bootsector)" is first and the default in the Windows menu'
+}
+
+bcdedit /create "$guidBootapp" /d 'Ubuntu installer (bootapp)' /application bootapp | Out-Null
+if ($LASTEXITCODE -eq 0) {
+  bcdedit /set "$guidBootapp" device partition="$drive" | Out-Null
+  bcdedit /set "$guidBootapp" path '\EFI\boot\bootx64.efi' | Out-Null
+  bcdedit /displayorder "$guidBootapp" /addlast | Out-Null
+  Ok '"Ubuntu installer (bootapp)" is in the menu too, last'
 } else {
-  Warn 'the bootsector entry could not be created; the bootapp one stands alone'
+  bcdedit /enum "$guidBootapp" | Out-Null
+  if ($LASTEXITCODE -eq 0) { Ok 'the bootapp entry was already there' }
+  else { Warn 'the bootapp entry could not be created; the bootsector one stands alone' }
 }
 
 # Without this the menu never appears: Windows boots straight through and the
-# entries are never seen. The default stays Windows, so nothing installs unless it
-# is chosen.
+# entries are never seen. 30 seconds, because 5 is not long enough to read a menu
+# and choose, and this is the one place a human has to intervene.
 bcdedit /set '{bootmgr}' displaybootmenu yes | Out-Null
-bcdedit /set '{bootmgr}' timeout 5 | Out-Null
-Ok 'the Windows boot menu will be shown for 5 seconds, Windows still the default'
+bcdedit /set '{bootmgr}' timeout 30 | Out-Null
+$menu = bcdedit /enum '{bootmgr}'
+if ($menu -notmatch 'timeout\s+30') { Warn 'could not set the boot menu timeout to 30 seconds' }
+else { Ok 'the Windows boot menu will be shown for 30 seconds' }
 
-Step 8 'verify, before trusting any of it'
+Step 8 'the door with evidence behind it'
+# The thread that says bootsector is the right type is the same thread in which
+# bootsector failed with the identical 0xc000007b, and its answer says the author
+# could not verify it. What that thread does establish, in the asker's own words, is
+# that "the entry works, if I use the UEFI Bootloader directly": the shim loads
+# perfectly when the firmware starts it, and only fails when Windows Boot Manager is
+# in between. So the fix is not another application type, it is to take Windows Boot
+# Manager out of the path.
+#
+# The firmware here boots Windows Boot Manager and ignored the new firmware entry we
+# added, so this reuses the entry it already honours: point that entry at the shim.
+# The firmware then loads the shim itself and Windows Boot Manager is never involved.
+if (-not $RetargetBootmgr) {
+  Warn 'skipped by $RetargetBootmgr = $false; Windows stays bootable and the menu entries above are the only doors'
+} else {
+  $before = bcdedit /enum '{bootmgr}'
+  $before | Set-Content -Path "$drive\BOOTMGR-BEFORE.txt" -Encoding UTF8
+  $oldDevice = ($before | Select-String -Pattern '^\s*device\s+(\S+)' | Select-Object -First 1).Matches.Groups[1].Value
+  $oldPath   = ($before | Select-String -Pattern '^\s*path\s+(\S+)'   | Select-Object -First 1).Matches.Groups[1].Value
+  if (-not $oldDevice -or -not $oldPath) {
+    Warn 'could not read the current boot manager device and path, so this step is skipped. Do it by hand:'
+    Warn "  bcdedit /set {bootmgr} device partition=$drive"
+    Warn '  bcdedit /set {bootmgr} path \EFI\boot\bootx64.efi'
+  } else {
+    bcdedit /set '{bootmgr}' device partition="$drive" | Out-Null
+    bcdedit /set '{bootmgr}' path '\EFI\boot\bootx64.efi' | Out-Null
+    if ((bcdedit /enum '{bootmgr}') -notmatch 'bootx64\.efi') {
+      Warn 'the boot manager path did not take; putting it back the way it was'
+      bcdedit /set '{bootmgr}' device "$oldDevice" | Out-Null
+      bcdedit /set '{bootmgr}' path "$oldPath" | Out-Null
+    } else {
+      Ok "the firmware will now load $drive\EFI\boot\bootx64.efi directly, with no Windows menu in the way"
+      $undo = @"
+Windows boot recovery
+=====================
+The firmware now starts the installer's loader instead of Windows. To put Windows
+back, run these two lines in an Administrator command prompt (or from a Windows
+recovery command prompt):
+
+  bcdedit /set {bootmgr} device $oldDevice
+  bcdedit /set {bootmgr} path $oldPath
+
+Or at power-on, use the firmware's boot menu (usually F12, F7 or F8) and boot the
+EFI system partition as a device: that runs Windows Boot Manager, whose menu still
+lists Windows.
+
+The values as they were, straight from bcdedit, are in BOOTMGR-BEFORE.txt beside
+this file.
+
+Written $(Get-Date -Format 'yyyy-MM-dd HH:mm')
+"@
+      $undo | Set-Content -Path "$drive\WINDOWS-BOOT-UNDO.txt" -Encoding UTF8
+      Ok "the way back is written to $drive\WINDOWS-BOOT-UNDO.txt"
+    }
+  }
+}
+
+Step 9 'verify, before trusting any of it'
 if (-not $new) {
-  Warn 'no firmware entry was created, so there is no firmware order to check. The Windows menu entry is the door.'
+  Warn 'no firmware entry was created, so there is no firmware order to check. Step 8 is the door: it points the entry the firmware already boots at the shim.'
 } else {
   $enum = bcdedit /enum firmware
   if ($enum -notmatch [regex]::Escape($BootDesc)) { Warn "the entry is not showing in 'bcdedit /enum firmware'. The firmware boot menu (usually F12 or F7) should still list it; if not, re-run this step." }
@@ -363,7 +441,9 @@ if (-not $new) {
   $first = (bcdedit /enum '{fwbootmgr}' | Select-String 'displayorder' | Select-Object -First 1).ToString()
   if ($first -notmatch [regex]::Escape($new)) { Warn "the entry is not first in the firmware order: $first" } else { Ok 'it is first in the firmware order' }
 }
-Get-Volume -DriveLetter $newPart.DriveLetter | Select-Object DriveLetter, FileSystemLabel, FileSystem, SizeRemaining | Format-Table -AutoSize
+$menuNow = (bcdedit /enum '{bootmgr}' | Select-String -Pattern '^\s*(path|timeout|default)\s' | ForEach-Object { $_.Line.Trim() }) -join '; '
+Ok "boot manager now: $menuNow"
+Get-Volume -DriveLetter ($drive.TrimEnd(':')) | Select-Object DriveLetter, FileSystemLabel, FileSystem, SizeRemaining | Format-Table -AutoSize
 
 Write-Host @"
 
@@ -379,6 +459,10 @@ Reboot with a full restart, not a shutdown:
 A shutdown with Fast Startup is a hybrid and can skip hardware re-initialisation,
 which is the last thing you want here.
 
-If it comes back up in Windows instead, the firmware did not take the entry:
-use its boot menu (F12 or F7 at power-on) and pick "$BootDesc".
+If it comes back up in Windows instead, step 8 did not take: open the firmware
+boot menu (F12, F7 or F8 at power-on) and boot the CIDATA partition as a device,
+or pick "Ubuntu installer (bootsector)" from the Windows menu. Both are the same
+shim.
+
+If you need Windows back, the two commands are in $drive\WINDOWS-BOOT-UNDO.txt.
 "@

@@ -359,47 +359,111 @@ REM               nothing and might work on this firmware.
 REM displaybootmenu makes the menu visible at all: without it Windows boots
 REM straight through and the entries are never seen.
 echo.
-echo === 9. a second door inside the Windows Boot Manager menu
+echo === 9. entries in the Windows Boot Manager menu
+REM Measured on this machine 2026-12-22: a bootapp entry gives "Windows failed to
+REM start, File: \EFI\boot\bootx64.efi, Status 0xc000007b", Windows Boot Manager
+REM refusing to load a Linux loader as one of its own boot applications.
+REM
+REM bootsector is created first and made the default because that is what was asked
+REM for, but the source behind it does not support it: on superuser question 777634
+REM the asker had already tried bootsector with the same device and path and
+REM reported the same error, and the answer recommending it says its author could
+REM not verify it. Step 10 is the door with evidence behind it.
 set "GUID_BOOTAPP={a7b3c1d2-4e5f-4a6b-9c8d-1e2f3a4b5c6d}"
 set "GUID_BOOTSECT={b8c4d2e3-5f60-4b7c-8d9e-2f3a4b5c6d7e}"
-bcdedit /create %GUID_BOOTAPP% /d "Ubuntu installer (bootapp)" /application bootapp >nul 2>&1
-bcdedit /enum %GUID_BOOTAPP% >nul 2>&1
-if errorlevel 1 (
-  echo     FAIL could not create the bootapp entry
-  goto :end
-)
-bcdedit /set %GUID_BOOTAPP% device partition=%LETTER%: >nul
-bcdedit /set %GUID_BOOTAPP% path \EFI\boot\bootx64.efi >nul
-bcdedit /displayorder %GUID_BOOTAPP% /addfirst >nul
-if errorlevel 1 ( echo     FAIL could not put the bootapp entry in the menu & goto :end )
-echo     OK   "Ubuntu installer (bootapp)" is first in the Windows boot menu
-
 bcdedit /create %GUID_BOOTSECT% /d "Ubuntu installer (bootsector)" /application bootsector >nul 2>&1
-if not errorlevel 1 (
+bcdedit /enum %GUID_BOOTSECT% >nul 2>&1
+if errorlevel 1 (
+  echo     WARN the bootsector entry could not be created
+) else (
   bcdedit /set %GUID_BOOTSECT% device partition=%LETTER%: >nul
   bcdedit /set %GUID_BOOTSECT% path \EFI\boot\bootx64.efi >nul
-  bcdedit /displayorder %GUID_BOOTSECT% /addlast >nul
-  echo     OK   "Ubuntu installer (bootsector)" is in the menu too, last
+  bcdedit /displayorder %GUID_BOOTSECT% /addfirst >nul
+  bcdedit /default %GUID_BOOTSECT% >nul
+  echo     OK   "Ubuntu installer (bootsector)" is first and the default
+)
+
+bcdedit /create %GUID_BOOTAPP% /d "Ubuntu installer (bootapp)" /application bootapp >nul 2>&1
+if not errorlevel 1 (
+  bcdedit /set %GUID_BOOTAPP% device partition=%LETTER%: >nul
+  bcdedit /set %GUID_BOOTAPP% path \EFI\boot\bootx64.efi >nul
+  bcdedit /displayorder %GUID_BOOTAPP% /addlast >nul
+  echo     OK   "Ubuntu installer (bootapp)" is in the menu too, last
 ) else (
-  bcdedit /enum %GUID_BOOTSECT% >nul 2>&1
-  if errorlevel 1 ( echo     WARN the bootsector entry could not be created; the bootapp one stands alone ) else ( echo     OK   the bootsector entry was already there )
+  bcdedit /enum %GUID_BOOTAPP% >nul 2>&1
+  if errorlevel 1 ( echo     WARN the bootapp entry could not be created; the bootsector one stands alone ) else ( echo     OK   the bootapp entry was already there )
 )
 
 bcdedit /set {bootmgr} displaybootmenu yes >nul
-bcdedit /set {bootmgr} timeout 5 >nul
-bcdedit /enum {bootmgr} | findstr /i "displaybootmenu" >nul
+bcdedit /set {bootmgr} timeout 30 >nul
+bcdedit /enum {bootmgr} | findstr /i "timeout" | findstr /i " 30" >nul
 if errorlevel 1 (
-  echo     WARN could not confirm displaybootmenu; check with:  bcdedit /enum {bootmgr}
+  echo     WARN could not confirm the 30 second timeout; check with:  bcdedit /enum {bootmgr}
 ) else (
-  echo     OK   the Windows boot menu will be shown for 5 seconds
+  echo     OK   the Windows boot menu will be shown for 30 seconds
 )
-echo     The default stays Windows: nothing installs unless you choose it.
+
+REM ---- 10. the door with evidence behind it ---------------------------------
+REM The thread that says bootsector is the right type is the same thread in which
+REM bootsector failed with the identical 0xc000007b. What that thread does
+REM establish, in the asker's own words, is that "the entry works, if I use the UEFI
+REM Bootloader directly": the shim loads fine when the firmware starts it, and only
+REM fails when Windows Boot Manager is in between. So this reuses the entry the
+REM firmware already honours and points it at the shim. Set RETARGET=0 to skip it
+REM and leave Windows bootable.
+echo.
+echo === 10. point the entry the firmware already boots at the shim
+set "RETARGET=1"
+set "OLDPATH="
+set "OLDDEV="
+if not "%RETARGET%"=="1" (
+  echo     WARN skipped: RETARGET=0, so Windows stays bootable and the menu
+  echo          entries above are the only doors
+  goto :afterretarget
+)
+bcdedit /enum {bootmgr} > "%WORK%\bootmgr-before.txt" 2>&1
+copy /y "%WORK%\bootmgr-before.txt" "%LETTER%:\BOOTMGR-BEFORE.txt" >nul 2>&1
+for /f "tokens=1,2" %%a in ('findstr /b /i "path" "%WORK%\bootmgr-before.txt"') do set "OLDPATH=%%b"
+for /f "tokens=1,2" %%a in ('findstr /b /i "device" "%WORK%\bootmgr-before.txt"') do set "OLDDEV=%%b"
+if not defined OLDPATH (
+  echo     WARN could not read the current boot manager path, so this step is
+  echo          skipped. Do it by hand:
+  echo            bcdedit /set {bootmgr} device partition=%LETTER%:
+  echo            bcdedit /set {bootmgr} path \EFI\boot\bootx64.efi
+  goto :afterretarget
+)
+bcdedit /set {bootmgr} device partition=%LETTER%: >nul
+bcdedit /set {bootmgr} path \EFI\boot\bootx64.efi >nul
+bcdedit /enum {bootmgr} | findstr /i "bootx64.efi" >nul
+if errorlevel 1 (
+  echo     WARN the boot manager path did not take; putting it back the way it was
+  bcdedit /set {bootmgr} device %OLDDEV% >nul
+  bcdedit /set {bootmgr} path %OLDPATH% >nul
+  goto :afterretarget
+)
+echo     OK   the firmware will now load %LETTER%:\EFI\boot\bootx64.efi directly
+> "%LETTER%:\WINDOWS-BOOT-UNDO.txt" echo Windows boot recovery
+>> "%LETTER%:\WINDOWS-BOOT-UNDO.txt" echo =====================
+>> "%LETTER%:\WINDOWS-BOOT-UNDO.txt" echo The firmware now starts the installer's loader instead of Windows. To put
+>> "%LETTER%:\WINDOWS-BOOT-UNDO.txt" echo Windows back, run these two lines in an Administrator command prompt:
+>> "%LETTER%:\WINDOWS-BOOT-UNDO.txt" echo.
+>> "%LETTER%:\WINDOWS-BOOT-UNDO.txt" echo   bcdedit /set {bootmgr} device %OLDDEV%
+>> "%LETTER%:\WINDOWS-BOOT-UNDO.txt" echo   bcdedit /set {bootmgr} path %OLDPATH%
+>> "%LETTER%:\WINDOWS-BOOT-UNDO.txt" echo.
+>> "%LETTER%:\WINDOWS-BOOT-UNDO.txt" echo Or at power-on, use the firmware boot menu (usually F12, F7 or F8) and
+>> "%LETTER%:\WINDOWS-BOOT-UNDO.txt" echo boot the EFI system partition as a device: that runs Windows Boot Manager,
+>> "%LETTER%:\WINDOWS-BOOT-UNDO.txt" echo whose menu still lists Windows.
+>> "%LETTER%:\WINDOWS-BOOT-UNDO.txt" echo.
+>> "%LETTER%:\WINDOWS-BOOT-UNDO.txt" echo The values as they were are in BOOTMGR-BEFORE.txt beside this file.
+echo     OK   the way back is written to %LETTER%:\WINDOWS-BOOT-UNDO.txt
+:afterretarget
 
 echo.
-echo === 10. verify
+echo === 11. verify
 if not defined NEWGUID (
   echo     WARN no firmware entry was created, so there is no firmware order to
-  echo          check. The Windows menu entry from step 9 is the door.
+  echo          check. Step 10 is the door: it points the entry the firmware
+  echo          already boots at the shim.
 ) else (
   bcdedit /enum firmware | findstr /i "%BOOTDESC%" >nul
   if errorlevel 1 (
@@ -423,10 +487,13 @@ echo.
 echo  Reboot with a full restart, not a shutdown:
 echo      shutdown /r /t 0
 echo.
-echo  If Windows comes back instead, the firmware did not take the entry. Two ways
-echo  in: the Windows boot menu, which should show for 5 seconds with "Ubuntu
-echo  installer (bootapp)" first, or the firmware's own menu at F12 or F7 with
-echo  "%BOOTDESC%".
+echo  If Windows comes back instead, step 10 did not take: open the firmware boot
+echo  menu at F12, F7 or F8 and boot the CIDATA partition as a device, or pick
+echo  "Ubuntu installer (bootsector)" from the Windows menu, which now shows for
+echo  30 seconds. Both are the same shim.
+echo.
+echo  If you need Windows back, the two commands are in
+echo  %LETTER%:\WINDOWS-BOOT-UNDO.txt
 echo.
 echo  The 4 GB image at %ISO% can be deleted afterwards. It is about to be erased
 echo  anyway.

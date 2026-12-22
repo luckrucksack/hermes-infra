@@ -105,7 +105,8 @@ is no way forward, and otherwise say what happened and continue.
 | ISO mount | **Stop**, naming the manual route (right-click, Mount). |
 | Copy | **Stop** with the exception. |
 | `bcdedit /copy` and the firmware order | **Warn and continue.** This is the door that needs the firmware to cooperate, and the Windows-menu door does not. Losing this one must not lose the run. |
-| Windows-menu entries | **Stop** if the first one cannot be created: it is the last door. |
+| Windows-menu entries | **Warn and continue.** Neither type is expected to load the shim, so neither is allowed to end the run. |
+| Retargeting the boot manager (door 3) | **Warn and continue**, and puts the old values back if the change does not take. It is the last door, but leaving Windows as it was is better than leaving it half-changed. |
 | Verification | Warns. It is a report, not a gate. |
 
 ## Re-running, and the three traps that creates
@@ -134,60 +135,71 @@ The reuse check looks for `casper/vmlinuz` and `EFI/boot/bootx64.efi` to recogni
 our own medium, and then for `casper/initrd`, `EFI/boot/grubx64.efi` and
 `boot/grub/grub.cfg` to call it complete.
 
-## Two doors, because the firmware may honour neither
+## Three doors, in the order the evidence puts them
 
-The firmware demonstrably boots Windows, so it honours the entry it already has. That
-is a door we can use even if it ignores anything new we add.
+**Measured on the B100, 2026-12-22.** The Windows menu entry gave `Windows failed to
+start`, `File: \EFI\boot\bootx64.efi`, `Status: 0xc000007b`, which is Windows Boot
+Manager refusing to load a Linux loader as one of its own boot applications.
 
-- **Door 1, firmware level.** A copy of the Windows Boot Manager entry, retargeted at
-  `\EFI\boot\bootx64.efi` on the new partition and put first in the firmware order
-  with `{fwbootmgr} displayorder`. That is what the five commands above do. It works
-  if the firmware honours NVRAM ordering.
-- **Door 2, inside Windows Boot Manager.** Two entries in the *Windows* menu, which
-  the firmware reaches by itself because it already boots Windows. `displaybootmenu
-  yes` plus a 5-second timeout make that menu visible; without them Windows boots
-  straight through and the entries are never seen. The default stays Windows, so
-  nothing installs unless it is chosen.
+The source cited for switching to `bootsector` does not support it. On superuser
+question 777634, the asker had already tried exactly that:
 
-The two menu entries differ in application type, and that is not cosmetic:
+```
+bcdedit /create /d "Ubuntu Test" /application bootsector
+bcdedit /set {guid} device partition=\Device\HarddiskVolume3
+bcdedit /set {guid} path \EFI\ubuntu\shimx64.efi
+bcdedit /displayorder {guid} /addlast
+```
 
-| Entry | Type | What that type is |
-|---|---|---|
-| `Ubuntu installer (bootapp)` | `bootapp` | A Windows Boot Application. This is the type that can load another EFI application; the project that exists purely to chain-load EFI apps from Windows Boot Manager uses exactly this type. |
-| `Ubuntu installer (bootsector)` | `bootsector` | The real-mode boot sector type, for BIOS-style chainloading. Under UEFI it may do nothing at all. |
+and reported "But the same error occurs". The answer recommending `bootsector` says
+outright that its author could not verify it, and it scored 0. So `bootsector` is
+created first and made the default as asked, but it is a test of a hypothesis, not a
+fix. What that thread does establish is in the asker's own words: "the entry works,
+if I use the UEFI Bootloader directly". The shim loads perfectly when the *firmware*
+starts it, and fails only when Windows Boot Manager is in between.
 
-**Try `bootapp` first.** One caveat worth knowing: a Windows Boot Application runs in
-bootmgr's own context, where firmware services may partially work or hang, which is
-the reason a chain-loading shim exists at all. So this entry may work or it may hang;
-a hang costs a power-button reset and nothing more.
+So, in order:
 
-Undoing the menu change, if it gets in the way:
+1. **Door 1, firmware level.** A copy of the Windows Boot Manager entry, retargeted at
+   `\EFI\boot\bootx64.efi` on the new partition and put first with `{fwbootmgr}
+   displayorder`. Works only if the firmware honours NVRAM ordering, and this one
+   appears not to.
+2. **Door 2, the Windows Boot Manager menu.** `displaybootmenu yes` and a 30-second
+   timeout make the menu visible at all; without them Windows boots straight through
+   and the entries are never seen. `bootsector` is first and the default, `bootapp`
+   is the fallback. Both are expected to fail with `0xc000007b` for the reason above.
+3. **Door 3, retarget the entry the firmware already boots.** This is the one with
+   evidence behind it, and it is step 8 of the script:
+
+```
+bcdedit /set {bootmgr} device partition=<the CIDATA partition>
+bcdedit /set {bootmgr} path \EFI\boot\bootx64.efi
+```
+
+Windows Boot Manager is taken out of the path: the firmware loads the shim itself,
+exactly the case the thread reports working. The script writes the old values to
+`BOOTMGR-BEFORE.txt` and the way back to `WINDOWS-BOOT-UNDO.txt` on the medium
+*before* changing anything, and puts the old values back if the change does not take.
+Set `$RetargetBootmgr = $false` (PowerShell) or `RETARGET=0` (batch) to skip it and
+leave Windows bootable.
+
+The way back, if Windows is needed again:
+
+```
+bcdedit /set {bootmgr} device <the old device from BOOTMGR-BEFORE.txt>
+bcdedit /set {bootmgr} path <the old path from BOOTMGR-BEFORE.txt>
+```
+
+or, without Windows, the firmware's own boot menu at F12, F7 or F8: the EFI system
+partition appears there as a device, and booting it runs Windows Boot Manager, whose
+menu still lists Windows.
+
+Undoing the menu change alone, if it gets in the way:
 
 ```
 bcdedit /set {bootmgr} displaybootmenu no
 bcdedit /deletevalue {bootmgr} timeout
 ```
-
-**Last resort, and it needs care.** Point Windows' own entry at our shim, so the
-firmware loads it directly with no menu involved. This is the most likely of the
-three to work, because it is the entry the firmware already honours:
-
-```
-bcdedit /set {bootmgr} device partition=U:
-bcdedit /set {bootmgr} path \EFI\boot\bootx64.efi
-```
-
-The way back, which needs a route into Windows other than the entry we just changed:
-its own boot menu, or the firmware's "boot from file" browser pointed at
-`\EFI\Microsoft\Boot\bootmgfw.efi` on the EFI system partition.
-
-```
-bcdedit /set {bootmgr} device partition=<the EFI system partition>
-bcdedit /set {bootmgr} path \EFI\Microsoft\Boot\bootmgfw.efi
-```
-
-It is deliberately not run by default: if the install failed after it, getting back
-into Windows would need the firmware's file browser rather than a menu entry.
 
 ## The two traps in this route
 
