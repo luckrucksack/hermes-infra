@@ -251,12 +251,20 @@ be duplicated is anything holding a unique credential or a unique queue:
 Not yet run — the box is not on the LAN or the tailnet. Order matters: OS, then network, then
 the VPN, then Hermes, then the tenants.
 
-**Measured 2026-12-21, so nobody re-does it:** a full ping sweep of `192.168.0.1-254` from the
-Mac returned four hosts — `.1` (router, UPnP "Linux/5.15.77-cougarmountain"), `.143` (Chris's
-iPhone), `.159` (Roku), `.166` (this Mac's own `en0`, proven by `route -n get` → `lo0`, LOCAL).
-SSDP found only the router and the Roku. The tailnet has one peer, the phone. Nothing on the
-Mac's `en3`/`en4`. A N100 with a fresh Ubuntu answers ICMP by default, so absence from that
-sweep is evidence, not a blind spot. The box has never been on this network.
+**Measured 2026-12-21, and corrected 2026-12-22:** the LAN this box will live on is the
+Google Nest Wifi mesh, `192.168.86.0/24`, with the mesh at `.1` as router, DHCP server and
+DNS server. The earlier note about an ARRIS LAN at `192.168.0.x` is stale: the Mac and the
+box both moved onto the mesh on 2026-12-21 (Mac `.82` on Ethernet, box `.181` as
+`hoobiegloo` while it still ran Windows). What the mesh hands out, read from this Mac's own
+DHCP acknowledgement: subnet `255.255.255.0`, router `.1`, domain `lan`, and **option 6 =
+`192.168.86.1`** — the mesh itself, because a Google mesh is a DNS proxy that forwards to
+whatever upstream it is configured with. That single fact is what the whole privacy design
+in `install/privacy-stack/` hangs on.
+
+The box has one 2.5 GbE port and Wi-Fi 5, no second NIC. It is headless: no screen, no
+keyboard attached by default, so anything that could lock SSH out needs a person standing
+in front of it with an HDMI cable. Its address will be reserved in the Google Home app
+rather than set statically, so the mesh can never hand it to something else.
 
 1. **Install Ubuntu Server 24.04 LTS, headless.** Hostname `hermina` (Chris named the box on
    2026-12-21; this line read `b100` until then), user `chriscoon`, OpenSSH only. BOSGAME states
@@ -272,16 +280,24 @@ sweep is evidence, not a blind spot. The box has never been on this network.
    and the same answer file. It needs nothing plugged into the box, but it does need network
    boot enabled in its firmware and ahead of the internal disk in the boot order, which is a
    firmware setting and therefore needs a keyboard.
-2. **Wire it, do not use Wi-Fi 5.** 2.5 GbE into the router, with a DHCP reservation so its
-   address does not move. `ethtool` should show the link at 2500 Mb/s if the switch allows it.
+2. **Wire it into a mesh puck, not the router.** The box cannot move to the router, and the
+   mesh cannot be bridged while the satellites run (Google's own support page: bridge mode
+   "will only work if you're using a single Wifi device"), so the box is a LAN host on the
+   mesh, exactly like the Mac. Plug the 2.5 GbE port into a puck, then reserve its address
+   in the Google Home app (Advanced networking → DHCP IP reservations) so it never moves.
+   `ethtool` should show the link at 2500 Mb/s if the puck allows it.
 3. **Verify the hardware against section 1** while the machine is bare: `lscpu`, `free -h`,
    `lsblk -d -o NAME,SIZE,ROTA,TRAN`, `sudo dmidecode -t memory`, and note the fitted M.2 drive's
    mode. Correct this document if the SKU differs.
-4. **Tailscale, and make it the tailnet's exit node.** This is the "VPN" half of the mission.
-   `tailscale up --advertise-exit-node --advertise-routes=<lan-cidr>` and approve both in the
-   admin console. The tailnet currently has one peer, Chris's phone; the B100 becomes the second
-   and the first always-on one. Do not enable exit-node use until the Mac has been tested
-   against it, because an exit node that goes down takes the Mac's internet with it.
+4. **The privacy stack, then Tailscale.** Run `install/privacy-stack/install-privacy-stack.sh`
+   from `hermes-infra` on the box: it installs Unbound (recursive, DNSSEC) behind AdGuard Home
+   (filter, DoT/DoH/DoQ server, 1.1 M blocklist rules), puts the box on the tailnet as exit
+   node and subnet router, loads the firewall, and verifies each piece. Its `README.md` has
+   the design, the measured costs, and the two steps that need a human: the Google Home app's
+   DNS setting, and approving the tailnet routes. Read `enforcement.md` before promising
+   anyone that a device is filtered — the mesh's own behaviour decides that, not the box.
+   Do not enable exit-node use until the Mac has been tested against it, because an exit node
+   that goes down takes the Mac's internet with it.
 5. **Firewall.** Allow 22, 8642, 8787, 9119, 30000 and the memory-store ports on the tailnet
    interface only. Nothing on the public interface.
 6. **Install Hermes, then this repo, then the bots.** Chris asked for a clone of the whole

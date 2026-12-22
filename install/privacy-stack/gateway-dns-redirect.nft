@@ -1,0 +1,58 @@
+#!/usr/sbin/nft -f
+#
+# GATEWAY MODE ONLY. Not loaded by install-privacy-stack.sh, and loading it on the current
+# layout would do nothing at all.
+#
+# Why: this file redirects *other machines'* DNS traffic to this box. A machine that is not
+# the default gateway cannot do that. A client sending a query to 8.8.8.8 puts the mesh's
+# MAC address in the Ethernet frame, not this box's, so the packet never arrives here and
+# no rule on this box can see it. That is the whole reason the hard-enforcement option in
+# README.md costs a second network interface and a change of topology: interception needs
+# the traffic to come through the box, and only the gateway gets the traffic.
+#
+# Load it only after the box is the LAN's router and DHCP server:
+#     nft -f gateway-dns-redirect.nft
+# and add the same file to /etc/nftables.conf so it comes back after a reboot.
+
+define LAN_IF  = enp1s0          # the interface facing the house
+define LAN     = 192.168.86.0/24
+define BOX_IP  = 192.168.86.2    # this box's address on the house LAN
+
+table inet hermina_gateway {
+
+    # 1. Catch every plain-DNS query, wherever the client aimed it, and hand it to
+    #    AdGuard Home. This is what fixes the devices that ship with 8.8.8.8 hardcoded:
+    #    Chromecast and Google TV, and the Roku.
+    chain prerouting {
+        type nat hook prerouting priority dstnat; policy accept;
+
+        iifname $LAN_IF ip daddr != $BOX_IP udp dport 53 dnat to $BOX_IP:53
+        iifname $LAN_IF ip daddr != $BOX_IP tcp dport 53 dnat to $BOX_IP:53
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+
+        ct state established,related accept
+
+        # 2. Encrypted DNS: port 853 is DoT and DoQ and has no other legitimate use on a
+        #    house LAN, so it goes nowhere but here. This is the one bypass that can be
+        #    closed completely.
+        iifname $LAN_IF tcp dport 853 ip daddr != $BOX_IP drop
+        iifname $LAN_IF udp dport 853 ip daddr != $BOX_IP drop
+
+        # 3. DNS-over-HTTPS cannot be closed this way and this list is a snapshot, not a
+        #    guarantee: DoH rides on port 443, so the only handle is the provider's
+        #    addresses, and every provider adds and moves them. A device with its own
+        #    encrypted resolver will still get out. The durable answers are on the device
+        #    (turn Private Relay off for this Wi-Fi, point Android's Private DNS at this
+        #    box) or on the client (Tailscale, whose DNS setting this box can serve).
+        #    These are the four largest public DoH endpoints, resolved 2026-12-22.
+        ip daddr { 1.1.1.1, 1.0.0.1, 8.8.8.8, 8.8.4.4, 9.9.9.9, 149.112.112.112,
+                   208.67.222.222, 208.67.220.220, 94.140.14.14, 94.140.15.15 }
+            tcp dport 443 drop
+
+        # Everything else the house wants to do.
+        iifname $LAN_IF accept
+    }
+}

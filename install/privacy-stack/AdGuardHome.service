@@ -1,0 +1,39 @@
+[Unit]
+Description=AdGuard Home — network-wide DNS filter for the house
+Documentation=https://adguard-dns.io/kb/adguard-home/
+# The mesh is the only upstream client, so the filter must be up before anything asks it
+# anything, and it must come back on its own after a reboot with no hand on it.
+After=network-online.target
+Wants=network-online.target
+Before=unbound.service
+# Unbound is the resolver behind this filter; without it every query SERVFAILs.
+Requires=unbound.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/AdGuardHome
+ExecStart=/opt/AdGuardHome/AdGuardHome --config /opt/AdGuardHome/AdGuardHome.yaml --work-dir /opt/AdGuardHome --no-check-update
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+# AdGuard Home's own installer runs this as root, because port 53 is below 1024. These are
+# the hardening options that cannot break it. For the stricter, documented setup (a
+# dedicated unprivileged user plus CAP_NET_BIND_SERVICE and CAP_NET_RAW via setcap), see
+# "Running without superuser" in AdGuard Home's own documentation; nothing here depends on
+# running as root.
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictRealtime=true
+# /opt is deliberately left writable: the config, the stats database and the certificate
+# live there and AdGuard Home rewrites its own config on every settings change.
+ReadWritePaths=/opt/AdGuardHome
+
+[Install]
+WantedBy=multi-user.target

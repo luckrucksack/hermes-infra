@@ -1,0 +1,79 @@
+#!/usr/sbin/nft -f
+#
+# Hermina's base firewall. Installed as /etc/nftables.conf and loaded by nftables.service
+# at every boot, so it survives a reboot with nothing to re-run.
+#
+# Default drop on input, with the four doors that must stay open. SSH is allowed from the
+# house LAN and from the tailnet: the box has no screen and no keyboard, so a ruleset that
+# shut SSH out would need somebody standing in front of the television with an HDMI cable
+# to undo it. That is the reason the LAN and the tailnet are both listed on every rule
+# below, and the reason there is no "deny by default and punch holes later" step here.
+#
+# The box sits behind the mesh's NAT, so nothing on the internet can reach these ports
+# anyway; this ruleset is about the LAN and about not running services the house does not
+# need. In particular the DNS server is NOT an open resolver: the only thing on the
+# internet-facing side of the mesh that could reach port 53 is the mesh itself, and the
+# mesh is on the LAN.
+#
+# Applied by install-privacy-stack.sh, which backs up any existing /etc/nftables.conf
+# first. Verify with: nft list ruleset
+
+flush ruleset
+
+define LAN      = 192.168.86.0/24
+define TAILNET4 = 100.64.0.0/10
+define TAILNET6 = fd7a:115c:a1e0::/48
+define TAILIF   = tailscale0
+
+table inet hermina {
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        # Loopback and replies to connections this box opened.
+        iif lo accept
+        ct state established,related accept
+        ct state invalid drop
+
+        # ICMP stays open (path MTU discovery, and so "is it up" is answerable), but
+        # rate-limited so it cannot be used as an amplifier.
+        ip protocol icmp limit rate 10/second accept
+        ip6 nexthdr ipv6-icmp limit rate 10/second accept
+
+        # SSH — the only way into this machine.
+        tcp dport 22 ip saddr $LAN accept
+        tcp dport 22 iifname $TAILIF accept
+
+        # Plain DNS. The mesh forwards the whole house here, so this is the one port
+        # that must never be firewalled off from the LAN.
+        udp dport 53 ip saddr $LAN accept
+        tcp dport 53 ip saddr $LAN accept
+        udp dport 53 iifname $TAILIF accept
+        tcp dport 53 iifname $TAILIF accept
+
+        # Encrypted DNS served by this box: DoT and DoQ on 853, DoH on 443.
+        tcp dport { 853, 443 } ip saddr $LAN accept
+        udp dport { 853, 443 } ip saddr $LAN accept
+        tcp dport { 853, 443 } iifname $TAILIF accept
+        udp dport { 853, 443 } iifname $TAILIF accept
+
+        # AdGuard Home's admin interface, for a browser on the phone or the Mac.
+        tcp dport 3000 ip saddr $LAN accept
+        tcp dport 3000 iifname $TAILIF accept
+
+        # Hermes' own surfaces. Kept to the tailnet: these have no business being on the
+        # LAN at all, and the tailnet is where the phone already reaches them.
+        tcp dport { 8642, 8787, 9119 } iifname $TAILIF accept
+
+        counter drop comment "unmatched input"
+    }
+
+    # Forwarding stays shut. This box is a DNS server, not a router. If it ever becomes the
+    # gateway (see gateway-dns-redirect.nft) this policy is the first thing to revisit.
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+    }
+
+    chain output {
+        type filter hook output priority filter; policy accept;
+    }
+}
