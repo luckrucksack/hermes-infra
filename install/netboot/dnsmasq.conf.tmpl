@@ -14,16 +14,37 @@ dhcp-range=@@NETWORK@@,proxy
 # firmware sends. Both get the signed shim, which chains to grub.
 dhcp-match=set:efi-x86_64,option:client-arch,7
 dhcp-match=set:efi-x86_64,option:client-arch,9
-dhcp-boot=tag:efi-x86_64,bootx64.efi
 
-# Anything else asking for a network boot is legacy PXE. The box shipped with
-# Windows so it is UEFI, but a firmware in CSM mode is exactly the failure this
-# costs 120 KB to remove.
+# --dhcp-boot fills the BOOTP next-server field. On its own it puts no filename
+# in the reply: see the pxe-service block below.
+dhcp-boot=tag:efi-x86_64,bootx64.efi
 dhcp-boot=pxelinux.0
 
-# Option 66: where the TFTP server is. Stated rather than inferred, because a
-# wrong next-server is a boot that hangs with no message anywhere.
-dhcp-option=66,@@HOST_IP@@
+# Two things make a proxy-DHCP reply happen at all and carry a file, and neither
+# is obvious. Both were measured on an isolated instance on alternate ports
+# (dnsmasq --dhcp-alternate-port), comparing configs that differ only in these
+# lines:
+#
+#  1. --pxe-service. With no pxe-service (or pxe-prompt) line dnsmasq is silent in
+#     proxy mode: it logs "available DHCP subnet" and the PXEClient vendor class,
+#     then sends nothing at all, and the box falls back to its disk with no error
+#     anywhere. This was the state of this file until 2026-12-21.
+#  2. --dhcp-option-pxe, NOT --dhcp-option. In proxy mode dnsmasq drops ordinary
+#     --dhcp-option entries entirely; --dhcp-option-pxe is the only class it sends
+#     to a PXE client. Without them the offer is options 53/54/60 and nothing else
+#     -- no filename, no TFTP server, so the client has nothing to fetch.
+#
+# Order matters. The untagged pair matches every client, so it goes first as the
+# legacy fallback; the tagged UEFI pair goes last so a UEFI client matches both and
+# the later rule wins. Measured: arch 7 is sent bootx64.efi, arch 0 is sent
+# pxelinux.0, each with option 66 pointing at this Mac.
+pxe-service=x86PC,"Install Ubuntu Server 24.04 (unattended, erases the whole disk)",pxelinux.0
+dhcp-option-pxe=66,"@@HOST_IP@@"
+dhcp-option-pxe=67,"pxelinux.0"
+
+pxe-service=tag:efi-x86_64,x86-64_EFI,"Install Ubuntu Server 24.04 (unattended, erases the whole disk)",bootx64.efi
+dhcp-option-pxe=tag:efi-x86_64,66,"@@HOST_IP@@"
+dhcp-option-pxe=tag:efi-x86_64,67,"bootx64.efi"
 
 enable-tftp
 tftp-root=@@TFTP_ROOT@@

@@ -140,14 +140,15 @@ serving. What happens next, and what has to be true for it to work:
 
   1. the box has to reach the network stack in its firmware. PXE is off by
      default on some mini PCs, and there is no keyboard or monitor here, so if
-     it is off nothing arrives and no log line will appear.
+     it is off no PXEClient request ever arrives.
   2. it has to try the network BEFORE its internal disk. Windows is on that disk
      and its boot entry is intact, so a firmware that boots the disk first never
-     gets as far as a DHCP request.
-  3. the mesh has to pass the broadcast between the Mac on Wi-Fi and the box on a
-     puck's Ethernet port. A Google mesh normally bridges both onto one subnet,
-     but "normally" is not a guarantee, and client isolation would look exactly
-     like condition 1.
+     gets as far as a network boot. The box's own Windows DHCP does reach this
+     Mac (vendor class MSFT 5.0, hostname hoobiegloo), so a box that is powered
+     and cabled and still sends no PXEClient is booting the disk, or has network
+     boot switched off.
+  3. the mesh passing the broadcast is ruled out: those Windows DHCP packets
+     arrive here, and client isolation would have hidden them too.
 
 Watch for the box in another terminal:
 

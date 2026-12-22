@@ -38,19 +38,23 @@ The box has no keyboard and no monitor. Everything below is a firmware setting,
 and none of it can be changed without one. This is the honest catch:
 
 1. **Network boot has to be enabled.** Some mini PCs ship with the network stack
-   off. If it is off, the box never sends a DHCP request and nothing at all
-   appears in the log.
+   off. With it off the box never sends a PXE request. What it does send is its
+   Windows DHCP, which is how the two failure modes are told apart (condition 2).
 2. **The network has to come before the internal disk in the boot order.** Windows
    is on that disk and its boot entry is intact, so a firmware that boots the disk
-   first never reaches the network. The one useful piece of evidence is that the
-   box currently takes no DHCP lease while powered and cabled, which is what a
-   machine looks like when nothing on it boots. That is consistent with the
-   firmware falling through to network boot, but it is not proof.
-3. **The mesh has to pass the broadcast.** The Mac is on the mesh's Wi-Fi and the
-   box is plugged into a puck. A Google mesh bridges its wireless and wired clients
-   onto one subnet, so this normally holds; with client isolation on, the box gets
-   its address and never sees these replies, which looks exactly like condition 1.
-   There is no fix for that from here.
+   first never reaches the network. **Measured 2026-12-21:** on every power cycle
+   the box boots Windows and takes a DHCP lease as `hoobiegloo` (vendor class
+   `MSFT 5.0`, MAC `84:47:09:28:ae:de`, currently 192.168.86.181), and no
+   `PXEClient` packet is ever sent. The earlier note here that the box "takes no
+   DHCP lease while powered and cabled" was wrong and is withdrawn: it has taken
+   one all along. So the firmware boots the disk first, or network boot is off.
+   Those two cannot be told apart from this side, and the same firmware menu fixes
+   either.
+3. **The mesh has to pass the broadcast.** **Ruled out, 2026-12-21.** The Mac sees
+   the box's own Windows DHCP DISCOVERs and REQUESTs arrive on en0, so the mesh
+   does pass the box's broadcasts to the Mac; client isolation would have hidden
+   those as well. Silence in the log is therefore the firmware never trying, not a
+   reply going missing on the way back.
 
 ## It follows the interface, not an address
 
@@ -76,6 +80,13 @@ The log is the instrument for all of this. A `DHCPDISCOVER` from the box's MAC
 followed by a TFTP read of `bootx64.efi` means every condition holds and the
 install is running. Silence means one of them does not, and the next move is a
 keyboard on the box.
+
+To check the server half without the box, `sudo ./probe-pxe.py` sends a synthetic
+UEFI PXE DISCOVER and reads the log back; `sudo ./probe-pxe.py 0` does the same for
+legacy BIOS. Both print PASS when dnsmasq answers with a boot file. It reads the
+log rather than the reply because macOS does not loop a locally-generated
+broadcast back to a local socket, so a plain UDP socket sees nothing even when the
+server answered.
 
 ## What the install does once it starts
 
