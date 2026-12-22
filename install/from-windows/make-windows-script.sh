@@ -45,6 +45,7 @@ PY
 
 # The script is worthless if the seed did not actually make it in, so check the
 # two things that matter rather than trusting the substitution.
+# shellcheck disable=SC2016  # single quotes on purpose: \$6\$ is a literal to match
 grep -q 'password: "\$6\$' "$OUT" || { echo "refusing: the password hash is not in the generated script" >&2; exit 1; }
 grep -q 'ssh-ed25519 ' "$OUT" || { echo "refusing: the public key is not in the generated script" >&2; exit 1; }
 grep -q '^autoinstall:' "$OUT" || { echo "refusing: no autoinstall key in the generated script" >&2; exit 1; }
