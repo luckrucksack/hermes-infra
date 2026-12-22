@@ -258,9 +258,15 @@ SSDP found only the router and the Roku. The tailnet has one peer, the phone. No
 Mac's `en3`/`en4`. A N100 with a fresh Ubuntu answers ICMP by default, so absence from that
 sweep is evidence, not a blind spot. The box has never been on this network.
 
-1. **Install Ubuntu Server 24.04 LTS, headless.** Hostname `b100`, user `chriscoon`, OpenSSH
-   only. BOSGAME states Linux support on the product page; nothing in the B100's parts list
-   (N100, Intel UHD, Realtek 2.5 GbE, NVMe) is unusual on 24.04's kernel.
+1. **Install Ubuntu Server 24.04 LTS, headless.** Hostname `hermina` (Chris named the box on
+   2026-12-21; this line read `b100` until then), user `chriscoon`, OpenSSH only. BOSGAME states
+   Linux support on the product page; nothing in the B100's parts list (N100, Intel UHD, Realtek
+   2.5 GbE, NVMe) is unusual on 24.04's kernel.
+   The media and the answer file are built and documented in `install/`: `render-seed.sh` writes
+   the seed (hostname, user, key-only ssh, openssh-server, reboot when done) and
+   `make-install-stick.sh` streams the verified ISO onto a stick and attaches that seed. Both
+   default to `hermina`; if the box is meant to be `b100`, re-render with `--hostname b100` and
+   the media follows.
 2. **Wire it, do not use Wi-Fi 5.** 2.5 GbE into the router, with a DHCP reservation so its
    address does not move. `ethtool` should show the link at 2500 Mb/s if the switch allows it.
 3. **Verify the hardware against section 1** while the machine is bare: `lscpu`, `free -h`,
