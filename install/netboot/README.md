@@ -46,12 +46,33 @@ and none of it can be changed without one. This is the honest catch:
    box currently takes no DHCP lease while powered and cabled, which is what a
    machine looks like when nothing on it boots. That is consistent with the
    firmware falling through to network boot, but it is not proof.
-3. **The Mac has to be able to answer.** It is on Wi-Fi (`en0`). If the router
-   isolates wireless clients from wired ones, the box will get its address from
-   the ARRIS and never see these replies. This one has a fix without a keyboard:
-   move the Mac onto Ethernet, or run the same script from any wired machine.
+3. **The mesh has to pass the broadcast.** The Mac is on the mesh's Wi-Fi and the
+   box is plugged into a puck. A Google mesh bridges its wireless and wired clients
+   onto one subnet, so this normally holds; with client isolation on, the box gets
+   its address and never sees these replies, which looks exactly like condition 1.
+   There is no fix for that from here.
 
-The log is the instrument for all three. A `DHCPDISCOVER` from the box's MAC
+## It follows the interface, not an address
+
+The box could not stay at the router, so the install happens on the mesh. The Mac
+moves between networks, which means its address moves, so nothing here is pinned to
+one:
+
+- the interface is whichever one carries the default route (`IFACE=` overrides it),
+- the address and the subnet come from that interface at start, with the network
+  address computed from the netmask rather than assumed to be a /24,
+- the GRUB config, the PXELINUX config and the answer-file URL are all rendered
+  from those values,
+- the HTTP server is bound to every interface, so a move does not interrupt a
+  transfer in progress,
+- and a watcher re-renders everything and restarts dnsmasq if the address changes
+  while it runs, logging `address changed` to `run/serve.log`.
+
+Tested by shimming `ipconfig` to answer as `192.168.9.55` after two calls: the
+configs re-rendered, the answer-file URL became `http://192.168.9.55:8000/`, and
+dnsmasq came back up logging `DHCP, proxy on subnet 192.168.9.0`.
+
+The log is the instrument for all of this. A `DHCPDISCOVER` from the box's MAC
 followed by a TFTP read of `bootx64.efi` means every condition holds and the
 install is running. Silence means one of them does not, and the next move is a
 keyboard on the box.
