@@ -6,9 +6,10 @@
 # no second machine and no working network boot.
 #
 # What it leaves behind: a new FAT32 partition labelled CIDATA holding the Ubuntu
-# Server installer's own files, the answer file, and a firmware boot entry that
-# points at it and sits first. Reboot and the machine installs itself, erasing
-# every partition on the disk, Windows included. There is no undo.
+# Server installer's own files and the answer file, the installer's loader at the EFI
+# system partition's fallback path \EFI\BOOT\BOOTX64.EFI, and the firmware entry that
+# already points there moved to the front of the boot order. Reboot and the machine
+# installs itself, erasing every partition on the disk, Windows included.
 #
 # Read the verification line after each step. If one does not print OK, stop.
 
@@ -23,13 +24,6 @@ $IsoPath  = 'C:\ubuntu-server-24.04.5.iso'
 $PartSize = 8GB                      # the ISO's contents are 4.08 GB
 $PartLabel = 'CIDATA'                # cloud-init looks for this label, and its case
 $BootDesc  = 'Ubuntu Server installer'
-
-# Point the entry the firmware already boots at the installer's loader, so the
-# firmware starts it directly and Windows Boot Manager is out of the path. This is
-# the step that gets the install running; set it to $false to leave Windows
-# bootable and rely on the boot menu entries alone. Step 8 writes the way back to
-# the medium before it changes anything.
-$RetargetBootmgr = $true
 
 function Step($n, $text) { Write-Host "`n=== $n. $text" -ForegroundColor Cyan }
 function Ok($text)       { Write-Host "    OK   $text" -ForegroundColor Green }
@@ -301,168 +295,222 @@ foreach ($f in 'user-data', 'meta-data', 'autoinstall.yaml', 'boot\grub\grub.cfg
 }
 Ok 'user-data, meta-data, autoinstall.yaml and boot\grub\grub.cfg are written'
 
-Step 6 'add the firmware boot entry and put it first'
-# /copy {bootmgr} clones Windows' entry, then both device and path are overridden:
-# without the device override the clone still points at the EFI system partition
-# and would boot Windows again.
-#
-# A refusal here is survivable, and that matters: this firmware may ignore new
-# entries altogether. Step 7 puts the same loader in the Windows menu, which the
-# firmware reaches by itself. So warn and carry on rather than stopping.
-$out = bcdedit /copy '{bootmgr}' /d "$BootDesc"
-$new = $null
-if ($out -match '\{[0-9a-fA-F-]+\}') { $new = $Matches[0] }
-if (-not $new) {
-  Warn "bcdedit /copy returned no entry id, so the firmware entry is skipped: $out"
-} else {
-  bcdedit /set "$new" device partition="$drive" | Out-Null
-  bcdedit /set "$new" path '\EFI\boot\bootx64.efi' | Out-Null
-  bcdedit /set '{fwbootmgr}' displayorder "$new" /addfirst | Out-Null
-  bcdedit /set '{fwbootmgr}' default "$new" | Out-Null
-  if ($LASTEXITCODE -ne 0) {
-    Warn "the firmware order could not be changed (bcdedit exit $LASTEXITCODE). This firmware may ignore new entries; step 7 is the other door."
-  } else {
-    Ok "entry $new points at $drive\EFI\boot\bootx64.efi and is first in the firmware order"
+Step 6 'remove the boot arrangements that are known dead'
+# Three attempts failed on this machine with the same 0xc000007b from Windows Boot
+# Manager for \EFI\boot\bootx64.efi: a bootsector entry, a bootapp entry, and a copy
+# of Windows Boot Manager aimed at the shim. None should be left in the store where a
+# later boot could pick one up. bcdedit cannot create a firmware boot option at all:
+# /create /application accepts only BOOTAPP, BOOTSECTOR, OSLOADER, RESUME and STARTUP,
+# every one of them a Windows-side object type. A real firmware entry (type 101fffff,
+# device plus path) is written by the firmware's own setup, or by efibootmgr on Linux,
+# which is why step 8 rides the entry the firmware already has instead of making one.
+$removed = @()
+foreach ($g in '{a7b3c1d2-4e5f-4a6b-9c8d-1e2f3a4b5c6d}', '{b8c4d2e3-5f60-4b7c-8d9e-2f3a4b5c6d7e}') {
+  bcdedit /enum "$g" > $null 2>&1
+  if ($LASTEXITCODE -eq 0) {
+    bcdedit /delete "$g" | Out-Null
+    if ($LASTEXITCODE -eq 0) { $removed += $g }
   }
 }
+# And any copy of Windows Boot Manager an earlier run made: it carries our
+# description and it is not the real {bootmgr}.
+$extra = @(bcdedit /enum BOOTMGR |
+  Select-String -Pattern '^\s*identifier\s+(\{[0-9a-fA-F-]{36}\})' |
+  ForEach-Object { $_.Matches[0].Groups[1].Value } |
+  Where-Object { $_ -ne '{bootmgr}' })
+foreach ($g in $extra) {
+  bcdedit /delete "$g" | Out-Null
+  if ($LASTEXITCODE -eq 0) { $removed += $g }
+}
+if ($removed.Count) { Ok "removed $($removed.Count) dead entr$($(if ($removed.Count -eq 1) {'y'} else {'ies'})): $($removed -join ' ')" }
+else { Ok 'no dead entries were left behind by an earlier run' }
+$new = $null
 
-Step 7 'entries in the Windows Boot Manager menu'
-# Two entries, and the honest state of the evidence on both.
+Step 7 'put the loader at the path the firmware already boots'
+# The firmware's Boot tab on this machine lists exactly two entries: Windows Boot
+# Manager, and "UEFI OS (P1: GOFATOO 512GB SSD)", the firmware's own entry for the
+# fallback path \EFI\BOOT\BOOTX64.EFI on the EFI system partition. It never offered
+# the CIDATA partition: the firmware starts loaders from a system partition, not from
+# a data volume. So this puts our loader where that existing entry already looks, and
+# no NVRAM write is needed anywhere.
 #
-# Measured on this machine 2026-12-22: a bootapp entry gives "Windows failed to
-# start, File: \EFI\boot\bootx64.efi, Status 0xc000007b", which is Windows Boot
-# Manager refusing to load a Linux loader as one of its own boot applications.
-#
-# bootsector is created first and made the default because that is what was asked
-# for, but the source behind it does not support it: on superuser question 777634,
-# the asker had already tried `/application bootsector` with the same device and
-# path and reported "But the same error occurs", and the answer recommending it
-# says outright that the author could not verify it. So this is a test of the
-# hypothesis on this machine, not a fix. Step 8 is the door with evidence behind it.
-$guidBootapp  = '{a7b3c1d2-4e5f-4a6b-9c8d-1e2f3a4b5c6d}'
-$guidBootsect = '{b8c4d2e3-5f60-4b7c-8d9e-2f3a4b5c6d7e}'
-bcdedit /create "$guidBootsect" /d 'Ubuntu installer (bootsector)' /application bootsector | Out-Null
-bcdedit /enum "$guidBootsect" | Out-Null
-if ($LASTEXITCODE -ne 0) {
-  Warn 'could not create the bootsector entry'
+# The shim loads grubx64.efi from its own directory, so the pair travels together. The
+# ISO's grubx64.efi runs its own embedded config first (its embedded command line is
+# literally "normal (memdisk)/grub.cfg"), and that config searches for the installer's
+# files, which are on the CIDATA partition. A config of ours is written where GRUB
+# would read one if it looks on the ESP instead, as a hedge.
+$esp = $null
+$mountedHere = $false
+foreach ($letter in 'S', 'W', 'V', 'X', 'Y', 'Z') {
+  if (Test-Path "${letter}:\") { continue }
+  mountvol "${letter}:" /S 2>$null | Out-Null
+  if (Test-Path "${letter}:\EFI") { $esp = "${letter}:"; $mountedHere = $true; break }
+}
+if (-not $esp) { Fail 'could not mount the EFI system partition with "mountvol <letter>: /S". Nothing after this can work.' }
+Ok "the EFI system partition is mounted at $esp"
+
+New-Item -ItemType Directory -Force -Path "$esp\EFI\Boot", "$esp\EFI\ubuntu", "$esp\boot\grub" | Out-Null
+
+# Save what we replace. \EFI\Boot\bootx64.efi is Windows' own fallback copy of its
+# boot manager; Windows itself boots from \EFI\Microsoft\Boot\bootmgfw.efi and does
+# not use this copy, but it has to be restorable.
+if (Test-Path "$esp\EFI\Boot\bootx64.efi") {
+  Copy-Item "$esp\EFI\Boot\bootx64.efi" "$esp\EFI\Boot\bootx64.efi.windows" -Force
+  Copy-Item "$esp\EFI\Boot\bootx64.efi" "$drive\ESP-EFI-Boot-bootx64.efi.windows" -Force
+  Ok 'saved the loader being replaced, on the ESP and on the medium'
 } else {
-  bcdedit /set "$guidBootsect" device partition="$drive" | Out-Null
-  bcdedit /set "$guidBootsect" path '\EFI\boot\bootx64.efi' | Out-Null
-  bcdedit /displayorder "$guidBootsect" /addfirst | Out-Null
-  bcdedit /default "$guidBootsect" | Out-Null
-  Ok '"Ubuntu installer (bootsector)" is first and the default in the Windows menu'
+  Warn 'there was no \EFI\Boot\bootx64.efi on the ESP to save'
 }
 
-bcdedit /create "$guidBootapp" /d 'Ubuntu installer (bootapp)' /application bootapp | Out-Null
-if ($LASTEXITCODE -eq 0) {
+# The pair at the fallback path, and the same pair under \EFI\ubuntu\ as the standard
+# arrangement Ubuntu's installer creates.
+Copy-Item "$drive\EFI\boot\bootx64.efi" "$esp\EFI\Boot\bootx64.efi"   -Force
+Copy-Item "$drive\EFI\boot\grubx64.efi" "$esp\EFI\Boot\grubx64.efi"   -Force
+Copy-Item "$drive\EFI\boot\bootx64.efi" "$esp\EFI\ubuntu\shimx64.efi" -Force
+Copy-Item "$drive\EFI\boot\grubx64.efi" "$esp\EFI\ubuntu\grubx64.efi" -Force
+
+# The CIDATA volume's filesystem UUID as GRUB spells it for FAT: the volume serial
+# with a dash after the fourth hex digit.
+$serial = (Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$drive'").VolumeSerialNumber
+$fsUuid = $null
+if ($serial -and $serial.Length -eq 8) { $fsUuid = "$($serial.Substring(0,4))-$($serial.Substring(4))" }
+$espCfg = @"
+set timeout=1
+set default=0
+menuentry "Install Ubuntu Server 24.04 (unattended, erases the whole disk)" {
+  set gfxpayload=keep
+  search --no-floppy --file --set=root /casper/vmlinuz
+  search --no-floppy --label --set=root $PartLabel
+$(if ($fsUuid) { "  search --no-floppy --fs-uuid --set=root $fsUuid" })
+  linux /casper/vmlinuz autoinstall ip=dhcp toram ---
+  initrd /casper/initrd
+}
+"@
+foreach ($cfg in "$esp\EFI\Boot\grub.cfg", "$esp\boot\grub\grub.cfg", "$esp\EFI\ubuntu\grub.cfg") {
+  Set-Content -Path $cfg -Value $espCfg -Encoding UTF8 -NoNewline -Force
+}
+Ok 'wrote the boot menu at \EFI\Boot, \boot\grub and \EFI\ubuntu'
+
+# Verify by content, not by the copies not throwing.
+$bad = @()
+foreach ($pair in @(@("$drive\EFI\boot\bootx64.efi", "$esp\EFI\Boot\bootx64.efi"),
+                    @("$drive\EFI\boot\grubx64.efi", "$esp\EFI\Boot\grubx64.efi"),
+                    @("$drive\EFI\boot\bootx64.efi", "$esp\EFI\ubuntu\shimx64.efi"),
+                    @("$drive\EFI\boot\grubx64.efi", "$esp\EFI\ubuntu\grubx64.efi"))) {
+  if (-not (Test-Path $pair[1])) { $bad += $pair[1]; continue }
+  if ((Get-FileHash $pair[0]).Hash -ne (Get-FileHash $pair[1]).Hash) { $bad += $pair[1] }
+}
+if ($bad.Count) { Fail "missing or wrong on the ESP: $($bad -join ', ')" }
+Ok 'all four files are on the ESP and hash-match the medium'
+
+if ($mountedHere) {
+  mountvol "$esp" /D | Out-Null
+  Ok "unmounted $esp again"
+}
+
+Step 8 'put the firmware entry that already exists first, and prove it'
+# "UEFI OS (P1: GOFATOO 512GB SSD)" is a firmware application (type 101fffff) whose
+# device path is the ESP fallback loader step 7 just replaced, so the firmware will
+# start our shim when it takes that entry. Windows keeps the firmware's boot order in
+# NVRAM and mirrors it in {fwbootmgr} displayorder, and bcdedit can move an existing
+# entry within that order even though it cannot create one.
+#
+# The proof is the point of this step: the order is read back and the entry we moved
+# has to be first in it, or this says so instead of claiming success.
+$fwAll = bcdedit /enum firmware
+$fwAll | Set-Content -Path "$drive\FIRMWARE-BOOT-ORDER.txt" -Encoding UTF8
+$fwEntries = @()
+$cur = $null
+foreach ($line in $fwAll) {
+  if ($line -match '^\s*identifier\s+(\{[0-9a-fA-F-]{36}\})') { $cur = $Matches[1]; continue }
+  if ($line -match '^\s*description\s+(.+?)\s*$' -and $cur) {
+    $fwEntries += [pscustomobject]@{ Id = $cur; Description = $Matches[1] }
+    $cur = $null
+  }
+}
+$espEntry = $fwEntries | Where-Object { $_.Description -match 'UEFI' } | Select-Object -First 1
+$espName = if ($espEntry) { $espEntry.Description } else { '(no UEFI entry found)' }
+if (-not $espEntry) {
+  Warn 'no firmware entry describing UEFI was found in "bcdedit /enum firmware". The list is saved to FIRMWARE-BOOT-ORDER.txt; move the ESP entry above Windows in the firmware Boot tab by hand.'
+} else {
+  Ok "the firmware entry for the ESP is $($espEntry.Id) ($espName)"
+  bcdedit /set '{fwbootmgr}' displayorder "$($espEntry.Id)" /addfirst | Out-Null
+  $order = bcdedit /enum '{fwbootmgr}'
+  $order | Set-Content -Path "$drive\FIRMWARE-BOOT-ORDER.txt" -Encoding UTF8
+  $first = ($order | Select-String -Pattern '^\s*displayorder\s+(\S+)' | Select-Object -First 1).Matches.Groups[1].Value
+  if ($first -eq $espEntry.Id) { Ok "the firmware boot order now starts with $espName" }
+  else { Warn "the order did not change: first is $first, not $($espEntry.Id). Move the UEFI entry above Windows in the firmware Boot tab by hand." }
+  Ok 'the order, as read back, is in FIRMWARE-BOOT-ORDER.txt on the medium'
+}
+
+# The standard arrangement under \EFI\ubuntu\ is in place from step 7. An entry for it
+# is attempted too, with the one type bcdedit can create, and whether the firmware
+# takes it is reported rather than assumed.
+$guidBootapp = '{a7b3c1d2-4e5f-4a6b-9c8d-1e2f3a4b5c6d}'
+bcdedit /create "$guidBootapp" /d "$BootDesc" /application bootapp | Out-Null
+$created = ($LASTEXITCODE -eq 0)
+if (-not $created) { bcdedit /enum "$guidBootapp" > $null 2>&1; $created = ($LASTEXITCODE -eq 0) }
+if ($created) {
   bcdedit /set "$guidBootapp" device partition="$drive" | Out-Null
-  bcdedit /set "$guidBootapp" path '\EFI\boot\bootx64.efi' | Out-Null
-  bcdedit /displayorder "$guidBootapp" /addlast | Out-Null
-  Ok '"Ubuntu installer (bootapp)" is in the menu too, last'
+  bcdedit /set "$guidBootapp" path '\EFI\ubuntu\shimx64.efi' | Out-Null
+  bcdedit /set '{fwbootmgr}' displayorder "$guidBootapp" /addlast | Out-Null
+  if ((bcdedit /enum firmware) -match [regex]::Escape($BootDesc)) {
+    Ok "the firmware list contains '$BootDesc' as well"
+  } else {
+    Warn "the bootapp entry did not reach the firmware list, which is what the structural reading predicts: bcdedit has no firmware application type. It lives in the Windows store only, and the ESP fallback above is the door."
+  }
 } else {
-  bcdedit /enum "$guidBootapp" | Out-Null
-  if ($LASTEXITCODE -eq 0) { Ok 'the bootapp entry was already there' }
-  else { Warn 'the bootapp entry could not be created; the bootsector one stands alone' }
+  Warn 'the bootapp entry could not be created; the ESP fallback above is the door'
 }
 
-# Without this the menu never appears: Windows boots straight through and the
-# entries are never seen. 30 seconds, because 5 is not long enough to read a menu
-# and choose, and this is the one place a human has to intervene.
-bcdedit /set '{bootmgr}' displaybootmenu yes | Out-Null
-bcdedit /set '{bootmgr}' timeout 30 | Out-Null
-$menu = bcdedit /enum '{bootmgr}'
-if ($menu -notmatch 'timeout\s+30') { Warn 'could not set the boot menu timeout to 30 seconds' }
-else { Ok 'the Windows boot menu will be shown for 30 seconds' }
+$undo = @"
+ESP boot recovery
+=================
+This run put the installer's loader at \EFI\Boot\bootx64.efi on the EFI system
+partition, and moved the firmware entry "$espName" to the top of the boot order.
 
-Step 8 'the door with evidence behind it'
-# The thread that says bootsector is the right type is the same thread in which
-# bootsector failed with the identical 0xc000007b, and its answer says the author
-# could not verify it. What that thread does establish, in the asker's own words, is
-# that "the entry works, if I use the UEFI Bootloader directly": the shim loads
-# perfectly when the firmware starts it, and only fails when Windows Boot Manager is
-# in between. So the fix is not another application type, it is to take Windows Boot
-# Manager out of the path.
-#
-# The firmware here boots Windows Boot Manager and ignored the new firmware entry we
-# added, so this reuses the entry it already honours: point that entry at the shim.
-# The firmware then loads the shim itself and Windows Boot Manager is never involved.
-if (-not $RetargetBootmgr) {
-  Warn 'skipped by $RetargetBootmgr = $false; Windows stays bootable and the menu entries above are the only doors'
-} else {
-  $before = bcdedit /enum '{bootmgr}'
-  $before | Set-Content -Path "$drive\BOOTMGR-BEFORE.txt" -Encoding UTF8
-  $oldDevice = ($before | Select-String -Pattern '^\s*device\s+(\S+)' | Select-Object -First 1).Matches.Groups[1].Value
-  $oldPath   = ($before | Select-String -Pattern '^\s*path\s+(\S+)'   | Select-Object -First 1).Matches.Groups[1].Value
-  if (-not $oldDevice -or -not $oldPath) {
-    Warn 'could not read the current boot manager device and path, so this step is skipped. Do it by hand:'
-    Warn "  bcdedit /set {bootmgr} device partition=$drive"
-    Warn '  bcdedit /set {bootmgr} path \EFI\boot\bootx64.efi'
-  } else {
-    bcdedit /set '{bootmgr}' device partition="$drive" | Out-Null
-    bcdedit /set '{bootmgr}' path '\EFI\boot\bootx64.efi' | Out-Null
-    if ((bcdedit /enum '{bootmgr}') -notmatch 'bootx64\.efi') {
-      Warn 'the boot manager path did not take; putting it back the way it was'
-      bcdedit /set '{bootmgr}' device "$oldDevice" | Out-Null
-      bcdedit /set '{bootmgr}' path "$oldPath" | Out-Null
-    } else {
-      Ok "the firmware will now load $drive\EFI\boot\bootx64.efi directly, with no Windows menu in the way"
-      $undo = @"
-Windows boot recovery
-=====================
-The firmware now starts the installer's loader instead of Windows. To put Windows
-back, run these two lines in an Administrator command prompt (or from a Windows
-recovery command prompt):
+Put the firmware back to booting Windows first:
 
-  bcdedit /set {bootmgr} device $oldDevice
-  bcdedit /set {bootmgr} path $oldPath
+  bcdedit /set {fwbootmgr} displayorder {bootmgr} /addfirst
 
-Or at power-on, use the firmware's boot menu (usually F12, F7 or F8) and boot the
-EFI system partition as a device: that runs Windows Boot Manager, whose menu still
-lists Windows.
+Put Windows' fallback loader back on the ESP (X: is the mounted ESP):
 
-The values as they were, straight from bcdedit, are in BOOTMGR-BEFORE.txt beside
-this file.
+  copy /y X:\EFI\Boot\bootx64.efi.windows X:\EFI\Boot\bootx64.efi
+
+The same file Windows ships is \EFI\Microsoft\Boot\bootmgfw.efi on that partition:
+
+  copy /y X:\EFI\Microsoft\Boot\bootmgfw.efi X:\EFI\Boot\bootx64.efi
+
+A copy of what we replaced is on this medium as ESP-EFI-Boot-bootx64.efi.windows.
 
 Written $(Get-Date -Format 'yyyy-MM-dd HH:mm')
 "@
-      $undo | Set-Content -Path "$drive\WINDOWS-BOOT-UNDO.txt" -Encoding UTF8
-      Ok "the way back is written to $drive\WINDOWS-BOOT-UNDO.txt"
-    }
-  }
-}
+$undo | Set-Content -Path "$drive\ESP-BOOT-UNDO.txt" -Encoding UTF8
+Ok "the way back is written to $drive\ESP-BOOT-UNDO.txt"
 
 Step 9 'verify, before trusting any of it'
-if (-not $new) {
-  Warn 'no firmware entry was created, so there is no firmware order to check. Step 8 is the door: it points the entry the firmware already boots at the shim.'
-} else {
-  $enum = bcdedit /enum firmware
-  if ($enum -notmatch [regex]::Escape($BootDesc)) { Warn "the entry is not showing in 'bcdedit /enum firmware'. The firmware boot menu (usually F12 or F7) should still list it; if not, re-run this step." }
-  else { Ok "the firmware list contains '$BootDesc'" }
-  $first = (bcdedit /enum '{fwbootmgr}' | Select-String 'displayorder' | Select-Object -First 1).ToString()
-  if ($first -notmatch [regex]::Escape($new)) { Warn "the entry is not first in the firmware order: $first" } else { Ok 'it is first in the firmware order' }
-}
-$menuNow = (bcdedit /enum '{bootmgr}' | Select-String -Pattern '^\s*(path|timeout|default)\s' | ForEach-Object { $_.Line.Trim() }) -join '; '
-Ok "boot manager now: $menuNow"
+Write-Host '    --- bcdedit /enum firmware ---'
+bcdedit /enum firmware | ForEach-Object { Write-Host "    $_" }
+Write-Host '    --- the firmware boot order ---'
+bcdedit /enum '{fwbootmgr}' | ForEach-Object { Write-Host "    $_" }
+Write-Host '    --- the medium ---'
 Get-Volume -DriveLetter ($drive.TrimEnd(':')) | Select-Object DriveLetter, FileSystemLabel, FileSystem, SizeRemaining | Format-Table -AutoSize
 
 Write-Host @"
 
 Ready. What happens when you reboot:
-  the firmware starts the signed shim from $drive, which starts GRUB, which loads
-  the installer kernel from the same partition. The installer reads the answer
-  file, then ERASES EVERY PARTITION on the disk, Windows included, and reboots
+  the firmware's own entry for the EFI system partition now loads the installer's
+  loader, which reads the answer file from $drive and starts the install. The
+  installer then ERASES EVERY PARTITION on the disk, Windows included, and reboots
   into Ubuntu Server on its own. There is no prompt and no way back.
 
 Reboot with a full restart, not a shutdown:
   shutdown /r /t 0
 
-A shutdown with Fast Startup is a hybrid and can skip hardware re-initialisation,
-which is the last thing you want here.
+At power-on, open the firmware setup (F2 or Del) and look at the Boot tab. If
+"UEFI OS (P1: ...)" is above Windows Boot Manager, nothing needs doing: it boots on
+its own. If Windows is still first, pick the UEFI OS entry there once, or move it up.
 
-If it comes back up in Windows instead, step 8 did not take: open the firmware
-boot menu (F12, F7 or F8 at power-on) and boot the CIDATA partition as a device,
-or pick "Ubuntu installer (bootsector)" from the Windows menu. Both are the same
-shim.
-
-If you need Windows back, the two commands are in $drive\WINDOWS-BOOT-UNDO.txt.
+If you need Windows back, $drive\ESP-BOOT-UNDO.txt has both commands, and the loader
+we replaced is saved beside it and on the ESP.
 "@
