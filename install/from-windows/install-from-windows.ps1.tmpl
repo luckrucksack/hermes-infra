@@ -43,18 +43,36 @@ Ok 'Windows booted in UEFI mode, so a UEFI boot entry is what we need'
 # Fast Startup is a hybrid shutdown: it leaves NTFS dirty and skips hardware
 # re-initialisation. It also blocks a clean shrink. Turn it off, which also
 # removes hiberfil.sys and gives the shrink more room.
-$hib = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -Name HiberbootEnabled -ErrorAction SilentlyContinue).HiberbootEnabled
+#
+# powercfg refuses on some machines (Modern Standby, a group policy, a pending
+# update, hiberfil.sys held open). Measured on the B100 2026-12-21: `powercfg /h
+# off` returned success and HiberbootEnabled stayed at 1, which stopped the run
+# dead. The registry value is what actually decides the hybrid shutdown, so write
+# it directly and only give up if that does not take either.
+$hibKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power'
+$hib = (Get-ItemProperty $hibKey -Name HiberbootEnabled -ErrorAction SilentlyContinue).HiberbootEnabled
 if ($hib -ne 0) {
   powercfg /h off | Out-Null
-  $hib = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -Name HiberbootEnabled -ErrorAction SilentlyContinue).HiberbootEnabled
-  if ($hib -ne 0) { Fail 'could not turn Fast Startup off' }
+  $hib = (Get-ItemProperty $hibKey -Name HiberbootEnabled -ErrorAction SilentlyContinue).HiberbootEnabled
+  if ($hib -ne 0) {
+    Set-ItemProperty $hibKey -Name HiberbootEnabled -Value 0 -Type DWord -ErrorAction SilentlyContinue
+    $hib = (Get-ItemProperty $hibKey -Name HiberbootEnabled -ErrorAction SilentlyContinue).HiberbootEnabled
+  }
+  if ($hib -ne 0) { Fail 'could not turn Fast Startup off, and writing HiberbootEnabled directly did not take either' }
 }
 Ok 'Fast Startup is off (HiberbootEnabled = 0)'
 
 $bl = Get-BitLockerVolume -MountPoint 'C:' -ErrorAction SilentlyContinue
 if ($bl -and $bl.ProtectionStatus -eq 'On') {
-  Suspend-BitLocker -MountPoint 'C:' -RebootCount 1 | Out-Null
-  Warn 'BitLocker was on and is now suspended for one reboot. Shrinking and writing boot entries under it fails or locks the machine behind a recovery key.'
+  # A refusal here is survivable: BitLocker permits a shrink of the volume it
+  # protects, and writing a boot entry is unaffected. Warn rather than stop, so a
+  # policy that blocks suspension does not end the run.
+  try {
+    Suspend-BitLocker -MountPoint 'C:' -RebootCount 1 -ErrorAction Stop | Out-Null
+    Warn 'BitLocker was on and is now suspended for one reboot.'
+  } catch {
+    Warn "BitLocker is on and could not be suspended ($($_.Exception.Message)). Continuing; the shrink may fail, and the next boot may ask for a recovery key."
+  }
 } else {
   Ok 'BitLocker is not protecting C:'
 }
@@ -71,9 +89,16 @@ $ramGB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemor
 if ($ramGB -lt 8) { Fail "$ramGB GB of RAM is not enough: the installer runs from RAM here. This needs 8 GB or more." }
 Ok "RAM: $ramGB GB, enough to run the installer from memory"
 
-$max = (Get-PartitionSupportedSize -DriveLetter C).SizeMin
-$canFree = $part.Size - $max
-Write-Host ("    C: is {0:N1} GB; the smallest Windows will shrink it to is {1:N1} GB, so at most {2:N1} GB can be freed" -f ($part.Size/1GB), ($max/1GB), ($canFree/1GB))
+$canFree = $PartSize
+try {
+  $max = (Get-PartitionSupportedSize -DriveLetter C).SizeMin
+  $canFree = $part.Size - $max
+  Write-Host ("    C: is {0:N1} GB; the smallest Windows will shrink it to is {1:N1} GB, so at most {2:N1} GB can be freed" -f ($part.Size/1GB), ($max/1GB), ($canFree/1GB))
+} catch {
+  # Some volumes refuse to report a shrink limit. Assume the planned size and let
+  # the shrink attempt itself be the judge, rather than stopping on a query.
+  Warn "could not read the shrink limit ($($_.Exception.Message)); assuming 8 GB and letting the shrink decide"
+}
 if ($canFree -lt $PartSize) {
   Warn 'that is less than the 8 GB the new partition wants. Freeing it up:'
   # Unmovable files are what stop a shrink: the page file, restore points, and a
@@ -87,8 +112,19 @@ if ($canFree -lt $PartSize) {
   $canFree = $part.Size - $max
   Write-Host ("    after cleanup: up to {0:N1} GB can be freed" -f ($canFree/1GB))
 }
-if ($canFree -lt $PartSize) { Fail "only $([math]::Round($canFree/1GB,1)) GB can be freed and 8 GB is needed. Stop here and report this number." }
-Ok ("room for the new partition: {0:N1} GB freeable" -f ($canFree/1GB))
+# The installer's contents are 4.08 GB, so 5 GB is the floor and 8 GB is the
+# preference. Asking for more than the volume can give is the commonest refusal on
+# a real machine, so size the request to what is actually available rather than
+# insisting on 8 and stopping.
+$MinPartSize = 5GB
+if ($canFree -lt $MinPartSize) {
+  Fail "only $([math]::Round($canFree/1GB,1)) GB can be freed and 5 GB is the minimum the installer's contents fit in. Stop here and report this number."
+}
+if ($canFree -lt $PartSize) {
+  $PartSize = [math]::Floor($canFree / 1MB) * 1MB
+  Warn ("using {0:N1} GB instead of 8: that is all C: can give" -f ($PartSize/1GB))
+}
+Ok ("room for the new partition: {0:N1} GB freeable, will take {1:N1} GB" -f ($canFree/1GB), ($PartSize/1GB))
 
 Step 1 "download the installer image and prove it is the right one"
 if ((Test-Path $IsoPath) -and ((Get-FileHash $IsoPath -Algorithm SHA256).Hash -eq $IsoSha.ToUpper())) {
@@ -103,11 +139,25 @@ if ((Test-Path $IsoPath) -and ((Get-FileHash $IsoPath -Algorithm SHA256).Hash -e
 }
 
 Step 2 'shrink C: to make room'
-$target = $part.Size - $PartSize
-if ($part.Size -lt $target + 1GB) { Fail 'C: has no room to give' }
-Resize-Partition -DriveLetter C -Size $target
-$after = Get-Partition -DriveLetter C
-Ok ("C: is now {0:N1} GB, leaving {1:N1} GB unallocated" -f ($after.Size/1GB), (($part.Size-$after.Size)/1GB))
+$after = $null
+# Try the size that was planned, then smaller ones. A refusal here is the
+# commonest failure on a real machine and it is not always about total space: an
+# unmovable file sits somewhere specific, so a smaller shrink can still succeed.
+foreach ($size in @($PartSize, 6144MB, 5120MB)) {
+  if ($size -gt $PartSize) { continue }
+  try {
+    Resize-Partition -DriveLetter C -Size ($part.Size - $size) -ErrorAction Stop
+    $PartSize = $size
+    $after = Get-Partition -DriveLetter C
+    Ok ("C: is now {0:N1} GB, leaving {1:N1} GB unallocated" -f ($after.Size/1GB), ($size/1GB))
+    break
+  } catch {
+    Warn ("the shrink to {0:N1} GB was refused: {1}" -f ($size/1GB), $_.Exception.Message)
+  }
+}
+if (-not $after) {
+  Fail 'C: refused every shrink size down to 5 GB. What frees more: set the page file to none on C:, turn off System Restore, then run: defrag C: /X'
+}
 
 Step 3 'create the FAT32 partition, labelled CIDATA'
 # The label matters: cloud-init's NoCloud data source finds its answer file by
@@ -115,9 +165,18 @@ Step 3 'create the FAT32 partition, labelled CIDATA'
 # because that is what UEFI firmware can read to boot from. It goes in the space
 # C: just gave up, which is immediately after C:.
 $offset = $after.Offset + $after.Size
-$newPart = New-Partition -DiskNumber $disk.Number -Offset $offset -Size $PartSize -AssignDriveLetter
+try {
+  $newPart = New-Partition -DiskNumber $disk.Number -Offset $offset -Size $PartSize -AssignDriveLetter -ErrorAction Stop
+} catch {
+  Fail "could not create the partition in the freed space: $($_.Exception.Message)"
+}
+if (-not $newPart.DriveLetter) { Fail 'the new partition was created but got no drive letter; assign one by hand and run this again' }
 $drive = "$($newPart.DriveLetter):"
-$vol = Format-Volume -DriveLetter $newPart.DriveLetter -FileSystem FAT32 -NewFileSystemLabel $PartLabel -Confirm:$false
+try {
+  $vol = Format-Volume -DriveLetter $newPart.DriveLetter -FileSystem FAT32 -NewFileSystemLabel $PartLabel -Confirm:$false -ErrorAction Stop
+} catch {
+  Fail "the partition exists as $drive but could not be formatted FAT32: $($_.Exception.Message)"
+}
 if ($vol.FileSystemLabel -ne $PartLabel) { Fail "the label came out as '$($vol.FileSystemLabel)'" }
 if ($vol.FileSystem -ne 'FAT32') { Fail "the filesystem came out as $($vol.FileSystem)" }
 Ok "new partition is $drive, FAT32, label $($vol.FileSystemLabel), $([math]::Round($newPart.Size/1GB,1)) GB"
@@ -125,12 +184,14 @@ Ok "new partition is $drive, FAT32, label $($vol.FileSystemLabel), $([math]::Rou
 Step 4 "copy the installer's own files onto it"
 # The ISO's *contents*, not the ISO: FAT32 cannot hold a single file over 4 GB and
 # the image is 4.08 GB. Its biggest internal file is 814 MB.
-Mount-DiskImage -ImagePath $IsoPath | Out-Null
+try { Mount-DiskImage -ImagePath $IsoPath -ErrorAction Stop | Out-Null }
+catch { Fail "the ISO could not be mounted ($($_.Exception.Message)). Mount it by hand (right-click the .iso, Mount), note its drive letter, and re-run from step 4." }
 $isoVol = Get-Volume | Where-Object { $_.FileSystem -eq 'CDFS' -and $_.DriveLetter } | Select-Object -First 1
 if (-not $isoVol) { Fail 'the ISO mounted but no CDFS volume appeared; dismount it by hand and retry' }
 $src = "$($isoVol.DriveLetter):\"
 Write-Host "    copying from $src (this is the slow step, several minutes)"
-Copy-Item -Path "$src*" -Destination "$drive\" -Recurse -Force
+try { Copy-Item -Path "$src*" -Destination "$drive\" -Recurse -Force -ErrorAction Stop }
+catch { Fail "the copy failed: $($_.Exception.Message)" }
 Dismount-DiskImage -ImagePath $IsoPath | Out-Null
 foreach ($f in 'casper\vmlinuz', 'casper\initrd', 'EFI\boot\bootx64.efi', 'EFI\boot\grubx64.efi', 'boot\grub\grub.cfg') {
   if (-not (Test-Path "$drive\$f")) { Fail "$f did not copy" }
@@ -173,14 +234,26 @@ Step 6 'add the firmware boot entry and put it first'
 # /copy {bootmgr} clones Windows' entry, then both device and path are overridden:
 # without the device override the clone still points at the EFI system partition
 # and would boot Windows again.
+#
+# A refusal here is survivable, and that matters: this firmware may ignore new
+# entries altogether. Step 7 puts the same loader in the Windows menu, which the
+# firmware reaches by itself. So warn and carry on rather than stopping.
 $out = bcdedit /copy '{bootmgr}' /d "$BootDesc"
-if ($out -notmatch '\{[0-9a-fA-F-]+\}') { Fail "could not read the new entry id from: $out" }
-$new = $Matches[0]
-bcdedit /set "$new" device partition="$drive" | Out-Null
-bcdedit /set "$new" path '\EFI\boot\bootx64.efi' | Out-Null
-bcdedit /set '{fwbootmgr}' displayorder "$new" /addfirst | Out-Null
-bcdedit /set '{fwbootmgr}' default "$new" | Out-Null
-Ok "entry $new points at $drive\EFI\boot\bootx64.efi and is first in the firmware order"
+$new = $null
+if ($out -match '\{[0-9a-fA-F-]+\}') { $new = $Matches[0] }
+if (-not $new) {
+  Warn "bcdedit /copy returned no entry id, so the firmware entry is skipped: $out"
+} else {
+  bcdedit /set "$new" device partition="$drive" | Out-Null
+  bcdedit /set "$new" path '\EFI\boot\bootx64.efi' | Out-Null
+  bcdedit /set '{fwbootmgr}' displayorder "$new" /addfirst | Out-Null
+  bcdedit /set '{fwbootmgr}' default "$new" | Out-Null
+  if ($LASTEXITCODE -ne 0) {
+    Warn "the firmware order could not be changed (bcdedit exit $LASTEXITCODE). This firmware may ignore new entries; step 7 is the other door."
+  } else {
+    Ok "entry $new points at $drive\EFI\boot\bootx64.efi and is first in the firmware order"
+  }
+}
 
 Step 7 'a second door, inside the Windows Boot Manager menu'
 # The firmware may ignore a new firmware entry entirely, and it demonstrably boots
@@ -216,11 +289,15 @@ bcdedit /set '{bootmgr}' timeout 5 | Out-Null
 Ok 'the Windows boot menu will be shown for 5 seconds, Windows still the default'
 
 Step 8 'verify, before trusting any of it'
-$enum = bcdedit /enum firmware
-if ($enum -notmatch [regex]::Escape($BootDesc)) { Warn "the entry is not showing in 'bcdedit /enum firmware'. The firmware boot menu (usually F12 or F7) should still list it; if not, re-run this step." }
-else { Ok "the firmware list contains '$BootDesc'" }
-$first = (bcdedit /enum '{fwbootmgr}' | Select-String 'displayorder' | Select-Object -First 1).ToString()
-if ($first -notmatch [regex]::Escape($new)) { Warn "the entry is not first in the firmware order: $first" } else { Ok 'it is first in the firmware order' }
+if (-not $new) {
+  Warn 'no firmware entry was created, so there is no firmware order to check. The Windows menu entry is the door.'
+} else {
+  $enum = bcdedit /enum firmware
+  if ($enum -notmatch [regex]::Escape($BootDesc)) { Warn "the entry is not showing in 'bcdedit /enum firmware'. The firmware boot menu (usually F12 or F7) should still list it; if not, re-run this step." }
+  else { Ok "the firmware list contains '$BootDesc'" }
+  $first = (bcdedit /enum '{fwbootmgr}' | Select-String 'displayorder' | Select-Object -First 1).ToString()
+  if ($first -notmatch [regex]::Escape($new)) { Warn "the entry is not first in the firmware order: $first" } else { Ok 'it is first in the firmware order' }
+}
 Get-Volume -DriveLetter $newPart.DriveLetter | Select-Object DriveLetter, FileSystemLabel, FileSystem, SizeRemaining | Format-Table -AutoSize
 
 Write-Host @"

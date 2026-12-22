@@ -75,6 +75,39 @@ network.
 The boot-entry commands are the same five as the PowerShell version, and Windows'
 own entry is copied, never modified.
 
+## If the machine's own PowerShell cannot start
+
+`bootstrap-pwsh7.cmd` exists for that: it downloads a portable PowerShell 7,
+unpacks it with `tar.exe` (which ships with Windows 10 and later and needs no
+PowerShell), fetches the installer from the same server, and runs it. One line on the
+box:
+
+```
+curl.exe -o C:\boot.cmd http://<this-mac>:8000/bootstrap-pwsh7.cmd && C:\boot.cmd
+```
+
+The batch route needs none of that: it never touches PowerShell or .NET.
+
+## Steps that refuse, and how each one degrades
+
+A refusal that stops the run costs a cycle, so the rule here is: stop only when there
+is no way forward, and otherwise say what happened and continue.
+
+| Step | On a refusal |
+|---|---|
+| Administrator, UEFI mode | **Stop.** Neither can be worked around from here. |
+| Fast Startup | `powercfg /h off`, then write `HiberbootEnabled` directly, and only then stop. Measured on the B100: `powercfg /h off` returned success and left the value at 1, which ended the run. |
+| BitLocker suspend | **Warn and continue.** BitLocker allows a shrink of the volume it protects, and writing a boot entry is unaffected, so a policy that blocks suspension is not fatal. |
+| Shrink limit query | **Warn and continue** with the planned size, letting the shrink itself be the judge. |
+| Shrink | Tries the planned size, then 6 GB, then 5 GB, and only then stops. A refusal is not always about total space: an unmovable file sits somewhere specific, so a smaller shrink can still succeed. 5 GB is the floor because the installer's contents are 4.08 GB. |
+| Partition create, format | **Stop**, with the actual exception text. |
+| ISO download, hash | **Stop.** A wrong image is not survivable. |
+| ISO mount | **Stop**, naming the manual route (right-click, Mount). |
+| Copy | **Stop** with the exception. |
+| `bcdedit /copy` and the firmware order | **Warn and continue.** This is the door that needs the firmware to cooperate, and the Windows-menu door in step 7 does not. Losing this one must not lose the run. |
+| Windows-menu entries | **Stop** if the first one cannot be created: it is the last door. |
+| Verification | Warns. It is a report, not a gate. |
+
 ## Two doors, because the firmware may honour neither
 
 The firmware demonstrably boots Windows, so it honours the entry it already has. That

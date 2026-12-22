@@ -112,7 +112,13 @@ manage-bde -status %SystemDrive% 2>nul | findstr /i "Protection On" >nul
 if not errorlevel 1 (
   echo     BitLocker is on; suspending it for one reboot
   manage-bde -protectors -disable %SystemDrive% >nul 2>&1
-  if errorlevel 1 ( echo     FAIL could not suspend BitLocker; do it by hand and re-run ) else ( echo     OK   BitLocker suspended )
+  if errorlevel 1 (
+    echo     WARN BitLocker could not be suspended. Carrying on: BitLocker allows a
+    echo          shrink of the volume it protects, so this may still work, but the
+    echo          next boot may ask for a recovery key.
+  ) else (
+    echo     OK   BitLocker suspended
+  )
 ) else (
   echo     OK   BitLocker is not protecting %SystemDrive%
 )
@@ -143,14 +149,19 @@ echo select volume C > "%DP%"
 echo shrink querymax >> "%DP%"
 diskpart /s "%DP%" > "%WORK%\querymax.out" 2>&1
 for /f "tokens=8" %%a in ('findstr /i "reclaimable" "%WORK%\querymax.out"') do set "MAXMB=%%a"
-if defined MAXMB (
+if defined MAXMB set /a MAXNUM=!MAXMB! >nul 2>&1
+if defined MAXNUM (
   echo     C: can give up !MAXMB! MB
-  set /a MAXNUM=!MAXMB! >nul 2>&1
-  if !MAXNUM! LSS %PARTMB% (
-    echo     FAIL C: can only give !MAXMB! MB and %PARTMB% is needed. Stop here.
+  if !MAXNUM! LSS 5120 (
+    echo     FAIL C: can only give !MAXMB! MB, and 5120 MB is the least the
+    echo          installer's own files fit in. Stop here.
     echo          What frees more: set the page file to none on C:, turn off
     echo          System Restore, then run:  defrag C: /X
     goto :end
+  )
+  if !MAXNUM! LSS %PARTMB% (
+    set "PARTMB=!MAXNUM!"
+    echo     WARN C: cannot give 8192 MB; taking !PARTMB! MB instead
   )
 ) else (
   echo     WARN could not read the reclaimable size; attempting the shrink anyway
@@ -241,28 +252,28 @@ REM ---- 7. the boot entry ----------------------------------------------------
 echo.
 echo === 7. add the firmware boot entry and put it first
 bcdedit /copy {bootmgr} /d "%BOOTDESC%" > "%WORK%\bcd.txt" 2>&1
-if errorlevel 1 (
-  echo     FAIL bcdedit /copy failed:
-  type "%WORK%\bcd.txt"
-  goto :end
-)
 set "NEWGUID="
 for /f "tokens=7" %%g in ('findstr /i "successfully" "%WORK%\bcd.txt"') do set "NEWGUID=%%g"
-if "!NEWGUID!"=="" (
-  echo     FAIL could not read the new entry's id from bcdedit:
-  type "%WORK%\bcd.txt"
-  goto :end
+if defined NEWGUID (
+  echo !NEWGUID! | findstr /r "^{.*}$" >nul
+  if errorlevel 1 set "NEWGUID="
 )
-echo !NEWGUID! | findstr /r "^{.*}$" >nul
-if errorlevel 1 ( echo     FAIL the id read back is not a GUID: !NEWGUID! & goto :end )
-bcdedit /set "!NEWGUID!" device partition=%LETTER%: >nul
-if errorlevel 1 ( echo     FAIL could not set the entry's device & goto :end )
-bcdedit /set "!NEWGUID!" path \EFI\boot\bootx64.efi >nul
-if errorlevel 1 ( echo     FAIL could not set the entry's path & goto :end )
-bcdedit /set "{fwbootmgr}" displayorder !NEWGUID! /addfirst >nul
-if errorlevel 1 ( echo     FAIL could not put the entry first & goto :end )
-bcdedit /set "{fwbootmgr}" default !NEWGUID! >nul
-echo     OK   entry !NEWGUID! points at %LETTER%:\EFI\boot\bootx64.efi and is first
+if not defined NEWGUID (
+  echo     WARN bcdedit /copy gave no usable entry id, so the firmware entry is
+  echo          skipped. Step 8 puts the same loader in the Windows menu instead,
+  echo          and that door does not need the firmware to cooperate.
+) else (
+  bcdedit /set "!NEWGUID!" device partition=%LETTER%: >nul
+  bcdedit /set "!NEWGUID!" path \EFI\boot\bootx64.efi >nul
+  bcdedit /set "{fwbootmgr}" displayorder !NEWGUID! /addfirst >nul
+  if errorlevel 1 (
+    echo     WARN the firmware order could not be changed. This firmware may ignore
+    echo          new entries; step 8 is the other door.
+  ) else (
+    bcdedit /set "{fwbootmgr}" default !NEWGUID! >nul
+    echo     OK   entry !NEWGUID! points at %LETTER%:\EFI\boot\bootx64.efi and is first
+  )
+)
 
 REM ---- 8. a second door, inside Windows Boot Manager itself ---------------
 REM The firmware may ignore a new firmware entry entirely, and it demonstrably
@@ -316,12 +327,17 @@ echo     The default stays Windows: nothing installs unless you choose it.
 
 echo.
 echo === 9. verify
-bcdedit /enum firmware | findstr /i "%BOOTDESC%" >nul
-if errorlevel 1 (
-  echo     WARN the entry is not in "bcdedit /enum firmware". The firmware boot
-  echo          menu ^(usually F12 or F7 at power-on^) should still list it.
+if not defined NEWGUID (
+  echo     WARN no firmware entry was created, so there is no firmware order to
+  echo          check. The Windows menu entry from step 8 is the door.
 ) else (
-  echo     OK   the firmware list contains "%BOOTDESC%"
+  bcdedit /enum firmware | findstr /i "%BOOTDESC%" >nul
+  if errorlevel 1 (
+    echo     WARN the entry is not in "bcdedit /enum firmware". The firmware boot
+    echo          menu ^(usually F12 or F7 at power-on^) should still list it.
+  ) else (
+    echo     OK   the firmware list contains "%BOOTDESC%"
+  )
 )
 vol %LETTER%:
 

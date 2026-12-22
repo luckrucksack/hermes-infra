@@ -1,0 +1,75 @@
+@echo off
+setlocal
+title Ubuntu Server install preparation - bootstraps PowerShell 7 first
+
+REM ===========================================================================
+REM  Runs the PowerShell version of the preparation on a machine whose own
+REM  PowerShell cannot start ("The type initializer for System.Net.ServicePointManager
+REM  threw an exception"). It downloads a portable PowerShell 7, unpacks it with
+REM  tar.exe (which ships with Windows 10 and later, and needs no PowerShell), and
+REM  runs the installer from the same server this file came from.
+REM
+REM  Run from an Administrator command prompt.
+REM
+REM  If you would rather not use PowerShell at all, install-from-windows.bat does
+REM  the same job with curl, diskpart, xcopy and bcdedit alone.
+REM ===========================================================================
+
+set "SEEDURL=@@SEED_URL@@"
+set "PWSHVER=7.7.1"
+set "PWSHURL=https://github.com/PowerShell/PowerShell/releases/download/v%PWSHVER%/powershell-%PWSHVER%-win-x64.zip"
+set "WORK=%TEMP%\ubuntu-prep"
+set "PWSHDIR=%WORK%\pwsh7"
+set "INST=%WORK%\install-from-windows.ps1"
+
+mkdir "%WORK%" >nul 2>&1
+
+echo === bootstrapping PowerShell %PWSHVER%
+if exist "%PWSHDIR%\pwsh.exe" (
+  echo     already unpacked at %PWSHDIR%
+) else (
+  echo     downloading about 110 MB, a few minutes of quiet is normal
+  curl.exe -L --retry 3 --retry-delay 5 -o "%WORK%\pwsh.zip" "%PWSHURL%"
+  if errorlevel 1 (
+    echo     FAIL the download did not finish. Check the network, then run this again.
+    goto :end
+  )
+  mkdir "%PWSHDIR%" >nul 2>&1
+  echo     unpacking with tar.exe
+  tar.exe -xf "%WORK%\pwsh.zip" -C "%PWSHDIR%"
+  if errorlevel 1 (
+    echo     FAIL tar.exe could not unpack it. Windows 10 1803 and later have tar.exe;
+    echo          if this machine does not, use install-from-windows.bat instead.
+    goto :end
+  )
+)
+if not exist "%PWSHDIR%\pwsh.exe" (
+  echo     FAIL there is no pwsh.exe in %PWSHDIR% after unpacking
+  goto :end
+)
+echo     OK   PowerShell %PWSHVER% is at %PWSHDIR%\pwsh.exe
+
+echo.
+echo === fetching the installer from %SEEDURL%
+curl.exe -fsS --max-time 30 -o "%INST%" "%SEEDURL%install-from-windows.ps1"
+if errorlevel 1 (
+  echo     FAIL could not fetch install-from-windows.ps1 from %SEEDURL%
+  goto :end
+)
+findstr /i "autoinstall:" "%INST%" >nul
+if errorlevel 1 (
+  echo     FAIL what came back is not the installer script
+  goto :end
+)
+echo     OK   installer fetched
+
+echo.
+echo === running it
+"%PWSHDIR%\pwsh.exe" -NoProfile -ExecutionPolicy Bypass -File "%INST%"
+echo.
+echo Installer exited with code %errorlevel%.
+
+:end
+echo.
+echo Press any key to close.
+pause >nul

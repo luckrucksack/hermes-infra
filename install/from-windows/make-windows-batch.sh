@@ -40,14 +40,30 @@ text = text.replace("@@SEED_URL@@", seed_url).replace("@@ISO_URL@@", iso_url)
 if "@@" in text:
     sys.exit("refusing: a placeholder was left unsubstituted")
 # A .bat has to survive being run by cmd.exe, which is line-based: LF-only files
-# mostly work but CRLF is what it expects, and a stray CR inside a quoted path is
-# a confusing failure. Write it the way cmd wants it.
+# mostly work but CRLF is what it expects, and a stray CR in a quoted path is a
+# confusing failure. Write it the way cmd wants it.
+pathlib.Path(out).write_bytes(text.replace("\n", "\r\n").encode())
+print(f"wrote {out} ({len(text)} bytes, CRLF line endings)")
+PY
+
+# The same for the PowerShell bootstrap, which exists because the machine's own
+# PowerShell cannot start. Both cmd-side files are served, so the box can fetch
+# whichever it needs from the one address it already knows.
+BOOTSTRAP="${BOOTSTRAP_OUT:-$SEED/bootstrap-pwsh7.cmd}"
+python3 - "$HERE/bootstrap-pwsh7.cmd.tmpl" "$BOOTSTRAP" "http://${HOST_IP}:${PORT:-8000}/" <<'PY'
+import pathlib, sys
+tmpl, out, seed_url = sys.argv[1:4]
+text = pathlib.Path(tmpl).read_text().replace("@@SEED_URL@@", seed_url)
+if "@@" in text:
+    sys.exit("refusing: a placeholder was left unsubstituted")
 pathlib.Path(out).write_bytes(text.replace("\n", "\r\n").encode())
 print(f"wrote {out} ({len(text)} bytes, CRLF line endings)")
 PY
 
 grep -q 'SEEDURL=http://' "$OUT" || { echo "refusing: the seed URL is not in the generated file" >&2; exit 1; }
+grep -q 'SEEDURL=http://' "$BOOTSTRAP" || { echo "refusing: the seed URL is not in the bootstrap" >&2; exit 1; }
 echo "checked: seed URL and image URL are baked in"
 echo
-echo "On the box, one line in an Administrator command prompt:"
+echo "On the box, one line in an Administrator command prompt, either:"
 echo "  curl.exe -o C:\\inst.bat http://${HOST_IP}:${PORT:-8000}/install-from-windows.bat && C:\\inst.bat"
+echo "  curl.exe -o C:\\boot.cmd http://${HOST_IP}:${PORT:-8000}/bootstrap-pwsh7.cmd && C:\\boot.cmd"
