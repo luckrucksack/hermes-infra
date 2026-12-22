@@ -1,0 +1,301 @@
+@echo off
+setlocal enabledelayedexpansion
+title Ubuntu Server install preparation - cmd only, no PowerShell
+
+REM ===========================================================================
+REM  Prepares this machine to install Ubuntu Server from its own disk.
+REM
+REM  Nothing here uses PowerShell, .NET or a USB stick: curl.exe downloads,
+REM  diskpart partitions, xcopy copies, bcdedit writes the boot entry.
+REM
+REM  Run it from an Administrator command prompt. Every step prints OK with what
+REM  it saw. If a step prints FAIL, stop: nothing after it is safe to skip.
+REM
+REM  It erases nothing. It shrinks C:, adds a partition and adds a boot entry.
+REM  The erasing happens later, when the installer runs and wipes the disk.
+REM ===========================================================================
+
+REM ---- settings. @@SEED_URL@@ is filled in when this file is generated -------
+set "SEEDURL=@@SEED_URL@@"
+set "ISOURL=@@ISO_URL@@"
+set "ISOSHA=97f3d7ffb032c3eb3b23d2c8be9cc76e60c2c1f2c0146ba5ba9fe01cafae0fd8"
+set "ISO=%SystemDrive%\ubuntu-server-24.04.5.iso"
+set "PARTMB=8192"
+set "LABEL=CIDATA"
+set "LETTER=U"
+set "BOOTDESC=Ubuntu Server installer"
+set "WORK=%TEMP%\ubuntu-prep"
+set "DP=%WORK%\diskpart.txt"
+set "MAXMB="
+
+mkdir "%WORK%" >nul 2>&1
+cls
+echo ===========================================================================
+echo  Ubuntu Server 24.04 install preparation (command prompt only)
+echo ===========================================================================
+
+REM ---- 0. administrator, and a .NET repair worth trying first ---------------
+echo.
+echo === 0. preflight
+net session >nul 2>&1
+if errorlevel 1 (
+  fsutil dirty query %SystemDrive% >nul 2>&1
+  if errorlevel 1 (
+    echo     FAIL not an Administrator prompt. Close this, open Command Prompt
+    echo          as administrator, and run it again.
+    goto :end
+  )
+)
+echo     OK   running with administrator rights
+
+echo.
+echo     Optional, and worth doing first: PowerShell on this machine fails with
+echo     "The type initializer for System.Net.ServicePointManager threw an
+echo     exception" because .NET's machine.config is corrupt. The repair is one
+echo     copy, from the .default that ships beside it.
+choice /c YN /m "    Repair machine.config now (fixes PowerShell)"
+if errorlevel 2 goto :afterrepair
+echo     Repairing...
+copy /y "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\Config\machine.config.default" "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\Config\machine.config" >nul 2>&1
+if errorlevel 1 (
+  echo     WARN the 64-bit machine.config could not be replaced; continuing anyway
+) else (
+  echo     OK   replaced Framework64 machine.config from machine.config.default
+)
+copy /y "%WINDIR%\Microsoft.NET\Framework\v4.0.30319\Config\machine.config.default" "%WINDIR%\Microsoft.NET\Framework\v4.0.30319\Config\machine.config" >nul 2>&1
+if not errorlevel 1 echo     OK   replaced the 32-bit machine.config too
+:afterrepair
+
+bcdedit /enum {current} | findstr /i "winload.efi" >nul
+if errorlevel 1 (
+  echo     FAIL Windows booted in BIOS mode. This route needs UEFI: check the
+  echo          firmware for CSM and set it to UEFI only, then run this again.
+  goto :end
+)
+echo     OK   Windows booted in UEFI mode
+
+REM ---- 1. the answer file has to be reachable ------------------------------
+echo.
+echo === 1. fetch the answer file from %SEEDURL%
+curl.exe -fsS --max-time 20 -o "%WORK%\user-data" "%SEEDURL%user-data"
+if errorlevel 1 (
+  echo     FAIL cannot reach %SEEDURL%
+  echo          This route needs working network in Windows: it downloads the
+  echo          image and the answer file over it. Test with:  ping 8.8.8.8
+  echo          If this machine is on Wi-Fi and that works, the cable's driver is
+  echo          the problem, not the network.
+  goto :end
+)
+findstr /i "autoinstall:" "%WORK%\user-data" >nul
+if errorlevel 1 (
+  echo     FAIL what came back is not an autoinstall answer file
+  goto :end
+)
+echo     OK   user-data is the autoinstall answer file
+curl.exe -fsS --max-time 20 -o "%WORK%\meta-data" "%SEEDURL%meta-data"
+if errorlevel 1 ( echo     WARN meta-data did not download; cloud-init can live without it ) else ( echo     OK   meta-data downloaded )
+curl.exe -fsS --max-time 20 -o "%WORK%\autoinstall.yaml" "%SEEDURL%autoinstall.yaml"
+if errorlevel 1 ( echo     WARN autoinstall.yaml did not download; the user-data route still covers it ) else ( echo     OK   autoinstall.yaml downloaded )
+
+REM ---- 2. Fast Startup off, so the shrink has room and boots are real ------
+echo.
+echo === 2. Fast Startup and BitLocker
+powercfg /h off >nul 2>&1
+reg add "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power" /v HiberbootEnabled /t REG_DWORD /d 0 /f >nul 2>&1
+reg query "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power" /v HiberbootEnabled | findstr /i "0x0" >nul
+if errorlevel 1 (
+  echo     WARN could not confirm Fast Startup is off; check with:  powercfg /a
+) else (
+  echo     OK   Fast Startup is off (hibernation disabled, hiberfil.sys removed)
+)
+manage-bde -status %SystemDrive% 2>nul | findstr /i "Protection On" >nul
+if not errorlevel 1 (
+  echo     BitLocker is on; suspending it for one reboot
+  manage-bde -protectors -disable %SystemDrive% >nul 2>&1
+  if errorlevel 1 ( echo     FAIL could not suspend BitLocker; do it by hand and re-run ) else ( echo     OK   BitLocker suspended )
+) else (
+  echo     OK   BitLocker is not protecting %SystemDrive%
+)
+
+REM ---- 3. the image ---------------------------------------------------------
+echo.
+echo === 3. download the installer image (4.08 GB, this takes a while)
+if exist "%ISO%" (
+  certutil -hashfile "%ISO%" SHA256 | findstr /i "%ISOSHA%" >nul
+  if not errorlevel 1 ( echo     OK   %ISO% is already here and its hash matches ) else ( set "REGET=1" )
+) else ( set "REGET=1" )
+if defined REGET (
+  curl.exe -L --retry 3 --retry-delay 5 -o "%ISO%" "%ISOURL%"
+  if errorlevel 1 ( echo     FAIL the download did not finish & goto :end )
+  certutil -hashfile "%ISO%" SHA256 | findstr /i "%ISOSHA%" >nul
+  if errorlevel 1 (
+    echo     FAIL SHA256 does not match. The file is wrong or damaged; delete it
+    echo          and run this again. Expected: %ISOSHA%
+    goto :end
+  )
+  echo     OK   downloaded, SHA256 matches
+)
+
+REM ---- 4. shrink C: ---------------------------------------------------------
+echo.
+echo === 4. shrink C: by %PARTMB% MB
+echo select volume C > "%DP%"
+echo shrink querymax >> "%DP%"
+diskpart /s "%DP%" > "%WORK%\querymax.out" 2>&1
+for /f "tokens=8" %%a in ('findstr /i "reclaimable" "%WORK%\querymax.out"') do set "MAXMB=%%a"
+if defined MAXMB (
+  echo     C: can give up !MAXMB! MB
+  set /a MAXNUM=!MAXMB! >nul 2>&1
+  if !MAXNUM! LSS %PARTMB% (
+    echo     FAIL C: can only give !MAXMB! MB and %PARTMB% is needed. Stop here.
+    echo          What frees more: set the page file to none on C:, turn off
+    echo          System Restore, then run:  defrag C: /X
+    goto :end
+  )
+) else (
+  echo     WARN could not read the reclaimable size; attempting the shrink anyway
+)
+echo select volume C > "%DP%"
+echo shrink desired=%PARTMB% >> "%DP%"
+echo create partition primary size=%PARTMB% >> "%DP%"
+echo format fs=fat32 quick label=%LABEL% >> "%DP%"
+echo assign letter=%LETTER% >> "%DP%"
+diskpart /s "%DP%" > "%WORK%\diskpart.out" 2>&1
+findstr /i "error" "%WORK%\diskpart.out" >nul
+if not errorlevel 1 (
+  echo     FAIL diskpart reported an error. Its output:
+  type "%WORK%\diskpart.out"
+  echo          Common causes: unmovable files block the shrink, or drive %LETTER%: is
+  echo          already taken. Change LETTER near the top of this file and re-run.
+  goto :end
+)
+if not exist "%LETTER%:\" (
+  echo     FAIL the new partition did not appear as %LETTER%:
+  goto :end
+)
+vol %LETTER%: | findstr /i "%LABEL%" >nul
+if errorlevel 1 (
+  echo     FAIL the new partition's label is not %LABEL%
+  vol %LETTER%:
+  goto :end
+)
+echo     OK   new partition is %LETTER%: FAT32, labelled %LABEL%
+
+REM ---- 5. copy the installer's files onto it -------------------------------
+echo.
+echo === 5. copy the image's contents onto %LETTER%:
+echo     Mounting the ISO (a File Explorer window will open; that is normal)
+explorer "%ISO%"
+set "ISODRIVE="
+for /l %%i in (1,1,15) do (
+  if not defined ISODRIVE (
+    for %%d in (D E F G H I J K L M N O P Q R S T V W X Y Z) do (
+      if not defined ISODRIVE if exist "%%d:\casper\vmlinuz" set "ISODRIVE=%%d"
+    )
+    if not defined ISODRIVE timeout /t 2 /nobreak >nul
+  )
+)
+if not defined ISODRIVE (
+  echo     FAIL could not find the mounted ISO. Mount it by hand ^(right-click the
+  echo          .iso, Mount^), note its drive letter, set it below and re-run from
+  echo          step 5.
+  goto :end
+)
+echo     OK   the ISO is mounted as !ISODRIVE!:
+xcopy "!ISODRIVE!:\*" "%LETTER%:\" /E /I /H /Y /Q
+if errorlevel 1 ( echo     FAIL xcopy reported an error & goto :end )
+for %%f in ("casper\vmlinuz" "casper\initrd" "EFI\boot\bootx64.efi" "EFI\boot\grubx64.efi" "boot\grub\grub.cfg") do (
+  if not exist "%LETTER%:\%%~f" ( echo     FAIL %%~f did not copy & goto :end )
+)
+echo     OK   casper\, EFI\ and boot\ are all there
+
+REM ---- 6. answer file and boot menu ----------------------------------------
+echo.
+echo === 6. write the answer file and the boot menu
+copy /y "%WORK%\user-data" "%LETTER%:\user-data" >nul
+copy /y "%WORK%\meta-data" "%LETTER%:\meta-data" >nul
+if exist "%WORK%\autoinstall.yaml" copy /y "%WORK%\autoinstall.yaml" "%LETTER%:\autoinstall.yaml" >nul
+for %%f in (user-data meta-data) do (
+  if not exist "%LETTER%:\%%f" ( echo     FAIL %%f was not written & goto :end )
+  for %%s in ("%LETTER%:\%%f") do if %%~zs LSS 10 ( echo     FAIL %%f is empty & goto :end )
+)
+echo     OK   user-data and meta-data are on the partition
+
+REM The image's own menu waits 30 seconds and installs interactively. This one
+REM waits a second and carries autoinstall, on a machine with no keyboard.
+REM toram is not optional: the installer's filesystem is on the disk it is about
+REM to erase, so it has to be in memory first or the wipe destroys the installer.
+attrib -r -h -s "%LETTER%:\boot\grub\grub.cfg" >nul 2>&1
+> "%LETTER%:\boot\grub\grub.cfg" echo set timeout=1
+>> "%LETTER%:\boot\grub\grub.cfg" echo set default=0
+>> "%LETTER%:\boot\grub\grub.cfg" echo menuentry "Install Ubuntu Server 24.04 (unattended, erases the whole disk)" {
+>> "%LETTER%:\boot\grub\grub.cfg" echo   set gfxpayload=keep
+>> "%LETTER%:\boot\grub\grub.cfg" echo   linux /casper/vmlinuz autoinstall ip=dhcp toram ---
+>> "%LETTER%:\boot\grub\grub.cfg" echo   initrd /casper/initrd
+>> "%LETTER%:\boot\grub\grub.cfg" echo }
+findstr /i "toram" "%LETTER%:\boot\grub\grub.cfg" >nul
+if errorlevel 1 ( echo     FAIL the boot menu was not written & goto :end )
+echo     OK   boot menu written, with toram
+
+REM ---- 7. the boot entry ----------------------------------------------------
+echo.
+echo === 7. add the firmware boot entry and put it first
+bcdedit /copy {bootmgr} /d "%BOOTDESC%" > "%WORK%\bcd.txt" 2>&1
+if errorlevel 1 (
+  echo     FAIL bcdedit /copy failed:
+  type "%WORK%\bcd.txt"
+  goto :end
+)
+set "NEWGUID="
+for /f "tokens=7" %%g in ('findstr /i "successfully" "%WORK%\bcd.txt"') do set "NEWGUID=%%g"
+if "!NEWGUID!"=="" (
+  echo     FAIL could not read the new entry's id from bcdedit:
+  type "%WORK%\bcd.txt"
+  goto :end
+)
+echo !NEWGUID! | findstr /r "^{.*}$" >nul
+if errorlevel 1 ( echo     FAIL the id read back is not a GUID: !NEWGUID! & goto :end )
+bcdedit /set "!NEWGUID!" device partition=%LETTER%: >nul
+if errorlevel 1 ( echo     FAIL could not set the entry's device & goto :end )
+bcdedit /set "!NEWGUID!" path \EFI\boot\bootx64.efi >nul
+if errorlevel 1 ( echo     FAIL could not set the entry's path & goto :end )
+bcdedit /set "{fwbootmgr}" displayorder !NEWGUID! /addfirst >nul
+if errorlevel 1 ( echo     FAIL could not put the entry first & goto :end )
+bcdedit /set "{fwbootmgr}" default !NEWGUID! >nul
+echo     OK   entry !NEWGUID! points at %LETTER%:\EFI\boot\bootx64.efi and is first
+
+echo.
+echo === 8. verify
+bcdedit /enum firmware | findstr /i "%BOOTDESC%" >nul
+if errorlevel 1 (
+  echo     WARN the entry is not in "bcdedit /enum firmware". The firmware boot
+  echo          menu ^(usually F12 or F7 at power-on^) should still list it.
+) else (
+  echo     OK   the firmware list contains "%BOOTDESC%"
+)
+vol %LETTER%:
+
+echo.
+echo ===========================================================================
+echo  Ready.
+echo.
+echo  What happens on reboot: the firmware starts the signed shim from %LETTER%:,
+echo  which starts GRUB, which loads the installer. It reads the answer file,
+echo  copies itself into RAM, then ERASES EVERY PARTITION on this disk, Windows
+echo  included, and reboots into Ubuntu Server by itself. No prompts, no undo.
+echo.
+echo  Reboot with a full restart, not a shutdown:
+echo      shutdown /r /t 0
+echo.
+echo  If Windows comes back instead, the firmware did not take the entry: use its
+echo  boot menu (F12 or F7 at power-on) and pick "%BOOTDESC%".
+echo.
+echo  The 4 GB image at %ISO% can be deleted afterwards. It is about to be erased
+echo  anyway.
+echo ===========================================================================
+
+:end
+echo.
+if defined FAILED echo Stopped on a failure. Nothing was changed after it.
+echo Press any key to close.
+pause >nul

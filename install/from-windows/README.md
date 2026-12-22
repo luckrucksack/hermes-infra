@@ -4,71 +4,112 @@ The route that needs nothing from the firmware except a boot entry: the installe
 own files are put on a new partition of the machine's disk, and the firmware is told
 to start them. No PXE, no stick, no second computer.
 
-    ./make-windows-script.sh      # writes install/seed/install-from-windows.ps1
+Two versions, same procedure. Use whichever the machine can run:
 
-Then paste that generated file, whole, into an Administrator PowerShell window on
-the box. It is self-contained: the answer file is embedded in it.
+| Version | Needs | Get it with |
+|---|---|---|
+| `install-from-windows.bat` | cmd.exe only | one `curl.exe` line, below |
+| `install-from-windows.ps1` | working PowerShell | paste the file |
 
-## What it does, in order, with the check after each step
+The batch one exists because this machine's PowerShell cannot start at all:
+`The type initializer for System.Net.ServicePointManager threw an exception`,
+exit `0xffff0000`, with .NET reporting a corrupt `machine.config`.
+
+## First, one line that may fix the machine outright
+
+Corrupt `machine.config` is a known cause of exactly that PowerShell error, and the
+repair is to copy the `.default` that ships beside it. From an **Administrator**
+command prompt:
+
+```
+copy /y "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\Config\machine.config.default" "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\Config\machine.config"
+```
+
+The 32-bit twin, worth doing at the same time:
+
+```
+copy /y "%WINDIR%\Microsoft.NET\Framework\v4.0.30319\Config\machine.config.default" "%WINDIR%\Microsoft.NET\Framework\v4.0.30319\Config\machine.config"
+```
+
+Then try `powershell` again. If it starts, either version of this route works. If it
+does not, the batch version does not care: it never touches .NET. Both repair lines
+are also the first optional step inside the batch file.
+
+## Running the batch version
+
+Generated with `./make-windows-batch.sh`, which bakes in this Mac's current address.
+It is served from the same place as the answer file, so on the box there is one line
+to run in an Administrator command prompt:
+
+```
+curl.exe -o C:\inst.bat http://<this-mac>:8000/install-from-windows.bat && C:\inst.bat
+```
+
+`make-windows-batch.sh` prints that line with the address filled in.
+
+It downloads `user-data`, `meta-data` and `autoinstall.yaml` from the same server
+rather than carrying them: a .bat cannot hold YAML without becoming an echo-quoting
+minefield, and the files are already being served. The PowerShell version embeds
+them instead, because it can.
+
+**What it needs that the other routes do not: working network in Windows.** It
+fetches the answer file and downloads the 4 GB image over it. The first step checks
+that and says so plainly if it fails, with the test to run (`ping 8.8.8.8`). If this
+machine is on Wi-Fi and that works, the cable's driver is the problem, not the
+network.
+
+## What the batch version does, in order, with the check after each step
 
 | Step | What it does | What you should see |
 |---|---|---|
-| 0 | Administrator check, UEFI check, Fast Startup off, BitLocker suspended, RAM and shrink-room check | `OK` lines; if the shrink room is short it reports the number and stops |
-| 1 | Downloads the ISO with `curl.exe`, verifies SHA-256 against `97f3d7ff…0fd8` | `OK downloaded and SHA256 matches` |
-| 2 | Shrinks C: by 8 GB | `OK C: is now N GB, leaving 8.0 GB unallocated` |
-| 3 | Creates a FAT32 partition in that space, labelled `CIDATA` | `OK new partition is D: FAT32 label CIDATA` |
-| 4 | Mounts the ISO and copies its **contents** (not the ISO) onto the partition | `OK casper/, EFI/ and boot/ are all on the new partition` |
-| 5 | Writes `user-data`, `meta-data`, `autoinstall.yaml` and its own `boot\grub\grub.cfg` | `OK ... are written` |
-| 6 | Adds a firmware boot entry pointing at `\EFI\boot\bootx64.efi` and puts it first | `OK entry {guid} points at D:\EFI\boot\bootx64.efi and is first` |
-| 7 | Re-reads the firmware list and the order, and prints the volume | `OK the firmware list contains 'Ubuntu Server installer'` |
+| 0 | Administrator check, optional `machine.config` repair, UEFI check | `OK running with administrator rights`, `OK Windows booted in UEFI mode` |
+| 1 | Fetches the three answer files over HTTP | `OK user-data is the autoinstall answer file` |
+| 2 | `powercfg /h off`, Fast Startup registry flag, BitLocker suspended if on | `OK Fast Startup is off` |
+| 3 | Downloads the ISO with `curl.exe`, verifies with `certutil -hashfile … SHA256` | `OK downloaded, SHA256 matches` |
+| 4 | `diskpart`: `shrink querymax` first, then `shrink desired=8192`, create, format FAT32, label, `assign letter=U` | `OK new partition is U: FAT32, labelled CIDATA` |
+| 5 | Mounts the ISO with `explorer`, finds its letter by looking for `\casper\vmlinuz`, copies with `xcopy /E /I /H /Y` | `OK casper\, EFI\ and boot\ are all there` |
+| 6 | Copies the answer files, rewrites `boot\grub\grub.cfg` with a 1-second timeout and `toram` | `OK boot menu written, with toram` |
+| 7 | `bcdedit /copy {bootmgr}`, reads the new GUID out of the output, sets device and path, `{fwbootmgr} displayorder … /addfirst` | `OK entry {guid} points at U:\EFI\boot\bootx64.efi and is first` |
+| 8 | Re-reads the firmware list and the volume | `OK the firmware list contains "Ubuntu Server installer"` |
 
-The exact boot-entry commands, since they are the part that bricks a machine if
-written wrong:
-
-```
-bcdedit /copy {bootmgr} /d "Ubuntu Server installer"        # returns the new {guid}
-bcdedit /set {guid} device partition=D:                     # without this the clone
-bcdedit /set {guid} path \EFI\boot\bootx64.efi              #   still boots Windows
-bcdedit /set {fwbootmgr} displayorder {guid} /addfirst
-bcdedit /set {fwbootmgr} default {guid}
-```
-
-`{bootmgr}` is copied rather than modified, so the Windows entry is never touched.
+The boot-entry commands are the same five as the PowerShell version, and Windows'
+own entry is copied, never modified.
 
 ## The two traps in this route
 
 **The installer would be reading its own filesystem off the disk it is erasing.**
-This is the one that would have bricked the box. The installer's kernel and its
-whole live filesystem sit on the partition we just created, on the disk the
-autoinstall zeroes with `wipe: zero`. Zeroing it under a running system whose files
-come from it kills the install partway, with Windows already gone. The generated
-`grub.cfg` therefore carries `toram`, which copies the live filesystem into RAM
-before the install begins; the box has 16 GB and the payload is about 4 GB. The
-script refuses to run on a machine with less than 8 GB for that reason.
+The one that would have bricked the box. The installer's kernel and its whole live
+filesystem sit on the partition we just created, on the disk the autoinstall zeroes
+with `wipe: zero`; zeroing it under a running system whose files come from it kills
+the install partway with Windows already gone. The generated `grub.cfg` therefore
+carries `toram`, which copies the live filesystem into RAM first. The box has 16 GB
+and the payload is about 4 GB.
 
 **FAT32 cannot hold the ISO.** The image is 4.08 GB and the limit is 4 GB per file,
-which is why the script copies the ISO's *contents* rather than the ISO. Its biggest
-internal file is 814 MB. The alternative, if the extracted boot ever fails, is to
-leave the ISO on NTFS and boot with `iso-scan/filename=` instead, which the ISO's own
-`loopback.cfg` documents; that needs only the kernel, initrd and GRUB on FAT32.
+which is why the contents are copied rather than the ISO. Its biggest internal file
+is 814 MB. The alternative, if the extracted boot ever fails, is to leave the ISO on
+NTFS and boot with `iso-scan/filename=` instead, which the ISO's own `loopback.cfg`
+documents; that needs only the kernel, initrd and GRUB on FAT32.
 
 ## Risks, plainly
 
 - **The disk is destroyed.** Every partition, Windows included, with no recovery
   partition left. That is the intent, and it is not reversible.
 - **Shrinking C: can fail** on unmovable files: the page file, restore points, a
-  fragmented MFT. The script turns off hibernation, disables restore points and runs
-  `defrag /X`, then re-reads the limit and stops with the number if it still will not
-  fit. It never forces anything.
-- **BitLocker**: the script suspends it for one reboot. Left on, a shrink fails or the
-  next boot demands a recovery key.
+  fragmented MFT. The script reads the reclaimable maximum first and stops with the
+  number if it is short, naming what frees more. It never forces anything.
+- **BitLocker**: suspended for one reboot. Left on, a shrink fails or the next boot
+  demands a recovery key.
 - **A wrong boot entry can stop Windows booting.** Mitigated by copying the entry
   instead of editing one, and by never touching the EFI system partition's own
   `\EFI\Boot\bootx64.efi`.
+- **Drive letter `U:` is assumed free** for the new partition. If it is taken,
+  diskpart errors and says so; change `LETTER` near the top of the file.
 - **If the firmware does not pick the entry up**, the fallback is its boot menu
-  (usually F12 or F7) and picking `Ubuntu Server installer` by hand. That needs a
-  keyboard, which is the one thing this route otherwise avoids.
-- **Untested end to end.** The pieces are checked against the ISO itself (the paths
-  exist, `\EFI\boot\bootx64.efi` is the signed shim) and the bcdedit lines are the
-  documented ones, but no Windows machine was available to run it. The step-by-step
+  (usually F12 or F7) and picking `Ubuntu Server installer` by hand.
+- **Untested end to end.** The paths are checked against the ISO itself
+  (`\EFI\boot\bootx64.efi` is the signed shim, 966,664 bytes), the boot-entry lines
+  are the documented ones, and the file's structure is checked (balanced blocks,
+  every command present). But no Windows machine was available to run either
+  version, so the Windows-facing cmdlets and commands are unexercised. The per-step
   `OK` lines exist so a failure names itself.

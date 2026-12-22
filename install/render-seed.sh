@@ -111,6 +111,17 @@ print("seed validated: version, identity, key-only ssh, openssh-server")
 print("seed validated: whole-disk wipe (wipe: zero on the largest SSD, no layout)")
 PY
 
+# The bare form, for the routes that put the answer file at the root of the
+# installation medium, which the disk route does. Subiquity reads it there without
+# the cloud-config header, and shipping both means the install does not depend on
+# cloud-init's NoCloud data source behaving. It is served over HTTP beside the
+# other two, so a Windows box fetches a ready file rather than converting one.
+grep -v '^#' "$OUT/user-data" > "$OUT/autoinstall.yaml"
+grep -q '^autoinstall:' "$OUT/autoinstall.yaml" || {
+  echo "refusing: autoinstall.yaml did not come out with a top-level autoinstall key" >&2
+  exit 1
+}
+
 echo
 echo "seed written to $OUT"
 echo "  hostname: $HOSTNAME_   user: $USERNAME_   key: $KEY"
