@@ -65,5 +65,5 @@ grep -q 'SEEDURL=http://' "$BOOTSTRAP" || { echo "refusing: the seed URL is not 
 echo "checked: seed URL and image URL are baked in"
 echo
 echo "On the box, one line in an Administrator command prompt, either:"
-echo "  curl.exe -o C:\\inst.bat http://${HOST_IP}:${PORT:-8000}/install-from-windows.bat && C:\\inst.bat"
-echo "  curl.exe -o C:\\boot.cmd http://${HOST_IP}:${PORT:-8000}/bootstrap-pwsh7.cmd && C:\\boot.cmd"
+printf '  curl.exe -o C:\\inst.bat %sinstall-from-windows.bat && C:\\inst.bat\n' "http://${HOST_IP}:${PORT:-8000}/"
+printf '  curl.exe -o C:\\boot.cmd %sbootstrap-pwsh7.cmd && C:\\boot.cmd\n' "http://${HOST_IP}:${PORT:-8000}/"
