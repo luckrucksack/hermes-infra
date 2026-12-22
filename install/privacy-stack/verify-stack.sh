@@ -108,7 +108,7 @@ else
     bad "example.com did not resolve through the filter (got '${real:-nothing}')"
 fi
 blocked_ok=0
-for d in googlesyndication.com scorecardresearch.com app-measurement.com; do
+for d in googlesyndication.com scorecardresearch.com app-measurement.com doubleclick.net; do
     a=$(answer_of "$d")
     if [ "$a" = "0.0.0.0" ] || [ "$(status_of "$d")" = "NXDOMAIN" ]; then
         blocked_ok=$((blocked_ok+1))
@@ -116,7 +116,7 @@ for d in googlesyndication.com scorecardresearch.com app-measurement.com; do
         bad "$d is NOT blocked (got '${a:-nothing}')"
     fi
 done
-[ "$blocked_ok" -eq 3 ] && ok "three known ad/telemetry domains are blocked"
+[ "$blocked_ok" -eq 4 ] && ok "four known ad/telemetry domains are blocked, including the bare doubleclick.net that the lists leave to the addendum"
 if [ "$(status_of dnssec-failed.org)" = "SERVFAIL" ]; then
     ok "the whole chain still validates DNSSEC (broken signature -> SERVFAIL)"
 else
@@ -135,6 +135,18 @@ else
         ok "$filters blocklist rules loaded"
     else
         bad "only ${filters:-0} blocklist rules loaded; the lists did not download"
+    fi
+    urules=$(api /control/filtering/status | jq -r '.user_rules | length')
+    if [ "${urules:-0}" -ge 30 ]; then
+        ok "$urules extra parent-domain rules loaded (the parents the two lists leave alone)"
+    else
+        bad "only ${urules:-0} user rules loaded; the addendum did not land"
+    fi
+    fstat=$(api /control/filtering/status | jq -r '.enabled')
+    if [ "$fstat" = "true" ]; then
+        ok "filtering is enabled in the running service"
+    else
+        bad "filtering reports enabled=$fstat"
     fi
     stats=$(api /control/stats)
     q=$(printf '%s' "$stats" | jq -r '.num_dns_queries // 0')
@@ -254,6 +266,71 @@ if command -v nft >/dev/null && grep -q 'hermina' <<<"$(nft list ruleset 2>/dev/
     fi
 else
     skip "firewall (nft or the hermina table not present here)"
+fi
+
+# ------------------------------------------------------------------ switches
+printf '\n10 · the switches, read from the daemons rather than from the file\n'
+# Twice now a switch that was meant to be on was off while the file looked right: a sed
+# turned statistics and the query log off along with TLS, and AdGuard Home's own generated
+# config left DNSSEC off while the documentation said otherwise. So every switch this stack
+# depends on is read from the running service. A field this build does not report reads
+# "missing", which is cannot-check: never a pass, never a failure.
+if [ -n "$AGH_PASS" ] && grep -q '"version"' <<<"$(api /control/status)"; then
+    dns=$(api /control/dns_info)
+    for f in cache_enabled cache_optimistic refuse_any handle_ddr hostsfile_enabled \
+             use_private_ptr_resolvers serve_plain_dns dnssec_enabled; do
+        v=$(printf '%s' "$dns" | jq -r ".$f // \"missing\"")
+        case "$v" in
+            true)  ok "dns.$f is on" ;;
+            false) bad "dns.$f is off, and this stack needs it on" ;;
+            *)     skip "dns.$f (this build does not report the field)" ;;
+        esac
+    done
+    # These four are off on purpose: leaking the client subnet upstream, DNS64, hiding IPv6
+    # answers, and hiding the client address in the local log (that log is how clients are
+    # counted, and it never leaves this box).
+    for f in edns_cs_enabled use_dns64 aaaa_disabled anonymize_client_ip; do
+        v=$(printf '%s' "$dns" | jq -r ".$f // \"missing\"")
+        case "$v" in
+            false) ok "dns.$f is off, as intended" ;;
+            true)  bad "dns.$f is on, and this stack wants it off" ;;
+            *)     skip "dns.$f (this build does not report the field)" ;;
+        esac
+    done
+    for ep in statistics/config:enabled querylog/config:enabled; do
+        path=${ep%%:*}; field=${ep##*:}
+        v=$(api "/control/$path" | jq -r ".$field // \"missing\"")
+        case "$v" in
+            true)  ok "$path $field is on" ;;
+            false) bad "$path $field is off" ;;
+            *)     skip "$path $field (this build does not report the field)" ;;
+        esac
+    done
+    # The mesh answers for every device in the house, so its client entry has to inherit the
+    # global settings. Its own filtering_enabled reads false; that is only harmless while
+    # use_global_settings is true, so that is the thing worth checking.
+    mesh=$(api /control/clients | jq -r '.clients[] | select(.ids[]? == "192.168.86.1") | .use_global_settings' 2>/dev/null)
+    if [ "$mesh" = "true" ]; then
+        ok "the mesh's client entry inherits the global settings"
+    elif [ -z "$mesh" ] || [ "$mesh" = "null" ]; then
+        skip "no client entry for the mesh (nothing to check)"
+    else
+        bad "the mesh's client entry has use_global_settings=$mesh; the whole house may be unfiltered"
+    fi
+else
+    skip "AdGuard Home switch checks (no API access)"
+fi
+if command -v unbound-control >/dev/null && unbound-control status >/dev/null 2>&1; then
+    for o in qname-minimisation hide-identity hide-version harden-dnssec-stripped \
+             harden-glue prefetch aggressive-nsec; do
+        v=$(unbound-control get_option "$o" 2>/dev/null | head -1)
+        [ "$v" = "yes" ] && ok "unbound $o: yes" || bad "unbound $o is '${v:-unknown}'"
+    done
+    v=$(unbound-control get_option val-permissive-mode 2>/dev/null | head -1)
+    [ "$v" = "no" ] && ok "unbound val-permissive-mode: no (a permissive validator validates nothing)" \
+        || bad "unbound val-permissive-mode is '${v:-unknown}'"
+else
+    skip "unbound's live options (unbound-control is not usable as this user)"
 fi
 
 printf '\n%s passed, %s failed, %s could not be checked\n' "$pass" "$fail" "$cant"

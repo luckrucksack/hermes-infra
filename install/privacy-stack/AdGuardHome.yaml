@@ -80,7 +80,12 @@ dns:
   bootstrap_prefer_ipv6: false
   cache_enabled: true
   cache_optimistic: true
-  enable_dnssec: false
+  # AdGuard Home asks its upstream with the DNSSEC OK bit set. Unbound is the validator; this
+  # box proves validation works by rejecting dnssec-failed.org. The flag arrived switched off
+  # in the config AdGuard Home generated, which is the second time a switch that reads like a
+  # feature was off while the documentation said otherwise, so verify-stack.sh now reads it
+  # back from the running service instead of trusting this line.
+  enable_dnssec: true
   handle_ddr: true
   hostsfile_enabled: true
   refuse_any: true

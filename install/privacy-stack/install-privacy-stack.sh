@@ -185,7 +185,19 @@ sed -e "s#__ADMIN_PASSWORD_HASH__#${AGH_HASH}#" \
     -e "s#__TAILNET_FQDN__#${TAILNET_FQDN}#g" \
     -e "s#__BOX_LAN_IP__#${BOX_IP}#g" \
     -e "s#__TLS_ENABLED__#${TLS_STATE}#" \
-    "$REPO_DIR/AdGuardHome.yaml" >"$AGH_DIR/AdGuardHome.yaml"
+    "$REPO_DIR/AdGuardHome.yaml" >"$AGH_DIR/AdGuardHome.yaml.tmp"
+# Splice in the extra parent-domain rules where the template has an empty list. They live in
+# extra-rules.txt, built by build-extra-rules.py from HaGeZi Multi ULTIMATE, EasyList and
+# ULTIMATE's own known-issues file, so the rules and this file cannot drift apart.
+grep -q '^user_rules: \[\]$' "$AGH_DIR/AdGuardHome.yaml.tmp" \
+    || die "the template has no empty user_rules: [] line to fill"
+sed -e "/^user_rules: \[\]\$/r $REPO_DIR/user-rules.yaml" \
+    -e '/^user_rules: \[\]$/d' \
+    "$AGH_DIR/AdGuardHome.yaml.tmp" >"$AGH_DIR/AdGuardHome.yaml"
+rm -f "$AGH_DIR/AdGuardHome.yaml.tmp"
+rules_in=$(grep -c "^  - '" "$AGH_DIR/AdGuardHome.yaml")
+[ "$rules_in" -ge 30 ] || die "only $rules_in extra rules landed in the config"
+ok "$rules_in extra parent-domain rules spliced into the config"
 grep -q '__' "$AGH_DIR/AdGuardHome.yaml" && die "a placeholder is still in $AGH_DIR/AdGuardHome.yaml"
 # The TLS flag is the one substitution that changes behaviour rather than an address, so
 # assert it landed, and assert it landed only where it was meant to. A top-level block runs
