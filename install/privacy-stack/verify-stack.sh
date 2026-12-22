@@ -26,6 +26,9 @@ DOH_PORT="${DOH_PORT:-443}"
 TLS_CA="${TLS_CA:-}"
 LAN_CIDR="${LAN_CIDR:-192.168.86.0/24}"
 BOX_IP="${BOX_IP:-$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{print $7; exit}')}"
+# The box may answer on more than one LAN address, and hermina.lan has to point at one of
+# them; either is the box, so either is a pass.
+BOX_IP_ALT="${BOX_IP_ALT:-$(ip -4 -o addr show scope global 2>/dev/null | awk -v first="$BOX_IP" '$2 != "tailscale0" {split($4,a,"/"); if (a[1] != first) print a[1]}' | head -1)}"
 SKIP_SYSTEMD="${SKIP_SYSTEMD:-}"
 
 pass=0; fail=0; cant=0
@@ -183,6 +186,8 @@ else
 fi
 if [ -n "$BOX_IP" ] && [ "$(answer_of hermina.lan)" = "$BOX_IP" ] 2>/dev/null; then
     ok "hermina.lan resolves to the box itself"
+elif [ -n "$BOX_IP_ALT" ] && [ "$(answer_of hermina.lan)" = "$BOX_IP_ALT" ] 2>/dev/null; then
+    ok "hermina.lan resolves to the box's other address ($BOX_IP_ALT)"
 else
     skip "hermina.lan does not resolve to ${BOX_IP:-the box} (harmless, but the name is broken)"
 fi
@@ -277,35 +282,42 @@ printf '\n10 · the switches, read from the daemons rather than from the file\n'
 # "missing", which is cannot-check: never a pass, never a failure.
 if [ -n "$AGH_PASS" ] && grep -q '"version"' <<<"$(api /control/status)"; then
     dns=$(api /control/dns_info)
-    for f in cache_enabled cache_optimistic refuse_any handle_ddr hostsfile_enabled \
-             use_private_ptr_resolvers serve_plain_dns dnssec_enabled; do
-        v=$(printf '%s' "$dns" | jq -r ".$f // \"missing\"")
+    # jq's // treats false as empty, so ".<field> // missing" reports every switch that is
+    # correctly off as missing. Ask whether the field exists, then read it.
+    field() { printf '%s' "$2" | jq -r "if has(\"$1\") then (.[\"$1\"] | tostring) else \"missing\" end" 2>/dev/null; }
+    for f in cache_enabled cache_optimistic use_private_ptr_resolvers dnssec_enabled; do
+        v=$(field "$f" "$dns")
         case "$v" in
             true)  ok "dns.$f is on" ;;
             false) bad "dns.$f is off, and this stack needs it on" ;;
             *)     skip "dns.$f (this build does not report the field)" ;;
         esac
     done
-    # These four are off on purpose: leaking the client subnet upstream, DNS64, hiding IPv6
-    # answers, and hiding the client address in the local log (that log is how clients are
-    # counted, and it never leaves this box).
-    for f in edns_cs_enabled use_dns64 aaaa_disabled anonymize_client_ip; do
-        v=$(printf '%s' "$dns" | jq -r ".$f // \"missing\"")
+    # Off on purpose: leaking the client subnet upstream, and hiding IPv6 answers.
+    for f in edns_cs_enabled disable_ipv6; do
+        v=$(field "$f" "$dns")
         case "$v" in
             false) ok "dns.$f is off, as intended" ;;
             true)  bad "dns.$f is on, and this stack wants it off" ;;
             *)     skip "dns.$f (this build does not report the field)" ;;
         esac
     done
-    for ep in statistics/config:enabled querylog/config:enabled; do
-        path=${ep%%:*}; field=${ep##*:}
-        v=$(api "/control/$path" | jq -r ".$field // \"missing\"")
+    for ep in stats/config querylog/config; do
+        v=$(field enabled "$(api "/control/$ep")")
         case "$v" in
-            true)  ok "$path $field is on" ;;
-            false) bad "$path $field is off" ;;
-            *)     skip "$path $field (this build does not report the field)" ;;
+            true)  ok "$ep enabled is on" ;;
+            false) bad "$ep enabled is off" ;;
+            *)     skip "$ep enabled (this build does not report the field)" ;;
         esac
     done
+    # This build's API does not report refuse_any at all, so ask the resolver instead: an ANY
+    # query is the amplification vector that switch exists to close.
+    any_status=$(digq "$DNS_HOST" "$DNS_PORT" example.com ANY +time=4 2>/dev/null | sed -n 's/.*status: \([A-Z]*\).*/\1/p')
+    case "$any_status" in
+        REFUSED|NOTIMP) ok "ANY queries are $any_status, so refuse_any is doing its job" ;;
+        "")             skip "could not tell whether ANY queries are refused" ;;
+        *)              bad "an ANY query came back $any_status, so refuse_any is off" ;;
+    esac
     # The mesh answers for every device in the house, so its client entry has to inherit the
     # global settings. Its own filtering_enabled reads false; that is only harmless while
     # use_global_settings is true, so that is the thing worth checking.

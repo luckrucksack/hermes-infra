@@ -51,9 +51,30 @@ DISK_MB=$(df -Pm / | awk 'NR==2 {print $4}')
 [ "$DISK_MB" -ge 4000 ] || die "only ${DISK_MB} MB free on /"
 IFACE=$(ip -4 route show default | awk '{print $5; exit}')
 [ -n "$IFACE" ] || die "no default route; is the network cable in?"
-BOX_IP=$(ip -4 -o addr show dev "$IFACE" scope global | awk '{print $4}' | cut -d/ -f1 | head -1)
+BOX_IPS=$(ip -4 -o addr show dev "$IFACE" scope global | awk '{print $4}' | cut -d/ -f1)
+BOX_IP=$(head -1 <<<"$BOX_IPS")
 [ -n "$BOX_IP" ] || die "$IFACE has no address"
+# The box answers on more than one LAN address, and which is which decides what Chris types
+# into the app: an address the mesh hands out over DHCP needs a reservation to stay put, an
+# address declared in netplan is fixed on the box already.
+NETPLAN_IPS=$(grep -hoE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' /etc/netplan/*.yaml 2>/dev/null | sort -u)
+BOX_IP_DHCP=""; BOX_IP_STATIC=""
+for a in $BOX_IPS; do
+    if grep -qx "$a" <<<"$NETPLAN_IPS"; then
+        BOX_IP_STATIC="${BOX_IP_STATIC:-$a}"
+    else
+        BOX_IP_DHCP="${BOX_IP_DHCP:-$a}"
+    fi
+done
+BOX_IP_STATIC="${BOX_IP_STATIC:-$BOX_IP}"
+BOX_IP_DHCP="${BOX_IP_DHCP:-$BOX_IP_STATIC}"
 ok "$BOX_IP on $IFACE, ${MEM_MB} MB RAM, ${DISK_MB} MB free"
+if [ "$BOX_IP_DHCP" != "$BOX_IP_STATIC" ]; then
+    ok "it answers on $BOX_IP_DHCP (the mesh's lease) and $BOX_IP_STATIC (static on the box)"
+    DNS_SECONDARY="$BOX_IP_STATIC"
+else
+    DNS_SECONDARY="(leave empty)"
+fi
 MAC=$(cat "/sys/class/net/$IFACE/address")
 ok "MAC $MAC  (this is what the mesh's DHCP reservation needs)"
 
@@ -306,7 +327,9 @@ for i in $(seq 1 24); do
 done
 
 if [ -x "$REPO_DIR/verify-stack.sh" ]; then
-    AGH_PASS="$AGH_PASSWORD" AGH_API=http://127.0.0.1:3000 "$REPO_DIR/verify-stack.sh" || die "verification failed; see above"
+    AGH_PASS="$AGH_PASSWORD" AGH_API=http://127.0.0.1:3000 \
+        BOX_IP="$BOX_IP_DHCP" BOX_IP_ALT="$BOX_IP_STATIC" \
+        "$REPO_DIR/verify-stack.sh" || die "verification failed; see above"
 else
     printf '   verify-stack.sh is missing\n'
 fi
@@ -320,20 +343,22 @@ cat <<EOF
 
 1. Google Home app (phone, on the house Wi-Fi):
 
-   a. DHCP reservation, so the box keeps this address
+   a. DHCP reservation, so the mesh always hands this box the same address
       Home -> Wi-Fi -> Network settings -> Advanced networking -> DHCP IP reservations
-      -> Add IP reservation -> pick the box (MAC $MAC) -> $BOX_IP -> Save
+      -> Add IP reservation -> pick the box (MAC $MAC) -> $BOX_IP_DHCP -> Save
 
    b. Point the network's DNS at the box
       ... Advanced networking -> DNS -> Custom
-      Primary:   $BOX_IP
-      Secondary: (leave empty)
+      Primary:   $BOX_IP_DHCP
+      Secondary: $DNS_SECONDARY
       -> Save
 
-   The mesh is a DNS proxy: every device on the house Wi-Fi already asks the mesh, and the
-   mesh will now ask this box. Nothing on the house network has to be touched. Reverting is
-   the same screen, which is why an empty secondary is safe: if this box is ever down, set
-   the mesh back to Automatic from the phone, over cellular.
+   Both are this box. The secondary is deliberately not a public resolver: if this box were
+   down, a public secondary would quietly un-filter the whole house, and Google's devices
+   would take it. Two addresses on one box fails loudly instead, and the way back is one
+   screen, from the phone, over cellular.
+   The mesh is a DNS proxy: every device already asks the mesh, and the mesh will now ask
+   this box. Nothing else on the house network has to be touched.
 
 2. Tailscale admin console (login.tailscale.com/admin):
 
