@@ -8,8 +8,8 @@ on the Wi-Fi, is filtered without being touched, and cannot opt out from its own
 screen.
 
 The evidence that this is how it works, rather than a hope: this Mac's own DHCP
-acknowledgement from the mesh carries `domain_name_server (ip_mult): {192.168.86.1}` , 
-option 6 is the mesh itself, and Google's help page says the same in words: the mesh
+acknowledgement from the mesh carries `domain_name_server (ip_mult): {192.168.86.1}` (option
+6 is the mesh itself), and Google's help page says the same in words: the mesh
 "will automatically offer to receive DNS queries from clients on your network, contact a
 public DNS server, and respond to your clients with the response"
 (support.google.com/googlehome/answer/6274141, read 2026-12-22).
@@ -50,9 +50,8 @@ Two ways, and they are not the same thing:
 - **Tailnet-wide nameserver.** In the Tailscale admin console, add the box's tailnet
   address (`100.x.y.z`) as a global nameserver and turn on "Override local DNS". Every
   device in the tailnet then resolves through this house's filter wherever it is, over
-  WireGuard. **This includes the Mac**, which is why it is a decision rather than a default
- , and it is the one item here that would touch the Mac's configuration, so it is not
-  done.
+  WireGuard. **This includes the Mac**, which is why it is a decision rather than a default,
+  and it is the one item here that would touch the Mac's configuration, so it is not done.
 - **Per-device, without touching anything else.** iOS and iPadOS accept a DNS
   configuration profile (Apple's `DNSSettings` payload, developer.apple.com/documentation/devicemanagement/dnssettings)
   pointing at this box's DoH endpoint. It applies to the whole device, all apps. The same

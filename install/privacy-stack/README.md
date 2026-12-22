@@ -17,10 +17,10 @@ assorted IoT, the Mac). That is why the filtering has to live on the network.
 | layer | what | money | RAM | why this one |
 |---|---|---|---|---|
 | filter | **AdGuard Home v1.0.3** | free (GPL-3.0) | ~120 MB settled, ~320 MB peak with 1.1 M rules (measured) | the only free filter that serves DoH, DoT and DoQ to clients *and* forwards to an encrypted upstream, in one binary |
-| resolver | **Unbound 1.26** | free (BSD) | ~8–22 MB (measured) | recursion from the root servers: no third party holds a log of the house's lookups, plus DNSSEC validation |
+| resolver | **Unbound** (1.26.3 tested here; Ubuntu 24.04 packages an older 1.19.x) | free (BSD) | ~8–22 MB (measured) | recursion from the root servers: no third party holds a log of the house's lookups, plus DNSSEC validation |
 | private access | **Tailscale** (Personal) | free | ~40 MB | WireGuard with NAT traversal, works on the phone, free forever, and it can carry the house's DNS to a device that is away from home |
 | egress | **nothing by default**; Mullvad via Tailscale if wanted | $5/month per 5 devices | 0 | a whole-house VPN breaks the Roku and Netflix, and buys nothing the rest of this stack does not already buy |
-| client side | uBlock Origin in Firefox on the Mac; AdGuard for Safari on the iPhone/iPad | free |, | the ads DNS cannot reach are the ones served from the same domain as the content |
+| client side | uBlock Origin in Firefox on the Mac; AdGuard for Safari on the iPhone/iPad | free | n/a | the ads DNS cannot reach are the ones served from the same domain as the content |
 
 ### The filter: AdGuard Home, not Pi-hole
 
@@ -131,8 +131,8 @@ techloghub's comparison repeats it). So the client-side answer, per device:
 | AdGuard Home v1.0.3 | free | 120 MB settled, 320 MB peak with both blocklists (measured here) |
 | Unbound | free | 8 MB settled, 22 MB during a cold pass (measured here) |
 | Tailscale | free (Personal: unlimited devices, 6 users) | ~40 MB |
-| uBlock Origin / AdGuard for Safari | free |, |
-| **total** | **$0** | **under 400 MB of the box's 16 GB** |
+| uBlock Origin / AdGuard for Safari | free | n/a |
+| **total** | **$0** | **under 400 MB**, against the 8 GB in the brief or the 16 GB the manufacturer lists (one `free -h` on the bare machine settles which) |
 | optional: Mullvad via Tailscale | $5/month per 5 devices | 0 |
 
 The blocklists are the only thing with real weight: HaGeZi Multi PRO is 239,479 rules and
@@ -272,7 +272,9 @@ of which exist or apply on macOS).
 - **One config trap found and fixed by measurement**: Unbound's `harden-referral-path: yes`
   broke *every* cold lookup on 1.26.3, twelve out of twelve SERVFAIL, against twelve of
   twelve resolved with the single line removed, cold median 133 ms. The shipped
-  `unbound.conf` leaves it off and says why in a comment.
+  `unbound.conf` leaves it off and says why in a comment. The box will run Ubuntu's
+  packaged unbound, an older 1.19.x, where the same trap may or may not exist: leaving the
+  option off is correct either way, and nothing here needs it.
 - **Not verified, because it cannot be run here**: the systemd units, the nftables ruleset
   (no Linux host available), and the mesh's DNS field itself. The nftables ruleset is
   syntax-checked by the installer before it is loaded and refuses to apply if it does not
