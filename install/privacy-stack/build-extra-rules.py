@@ -43,10 +43,25 @@ SOURCES = {
     "known_issues": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/share/ultimate-known-issues.txt",
 }
 
-# Parents ULTIMATE blocks and EasyList does not. Both are the canonical DoubleClick ad server
-# and the tracking pixel host; uBlock Origin blocks this at the browser level with the $popup
-# modifier, and it is the domain Chris's own probe used.
-ALSO = ["doubleclick.net"]
+# Parents ULTIMATE blocks and EasyList does not block in bare form. Both are ad
+# infrastructure: no content lives on either domain, so blocking them cannot break a page,
+# only an ad.
+#
+#   doubleclick.net     Google's ad server. EasyList blocks 12 of its subdomains and leaves
+#                       the parent; uBlock hides the links cosmetically instead.
+#   googleadservices.com  Google's ad *click* tracker: /pagead/aclk logs the click on a
+#                       sponsored result and then redirects to the advertiser. EasyList
+#                       blocks only partner.googleadservices.com and hides the click links
+#                       with a cosmetic rule. A DNS filter cannot hide a link, so the choice
+#                       here is binary: block the domain, or let every ad click through.
+# Neither is named in ULTIMATE's known-issues file.
+#
+# A looser criterion was tried and rejected: "ULTIMATE blocks the parent and EasyList names
+# that parent anywhere in a blocking rule" yields 221 domains, and includes rt.com,
+# harvardmagazine.com, backpacktf.com, igg-games.co, myip.is and a pile of adult sites. Those
+# are things people use. Two hand-checked domains are the whole point of this list being
+# short enough to read.
+ALSO = ["doubleclick.net", "googleadservices.com"]
 
 # Domains PRO already blocks, listed here only so the script can say what it did not add.
 PARENT_RE = re.compile(r"^\|\|([a-z0-9-]+\.[a-z]{2,})\^$")

@@ -280,6 +280,25 @@ of which exist or apply on macOS).
   syntax-checked by the installer before it is loaded and refuses to apply if it does not
   parse; the mesh field is a two-minute change with a documented revert.
 
+### On the box itself
+
+`install-privacy-stack.sh` ends by running `verify-stack.sh` against the real thing:
+**36 checks passed, 0 failed, 2 could not be checked** (encrypted DNS and the tailnet, both
+waiting on a certificate and a one-time browser login). The interesting ones:
+
+- **A test domain blocked, from a real client**: `dig doubleclick.net` from the Mac answered
+  `173.194.43.138` and five more Google addresses before the user rules were added, and
+  `0.0.0.0` after, through both of the box's addresses. The query log names the client
+  (`192.168.86.82`) and the rule (`||doubleclick.net^`), and the filter's counters moved by
+  exactly the two queries.
+- **A query answered by Unbound**: `example.com` resolves recursively from the root servers,
+  and `dnssec-failed.org` comes back SERVFAIL, which is what proves validation is on.
+- **A client counted**: the statistics name the Mac, the box's own two addresses, and the
+  mesh's client entry.
+- **Every switch read back from the daemon**, not from the file: 18 values from AdGuard
+  Home's API and `unbound-control`, because twice a switch that read like a feature was off
+  while the file looked right.
+
 ## 7 · Files
 
 | file | what it is |
@@ -294,5 +313,8 @@ of which exist or apply on macOS).
 | `hermina-firewall.nft` | the always-on firewall |
 | `gateway-dns-redirect.nft` | port-53 redirect and DoT blocking, for gateway mode only |
 | `coverage.md` | device by device: what is filtered, what is not, and what to do instead |
+| `build-extra-rules.py` | rebuilds `extra-rules.txt` from HaGeZi ULTIMATE, EasyList and ULTIMATE's known-issues file |
+| `extra-rules.txt` | the 37 parent domains those lists leave alone, one per line, adblock syntax |
+| `user-rules.yaml` | the same rules as the `user_rules:` block the installer splices into the config |
 | `enforcement.md` | how every client ends up on this resolver, and the bypasses |
 | `provenance-audit.md` | who makes each piece, what it phones home to, the off switches, and the Home app address plan |

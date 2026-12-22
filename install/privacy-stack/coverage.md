@@ -39,16 +39,21 @@ client-side answer for each:
 | **Roku's telemetry and channel-level ads** | the Roku ignores the router's DNS | nothing at the network level; the home-screen ads still go, because those names are resolved through the mesh before the Roku's hardcoded resolver answers |
 | **ads inside apps that ship their own DoH client** | the app never asks the system resolver | nothing; this is rare on the devices here |
 | **anything on a device with a commercial VPN app installed** | the app takes the traffic | nothing, by design |
-| **sponsored search results** | same domain as the search engine | browser extension; `safe_search` in AdGuard Home is off and should stay off, it breaks search |
+| **sponsored search results** | they live on the search engine's own domain, so there is no ad name to refuse | browser extension. `safe_search` in AdGuard Home stays off, it breaks search rather than removing ads |
+| **the click, not the link** | the sponsored link is visible on the page and its href points at `googleadservices.com/pagead/aclk`, which is blocked, so clicking it dead-ends instead of redirecting | browser extension: uBlock and EasyList *hide* the sponsored link with a cosmetic rule, so the click never happens. That is the one thing a DNS filter cannot copy, and it is why blocking the click tracker is still worth it: no click reaches Google's log, and the ones that do reach a dead end |
 
 ## What "block every possible ad" actually means here
 
-Two layers, and they do not overlap:
+Three layers, and they do not overlap:
 
-1. **On the network**: 1,119,429 rules (HaGeZi Multi PRO + Threat Intelligence Feeds) in
-   front of every device that asks the mesh, including the ones that cannot run an app.
-   That covers ad *networks*, trackers, telemetry and malware domains.
+1. **On the network**: 1,119,429 rules (HaGeZi Multi PRO + Threat Intelligence Feeds) plus
+   37 user rules for the parent domains those two lists deliberately leave alone, in front of
+   every device that asks the mesh, including the ones that cannot run an app. That covers ad
+   *networks*, trackers, telemetry and malware domains, and the two Google ad hosts
+   (`doubleclick.net`, `googleadservices.com`) that PRO blocks only below the parent.
 2. **On the client**: the same-domain ads above, which only a browser extension can see.
+3. **The click path**: `googleadservices.com` is blocked, so an ad click that does happen is
+   logged nowhere and lands nowhere. uBlock additionally removes the link.
 
 Neither layer alone gets "every possible ad". Together they get everything except
 YouTube's in-stream inventory and a few first-party placements, and no configuration of

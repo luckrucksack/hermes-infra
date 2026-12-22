@@ -37,3 +37,4 @@
 ||videoplaza.tv^
 ||webair.com^
 ||doubleclick.net^
+||googleadservices.com^
