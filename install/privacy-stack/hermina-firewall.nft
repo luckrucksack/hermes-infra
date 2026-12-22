@@ -60,9 +60,11 @@ table inet hermina {
         tcp dport 3000 ip saddr $LAN accept
         tcp dport 3000 iifname $TAILIF accept
 
-        # Hermes' own surfaces. Kept to the tailnet: these have no business being on the
-        # LAN at all, and the tailnet is where the phone already reaches them.
-        tcp dport { 8642, 8787, 9119 } iifname $TAILIF accept
+        # Hermes' own surfaces, and the memory stores and LLM router the profiles will run.
+        # Kept to the tailnet: none of these has any business being on the LAN at all, and
+        # the tailnet is where the phone already reaches them. Note for anyone testing from
+        # the Mac before the box is on the tailnet: this is why those ports will look closed.
+        tcp dport { 8642, 8787, 9119, 8420, 8421, 8422, 8430 } iifname $TAILIF accept
 
         counter drop comment "unmatched input"
     }
