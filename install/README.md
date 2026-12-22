@@ -27,6 +27,45 @@ one that can be written from macOS: the ISO's own partition is read-only ISO9660
 so the alternative (`autoinstall.yaml` at the root of the installation medium)
 would need the image rebuilt, which needs `xorriso`, which this Mac does not have.
 
+## The wipe, and what a fallback would leave behind
+
+Chris's instruction was to destroy everything on the box, so the seed does not use
+an installer layout. It uses a curtin action list with `wipe: zero` on the matched
+disk, which writes zeros over every sector, and then builds a fresh GPT with an
+ESP and one ext4 root. `render-seed.sh` refuses to render a seed whose storage
+section has a `layout:` key, whose disk action is missing `wipe: zero`, or whose
+match does not pin the largest non-rotating disk.
+
+That check exists because each of those three edits fails in a way nobody sees
+until someone looks at the old disk. What each would have left:
+
+| If it regressed to | What would survive on the disk |
+|---|---|
+| `layout: name: lvm` (the earlier version, and the installer default) | The partition table is rebuilt and the Windows volume, its recovery partition and its ESP vanish from it. Nothing is overwritten: C:, the recovery image and every user file stay in the space the new table no longer points at, recoverable with `photorec` or `testdisk`. Only the sectors the new partitions actually write are gone. |
+| `wipe: superblock` or `superblock-recursive` | Same as above, plus the filesystem signatures at the head and tail of each old partition are destroyed, so nothing auto-mounts. The file contents remain, and carving tools still find them. This is the option most people mean by "wipe" and it is not what was asked for. |
+| A match without `ssd: true` | If the box ever presents two unassigned disks, the action is assigned one arbitrarily. The largest-disk default still usually wins, but "usually" is the whole problem: the disk that gets zeroed could be the one holding something wanted. |
+
+Two residuals survive any disk wipe, and neither is data on this disk:
+
+- **A UEFI boot entry.** `Windows Boot Manager` lives in the firmware's NVRAM, not
+  on the disk, so it outlives the wipe and points at a loader that no longer
+  exists. The firmware falls through to the next entry and boots Ubuntu. It is
+  removable over SSH afterwards (`efibootmgr` lists the entries, `-b XXXX -B`
+  deletes one); it is not automated here because a mistake in NVRAM on a box with
+  no keyboard is an unbootable machine, and a dangling entry costs nothing.
+- **A second internal disk, if there is one.** One disk action wipes one disk.
+  The `late-commands` write `/root/hardware-report.txt` in the installed system
+  with `lsblk` output, so the first thing to read over SSH is whether a second
+  disk exists. If one does, it gets the same treatment by hand before the box is
+  trusted with anything.
+
+One honest limit: on flash storage, zeroing every sector makes the old data
+unreadable through any normal or forensic path, but it does not guarantee the
+previously written cells are physically erased, because the controller remaps
+blocks and keeps spares. Reading those cells needs vendor-level tooling. For this
+box that is the difference between "gone" and "gone to anyone who is not the
+manufacturer".
+
 ## Verified, on 2026-12-21
 
 - `ubuntu-24.04.5-live-server-amd64.iso`, size 4,080,486,400 bytes.
@@ -43,6 +82,9 @@ would need the image rebuilt, which needs `xorriso`, which this Mac does not hav
   ssh and openssh-server before it is allowed near a stick.
 - The safety gates refuse: no `--disk` at all, a partition node instead of a whole
   disk, and this Mac's own internal SSD (refused by name, `APPLE SSD AP0128Q`).
+- The wipe guard was tested by regression, running the shipped validator against
+  four fixtures: the real seed passes, and a seed that fell back to `layout: lvm`,
+  to `wipe: superblock`, or to a match without `ssd: true` is rejected. 4/4.
 - The plan path was exercised with `diskutil` stubbed to report a 16 GB removable
   disk, since no stick was attached.
 

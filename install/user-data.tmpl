@@ -28,10 +28,71 @@ autoinstall:
     authorized-keys:
       - "@@SSH_PUBKEY@@"
 
-  # One disk, LVM: the layout leaves room to grow later without repartitioning.
+  # Everything on this disk goes, not just the volume Windows lives on.
+  #
+  # `wipe: zero` writes zeros over every sector. Curtin's other options are
+  # weaker: `superblock` and `superblock-recursive` destroy the filesystem
+  # signatures but leave the file contents where photorec or testdisk can still
+  # walk them out, and `random` is the same guarantee for twice the time.
+  #
+  # This is a curtin action list rather than a layout (`layout: name: lvm`) for a
+  # reason: layouts take no wipe setting at all. Falling back to one would rebuild
+  # the partition table and nothing else, leaving every old partition's contents
+  # intact in the space the new table no longer points at.
+  #
+  # Matching: the largest non-rotating disk. `ssd: true` means "not a rotating
+  # drive", which covers NVMe and eMMC, and the ssd and size selectors can never
+  # return the disk the installer was booted from, so the stick cannot become the
+  # target. If no disk matches, Subiquity fails the installation loudly instead of
+  # quietly choosing something else.
   storage:
-    layout:
-      name: lvm
+    config:
+      - type: disk
+        id: target
+        ptable: gpt
+        preserve: false
+        wipe: zero
+        match:
+          ssd: true
+          size: largest
+
+      # 1 MiB for a BIOS-mode grub core image. Unused on a UEFI box, which this
+      # is, and it costs nothing to leave the room.
+      - type: partition
+        id: bios-boot
+        device: target
+        size: 1M
+        flag: bios_grub
+
+      - type: partition
+        id: esp
+        device: target
+        size: 1G
+        flag: boot
+      - type: format
+        id: esp-fs
+        volume: esp
+        fstype: fat32
+        label: ESP
+
+      - type: partition
+        id: root-part
+        device: target
+        size: -1
+      - type: format
+        id: root-fs
+        volume: root-part
+        fstype: ext4
+        label: root
+
+      - type: mount
+        id: root-mount
+        device: root-fs
+        path: /
+      - type: mount
+        id: esp-mount
+        device: esp-fs
+        path: /boot/efi
 
   packages:
     - openssh-server
@@ -41,6 +102,14 @@ autoinstall:
     - ripgrep
     - python3-venv
     - sqlite3
+
+  late-commands:
+    # Record what storage this box actually has, in the installed system, before
+    # anything is asked of it. The wipe covers one disk; a machine with two would
+    # keep the second, and this file is what says so. `|| true` because a
+    # late-command exiting non-zero aborts the whole installation.
+    - lsblk -o NAME,SIZE,ROTA,TRAN,MODEL > /target/root/hardware-report.txt || true
+    - lsblk -o NAME,SIZE,FSTYPE,LABEL,UUID >> /target/root/hardware-report.txt || true
 
   # The box has no keyboard and no monitor. Reboot on its own so it comes back up
   # on the network unattended; Subiquity otherwise waits at the end forever.

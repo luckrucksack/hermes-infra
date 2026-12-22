@@ -86,7 +86,29 @@ assert ssh.get("install-server") is True, "ssh.install-server must be true"
 assert ssh.get("allow-pw") is False, "ssh.allow-pw should be false: key-only access"
 assert ssh.get("authorized-keys"), "ssh.authorized-keys is empty: nothing could log in"
 assert "openssh-server" in ai.get("packages", []), "openssh-server not in packages"
+
+# The wipe is the part a silent edit would break, and the failure would be
+# invisible until someone looked at the old disk. Check it here instead.
+st = ai.get("storage") or {}
+assert "layout" not in st, (
+    "storage.layout is set: layouts take no wipe setting, so the disk would only "
+    "be repartitioned and the old file contents would survive in the gaps")
+cfg = st.get("config") or []
+disks = [a for a in cfg if a.get("type") == "disk"]
+assert len(disks) == 1, f"expected exactly one disk action, found {len(disks)}"
+d = disks[0]
+assert d.get("wipe") == "zero", (
+    f"disk wipe is {d.get('wipe')!r}; only 'zero' overwrites every sector, "
+    "and superblock wipes leave file contents recoverable")
+assert d.get("preserve") is not True, "preserve is set: the disk would be reused"
+m = d.get("match") or {}
+assert m.get("size") == "largest", "disk match does not pin the largest disk"
+assert m.get("ssd") is True, "disk match does not exclude rotating media"
+mounts = {a.get("path") for a in cfg if a.get("type") == "mount"}
+assert {"/", "/boot/efi"} <= mounts, f"missing mounts: {sorted(mounts)}"
+
 print("seed validated: version, identity, key-only ssh, openssh-server")
+print("seed validated: whole-disk wipe (wipe: zero on the largest SSD, no layout)")
 PY
 
 echo
