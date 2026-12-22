@@ -324,11 +324,18 @@ if command -v unbound-control >/dev/null && unbound-control status >/dev/null 2>
     for o in qname-minimisation hide-identity hide-version harden-dnssec-stripped \
              harden-glue prefetch aggressive-nsec; do
         v=$(unbound-control get_option "$o" 2>/dev/null | head -1)
-        [ "$v" = "yes" ] && ok "unbound $o: yes" || bad "unbound $o is '${v:-unknown}'"
+        if [ "$v" = "yes" ]; then
+            ok "unbound $o: yes"
+        else
+            bad "unbound $o is '${v:-unknown}'"
+        fi
     done
     v=$(unbound-control get_option val-permissive-mode 2>/dev/null | head -1)
-    [ "$v" = "no" ] && ok "unbound val-permissive-mode: no (a permissive validator validates nothing)" \
-        || bad "unbound val-permissive-mode is '${v:-unknown}'"
+    if [ "$v" = "no" ]; then
+        ok "unbound val-permissive-mode: no (a permissive validator validates nothing)"
+    else
+        bad "unbound val-permissive-mode is '${v:-unknown}'"
+    fi
 else
     skip "unbound's live options (unbound-control is not usable as this user)"
 fi
