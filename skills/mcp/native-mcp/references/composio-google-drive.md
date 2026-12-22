@@ -7,7 +7,7 @@
 3. Click **Next** → select **OAuth 2.0** → **Composio Managed** credentials → keep default scopes (drive + userinfo.email)
 4. Click **"Create Auth Config"** → creates config with OAuth details
 5. Go to the config → **"Accounts"** tab → click **"+ Connect Account"**
-6. This triggers the Google OAuth consent screen — authorize with your Google account
+6. This triggers the Google OAuth consent screen: authorize with your Google account
 7. Account appears as "Active" in Connected Accounts table
 
 ## Critical Pitfall: user_id Mismatch
@@ -19,7 +19,7 @@ No connected account found for user ID default for toolkit googledrive
 
 **Root cause:** The MCP URL in Hermes config uses `user_id=default`, but Composio assigns a different user ID (e.g., `pg-test-3d041a62-3bbf-4825-82ea-bc8dfd5769f9`).
 
-**Fix:**
+Fix:
 1. Go to Composio → **Users** → click on your user → copy the full user ID
 2. Update Hermes MCP URL from `user_id=default` to the actual user ID
 
@@ -58,7 +58,7 @@ Also: the API key is shown **ONLY ONCE** at creation time. If you don't copy it 
 
 ## Critical Pitfall: MCP URL Transformation
 
-The `hermes mcp test` command may mangle the URL (turning `/v3.1/mcp/...` into `/v3/mcp/.../mcp`). This is a test-only artifact — the actual runtime uses the URL as written in config. Ignore test failures if the config is correct and the endpoint responds to a direct `curl` with 406 (Not Acceptable) rather than 401 (Unauthorized).
+The `hermes mcp test` command may mangle the URL (turning `/v3.1/mcp/...` into `/v3/mcp/.../mcp`). This is a test-only artifact, the actual runtime uses the URL as written in config. Ignore test failures if the config is correct and the endpoint responds to a direct `curl` with 406 (Not Acceptable) rather than 401 (Unauthorized).
 
 ## Verifying Connection
 ```bash
@@ -71,7 +71,7 @@ GOOGLEDRIVE_GET_ABOUT  # should return storageQuota, not an error
 
 ## Nuclear Reset (When Everything Is Tangled)
 
-When API keys, auth configs, and connected accounts get into a broken state with mismatched user_ids, wrong keys, or stale connections — nuke EVERYTHING and rebuild:
+When API keys, auth configs, and connected accounts get into a broken state with mismatched user_ids, wrong keys, or stale connections, nuke EVERYTHING and rebuild:
 
 ### Hermes side:
 ```bash
@@ -99,7 +99,7 @@ with open('$HOME/.hermes/config.yaml', 'w') as f:
 3. **Users** → delete ALL connected accounts
 
 ### Rebuild from scratch:
-1. Create ONE new API key with Full access — copy immediately
+1. Create ONE new API key with Full access: copy immediately
 2. Reconnect Google Drive via Toolkits → "+ Add to Project"
 3. Write Hermes MCP config via Python/yaml (see config format pitfall above)
 4. `hermes gateway restart`

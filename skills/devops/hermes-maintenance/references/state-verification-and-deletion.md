@@ -15,7 +15,7 @@ bash ~/.hermes/scripts/system-probe.sh   # writes + prints live state
 The probe covers: launchd services, listening ports, disk (backups,
 state.db, snapshots, system python, .hermes total), backup inventory,
 script inventory, cron roster, git pack size. If an artifact contradicts the
-probe, the artifact is stale — say so and act on the probe.
+probe, the artifact is stale, say so and act on the probe.
 
 **Deletions must include a fragment sweep.** Bulk deletion without reference
 cleanup is haphazard and leaves landmines: broken imports (scripts importing
@@ -30,7 +30,7 @@ Fix everything it finds; re-run until `imports` / `cron_scripts` /
 `env_vars` are 0. Known-benign `doc_refs` residue (do NOT chase): date-stamped
 eval/review notes referencing files from their era (e.g.
 `opencode-eval-2026-08-05.md` → CLAUDE.md/opencode.json/BRIEF.md,
-`memory-hygiene-2026-08-03.md` → persona.md/reindex-memory-store.ts) — those
+`memory-hygiene-2026-08-03.md` → persona.md/reindex-memory-store.ts), those
 are records of what existed then, not claims about now. If you edit a doc
 that the sweep flags, include a skip-word ("deleted"/"removed"/"pruned") in
 the edited line.
@@ -40,26 +40,26 @@ the thing being deleted (scripts, configs, docs, cron) 2) delete 3) run
 fragment-sweep and fix 4) update docs/manifests that mention it (stamp
 snapshots as SUPERSEDED when reality moves on) 5) sync the `hermes-infra`
 repo mirror if the file was committed 6) REBUILD generated output (docs
-sites, search indexes) from the cleaned sources — rendered copies keep naming
+sites, search indexes) from the cleaned sources, rendered copies keep naming
 the deleted thing until regenerated. General protocol:
 `complete-removal` skill.
 
-**Traces live beyond the file** — sweep these five before calling a delete
+Traces live beyond the file: sweep these five before calling a delete
 done; each has a different removal technique:
 
-1. **Git history — paths AND bytes.** Two separate problems: the filename can
+1. **Git history: paths AND bytes.** Two separate problems: the filename can
    be gone while the content survives inside files that still exist (a script
    that *generates* the thing, a menu that lists it, a doc that describes it)
    and inside older revisions of tracked files. Path probe:
    `git log --all --name-only --pretty=format: | sort -u | grep -i <name>`.
    Byte probe: scan every blob's content
-   (`git cat-file --batch-all-objects --batch-check`) — a successful path purge
+   (`git cat-file --batch-all-objects --batch-check`), a successful path purge
    is NOT a content purge. Full recipe: `references/git-history-purge.md`
    (copied here from `github-push-and-backup`).
 2. **Derived stores.** Memory/vector DBs, search indexes, session journals,
    exports: `grep -rla <marker> ~/.memory-tencentdb/<store> ~/.hermes/profiles/<p>/`.
 3. **Rendered/published output.** A generated site keeps serving deleted text
-   until it is rebuilt AND redeployed — check the live URL with a cache-buster
+   until it is rebuilt AND redeployed, check the live URL with a cache-buster
    (`curl -s "https://<site>/?v=$(date +%s)"`) after CI finishes, not the local
    build dir.
 4. **Remote/server-side copies.** Verify from a FRESH CLONE, never from your
@@ -70,13 +70,13 @@ done; each has a different removal technique:
 
 Rules that keep these sweeps honest:
 - **Names are not content.** A filename grep proves nothing; scan bytes and
-  re-scan after each pass — the first "clean" report is usually
+  re-scan after each pass, the first "clean" report is usually
   clean-for-paths only.
 - **`rm` deletes files, never directories.** An empty dir keeps advertising the
   deleted thing by name: `find <tree> -type d -empty`, then remove.
 - **A deletion request is executed, not reported on.** If the user asks again
   for something they asked about before, the earlier session answered with a
-  status report instead of deleting — the artifact's survival is the evidence.
+  status report instead of deleting, the artifact's survival is the evidence.
   Search history/exports for the earlier request, say so, then finish it.
 - **Scrub with precise patterns, not the bare phrase.** Matching the filename
   form or the quoted title avoids hitting the rules file that PROHIBITS the
@@ -87,7 +87,7 @@ Two traps that keep costing round trips:
 - **Never regex-patch generated HTML/JSON.** A non-greedy
   `<li>…<needle>.*?</li>` pattern can anchor at the FIRST `<li>` in the file
   and swallow everything up to the match, silently destroying content. Patch
-  SOURCES; regenerate output (`uvx --with mkdocs-material mkdocs build` —
+  SOURCES; regenerate output (`uvx --with mkdocs-material mkdocs build`
   ephemeral tool env; do not install build themes into other projects'
   venvs), then re-grep the output to confirm the scrub survived.
 - **`cmd | tail` reports TAIL's exit status.** A `||` fallback after a
@@ -95,7 +95,7 @@ Two traps that keep costing round trips:
   reads as success). Add `set -o pipefail`, or run the fallible command
   unpiped and check its status directly.
 
-**Profile isolation migrations** (moving a content domain — e.g. TTRPG — out
+**Profile isolation migrations** (moving a content domain, e.g. TTRPG, out
 of the default profile into its own profile/repo/memory store: ttrpg-side
 layout facts, scene-block moves between TencentDB stores + scene_index.json
 edits, cron repointing, sweep verification):
@@ -104,7 +104,7 @@ edits, cron repointing, sweep verification):
 **`fleet.yaml` is an artifact too.** It is the declaration of what the fleet is
 supposed to look like; the machine is what it actually is. When the two disagree,
 decide which side is authoritative BEFORE editing either, and never settle it by
-copying live into the declaration to make a checker go green — that produces a
+copying live into the declaration to make a checker go green, that produces a
 document that agrees with the drift and hides the thing the check exists to find.
 Two outcomes are both legitimate: live is right and the declaration is stale
 (declare it), or the live thing is junk and the declaration should not name it
@@ -113,12 +113,12 @@ Two outcomes are both legitimate: live is right and the declaration is stale
 The catch-up path, in order:
 
 1. `fleet-check` (no flags) to see the findings, then `--only <group>` to work one
-   group at a time (`rail|skills|env|model|plugins|services` — plural for services).
+   group at a time (`rail|skills|env|model|plugins|services` plural for services).
 2. Settle every ambiguous item before touching the file: a skill you cannot tell
    is ours or upstream's, a leftover whose provenance you cannot establish. A guess
    written into a declaration cannot be told apart from a decision.
 3. Prove the junk is junk, then remove it. A `*.bak` beside a live skill may be a
-   symlink to the same canonical target as its twin — `diff -rq` FOLLOWS symlinks,
+   symlink to the same canonical target as its twin: `diff -rq` FOLLOWS symlinks,
    so "identical" describes the shared target and says nothing about two copies.
    Check `islink`/`readlink`, then note that `skills-links.py --fix` already treats
    exactly this shape as `stray-bak` and its own action is `unlink`. Let the
@@ -126,7 +126,7 @@ The catch-up path, in order:
 4. `fleet-check --adopt` rewrites the declaration from the live machine. It
    PRESERVES `services`, `tailored` and `aux_rail` from the previous file (they are
    intent, not observation), so any service that is loaded but undeclared has to be
-   written by hand first — adopt will not invent it. It also refuses to run when
+   written by hand first, adopt will not invent it. It also refuses to run when
    `skills-links.py` reports findings, because a tree mid-repair is not a baseline.
 5. Read adopt's delta printout as the proof of scope. It lists every change from the
    previous declaration, so a delta containing exactly the items you intended is the

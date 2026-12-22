@@ -1,10 +1,10 @@
-# Hermex "reconnect" / phone 401 — cookie-auth diagnosis
+# Hermex "reconnect" / phone 401: cookie-auth diagnosis
 
 Detail behind the 401 section of SKILL.md.
 
 ## Symptom
 
-`hermes-webui.log` shows the phone's Tailscale IP hitting `GET /api/profiles` with `401` and the app sits on a reconnect screen. The server is usually fine — auth is cookie-only (`hermes_session`), so a dead cookie is indistinguishable from a wrong password on the phone side.
+`hermes-webui.log` shows the phone's Tailscale IP hitting `GET /api/profiles` with `401` and the app sits on a reconnect screen. The server is usually fine, auth is cookie-only (`hermes_session`), so a dead cookie is indistinguishable from a wrong password on the phone side.
 
 ## Diagnose in this order, then stop guessing
 

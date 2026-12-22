@@ -24,5 +24,5 @@ Hand the user that URL and let them paste into the page themselves. It:
 ## A new `.env` key needs no gateway restart
 
 `.env` keys resolve at call time (`resolve_provider_secret` → `_dotenv_value`), so verify with the
-resolver rather than by reading the process environment — the memory gateway carries its own
+resolver rather than by reading the process environment, the memory gateway carries its own
 environment and will not show the key.

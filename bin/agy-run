@@ -79,8 +79,9 @@ if [ $RAW -eq 1 ] || [ $RC -ne 0 ]; then
 fi
 
 AGY_STAMP="$(date -u +%FT%TZ)"
-AGY_DIRS="${DIRS[*]:-}"
-export AGY_LEDGER="$LEDGER" AGY_STAMP AGY_DIRS
+export AGY_LEDGER="$LEDGER"
+export AGY_STAMP
+export AGY_DIRS="${DIRS[*]:-}"
 printf '%s\tSTART\t\tmode=%s\t\t%s\n' "$AGY_STAMP" "$MODE" "$AGY_DIRS" >> "$LEDGER"
 
 printf '%s' "$OUT" | python3 -c '

@@ -1,6 +1,6 @@
 # Embedding Provider Research for TencentDB Gateway
 
-## DeepSeek — No Embedding API
+## DeepSeek: No Embedding API
 
 **Verified:** July 2026 via the official `/models` endpoint.
 
@@ -10,32 +10,32 @@ DeepSeek's API at `https://api.deepseek.com/models` returns only two models:
 
 Both are chat/reasoning models with completion endpoints. There is no embeddings endpoint, no `text-embedding-*` model, and no dedicated vector embedding service.
 
-The standard practice for RAG with DeepSeek (per the DeepSeek community) is to use a **separate embedding model** — either a local one (sentence-transformers, node-llama-cpp) or a paid one (OpenAI, Voyage, Cohere).
+The standard practice for RAG with DeepSeek (per the DeepSeek community) is to use a **separate embedding model**, either a local one (sentence-transformers, node-llama-cpp) or a paid one (OpenAI, Voyage, Cohere).
 
-**Implication:** The `MEMORY_TENCENTDB_LLM_MODEL=deepseek-chat` env var only controls the LLM used for memory extraction/persona generation, not embedding. Do not try to point the embedding config at `https://api.deepseek.com/v1` — it will 404 or return garbage.
+**Implication:** The `MEMORY_TENCENTDB_LLM_MODEL=deepseek-chat` env var only controls the LLM used for memory extraction/persona generation, not embedding. Do not try to point the embedding config at `https://api.deepseek.com/v1` it will 404 or return garbage.
 
 ### Pitfall: Assume the user's chat provider has embeddings
 
 Do NOT assume the provider Hermes uses for chat (DeepSeek, etc.) also offers
 an embedding API. Always verify by checking the provider's `/models` endpoint
 or pricing page before recommending them as the embedding backend. DeepSeek
-specifically has NO embedding API despite popular assumption — you'll waste
+specifically has NO embedding API despite popular assumption, you'll waste
 a round-trip if you don't check first.
 
 ## Free NVIDIA Model via OpenRouter (discovered Jul 2026)
 
 OpenRouter hosts a **completely free** embedding model that can serve as the TencentDB gateway's embedding backend.
 
-- `nvidia/llama-nemotron-embed-vl-1b-v2:free` — $0/M tokens, 2048d max (Matryoshka)
+- `nvidia/llama-nemotron-embed-vl-1b-v2:free` $0/M tokens, 2048d max (Matryoshka)
 - Text-only sibling also available: `nvidia/llama-nemotron-embed-1b-v2:free`
 - **Matryoshka dimensions:** 384, 512, 768, 1024, 2048
 - Recommended: **768** (good quality, reasonable storage footprint)
-- **MUST set `sendDimensions: false`** — these models reject the `dimensions` field in request bodies
+- MUST set `sendDimensions: false`: these models reject the `dimensions` field in request bodies
 - 131K context window
 - 100% provider uptime on OpenRouter
 - Tracks as: `embeddingService: true` on the health check
 
-**Config in `tdai-gateway.yaml`:**
+Config in `tdai-gateway.yaml`:
 ```yaml
 memory:
   embedding:
@@ -48,9 +48,9 @@ memory:
     sendDimensions: false
 ```
 
-**CRITICAL: Matryoshka dimension matching**
+CRITICAL: Matryoshka dimension matching
 This model supports Matryoshka (variable output dimensions: 384/512/768/1024/2048).
-BUT with `sendDimensions: false`, the model defaults to **2048** — the configured
+BUT with `sendDimensions: false`, the model defaults to **2048**, the configured
 `dimensions: 768` is silently ignored and a mismatch occurs at query time:
 ```
 Dimension mismatch for query vector for the "embedding" column. Expected 768 dimensions but received 2048.
@@ -60,19 +60,19 @@ The vectors stored during capture are 2048d, but the query is built expecting 76
 if the model supports it (this one does NOT). Always check gateway logs after restart
 to verify the actual embedding dimensions in use.
 
-### Free NVIDIA model — real-world vs benchmarks
+### Free NVIDIA model: real-world vs benchmarks
 
 Most embedding benchmark comparisons (MTEB) don't have a single score for this 1B model,
-but the 8B sibling (llama-embed-nemotron-8b) scored 69.46 MTEB average — ranked #4
+but the 8B sibling (llama-embed-nemotron-8b) scored 69.46 MTEB average, ranked #4
 on the MMTEB leaderboard as of mid-2026. The 1B is an efficiency-optimized variant.
 
-**Key insight from human feedback:**
+Key insight from human feedback:
 Benchmark scores can be misleading. One Reddit user reported Qwen3-Embedding-0.6B
-"amazing on benchmarks but really really subpar in real world" — poor semantic
+"amazing on benchmarks but really really subpar in real world" poor semantic
 understanding, scores bunched together, matching on irrelevant things (though the
 model author claimed this was a pad-token inference bug, fixed in later tooling).
 
-**Tiered approach to choosing:**
+Tiered approach to choosing:
 | Tier | Model | Cost | Real-world confidence |
 |---|---|---|---|
 | Free baseline | nvidia/llama-nemotron-embed-vl-1b-v2:free | $0 | Good — NVIDIA NeMo production line |
@@ -81,7 +81,7 @@ model author claimed this was a pad-token inference bug, fixed in later tooling)
 | Premium | Qwen3-Embedding-8B | ~$0.05/M | MMTEB 70.58, open-weight |
 
 For the typical use case (D&D campaign notes, conversation memory, personal RAG),
-even the free NVIDIA model is overkill — the main bottleneck is retrieval quality
+even the free NVIDIA model is overkill, the main bottleneck is retrieval quality
 from the FTS+hybrid pipeline, not the embedding model ceiling. Stick with free
 unless you notice real retrieval failures.
 
@@ -99,20 +99,20 @@ unless you notice real retrieval failures.
 - Config: `sendDimensions: false` (BGE/MiniLM reject unknown dimensions param)
 
 ### Voyage AI (Gemini's recommendation)
-- `voyage-4-large`: 0.10/1M tokens — more expensive than OpenRouter
-- `voyage-3-lite`: $0.01/1M tokens — cheapest commercial option
+- `voyage-4-large`: 0.10/1M tokens: more expensive than OpenRouter
+- `voyage-3-lite`: $0.01/1M tokens: cheapest commercial option
 
 ## Three-Layer Embedding Lock in Gateway Code
 
 The gateway source has three independent gates that all must pass:
 
-1. **`config.ts` (config parser)**: Blocks `provider: "local"` — treats it as disabled with error message. Only `provider: "none"` (default) or a remote provider string (e.g. "openai", "deepseek", "openrouter") pass through.
+1. `config.ts` (config parser): Blocks `provider: "local"` treats it as disabled with error message. Only `provider: "none"` (default) or a remote provider string (e.g. "openai", "deepseek", "openrouter") pass through.
 2. **`factory.ts` line 99** (`src/core/store/factory.ts`): Gate condition:
    ```typescript
    if (config.embedding.enabled && config.embedding.provider !== "local" && config.embedding.apiKey)
    ```
    All three must be true. Without `apiKey`, embedding is disabled.
-3. **`embedding.ts` (fallback)**: Has a fallback to `LocalEmbeddingService` (node-llama-cpp + embeddinggemma-300m) when config is undefined or empty. But `factory.ts` never enters this code path — it constructs the config object before calling `createEmbeddingService`, so the fallback never fires in practice.
+3. `embedding.ts` (fallback): Has a fallback to `LocalEmbeddingService` (node-llama-cpp + embeddinggemma-300m) when config is undefined or empty. But `factory.ts` never enters this code path: it constructs the config object before calling `createEmbeddingService`, so the fallback never fires in practice.
 
 **Net effect:** You cannot enable embedding with just `enabled: true`. You need a remote provider with apiKey, baseUrl, model, and dimensions.
 
@@ -122,11 +122,11 @@ The gateway source has three independent gates that all must pass:
 Read `~/.memory-tencentdb/node_modules/@tencentdb-agent-memory/memory-tencentdb/README.md`
 (especially the embedding config table) and check `config.ts` / `factory.ts`
 source to understand what the gateway actually expects. Prefer the standard
-approach over custom solutions — in most cases the gateway just needs an
+approach over custom solutions, in most cases the gateway just needs an
 OpenAI-compatible endpoint, not a hand-rolled integration.
 
 The gateway uses an OpenAI-compatible embeddings endpoint. The "local" provider
-is blocked at the config parser — use a remote or locally-hosted endpoint.
+is blocked at the config parser, use a remote or locally-hosted endpoint.
 
 **CRITICAL:** Embedding config must be nested under `memory:`, NOT at top level.
 
@@ -142,7 +142,7 @@ memory:
     sendDimensions: true
 ```
 
-OpenRouter uses the existing OpenRouter API key — zero new infrastructure. The
+OpenRouter uses the existing OpenRouter API key, zero new infrastructure. The
 free NVIDIA model tracks as `embeddingService: true` on the health check.
 
 **Paid fallback:** `openai/text-embedding-3-small` (1536d, ~$0.02/1M) and
@@ -150,7 +150,7 @@ free NVIDIA model tracks as `embeddingService: true` on the health check.
 
 ### Health check after config change
 
-Old memories (stored before embedding was enabled) always search via FTS only —
+Old memories (stored before embedding was enabled) always search via FTS only,
 `strategy: "fts"`. Only new captures after the config change will use
 `strategy: "hybrid"`. Test with a fresh `session_key`:
 
@@ -165,7 +165,7 @@ curl -s -X POST http://127.0.0.1:8420/search/memories \
 # Expected: "hybrid"
 ```
 
-Check gateway logs after restart to confirm — look for `Embedding OK, dims=N` in
+Check gateway logs after restart to confirm, look for `Embedding OK, dims=N` in
 the search output.
 
 ### Local embedding server (offline alternative)

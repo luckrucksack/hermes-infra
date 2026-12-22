@@ -17,7 +17,7 @@ trigger: User uses filler words ("stuff", "thingy", "whatever") in place of prec
 
 When the user says something imprecise like "stuff", "things", "whatchamacallit", or any obvious filler substituting for a term they don't know:
 
-1. **Casually and concisely** supply the correct term, right as it comes up in conversation. Don't stop the flow — just drop it in like it's normal.
+1. **Casually and concisely** supply the correct term, right as it comes up in conversation. Don't stop the flow: just drop it in like it's normal.
    - Right: "Yeah, that gateway — the correct term is **MCP server** — was flooding messages..."
    - Wrong: not a lecture, not a separate paragraph.
 

@@ -1,7 +1,7 @@
 # User preferences & standing directives for this Foundry system
 
 Verbatim record behind the "Standing user rules" section of SKILL.md. These
-are directives, not suggestions — they were stated explicitly and dated.
+are directives, not suggestions, they were stated explicitly and dated.
 
 ## Visible-screen operation for live play (user directive 2026-09-28)
 
@@ -10,7 +10,7 @@ When you are gming or assistant gming it's going to be with me looking at the
 screen so you have to use the screen interface."
 
 During play, operate through the user's VISIBLE screen (browser/desktop
-automation on his machine) so he can watch and intervene — not silently
+automation on his machine) so he can watch and intervene, not silently
 through bridge tools. He asked about the cost tradeoff: screen-driving costs
 more per action (screenshots into context, step-wise verification) and is
 slower/flakier than the API path, but it is the mandated mode for sessions;
@@ -32,14 +32,14 @@ the adventure and the instructions.
 
 "Whatever you crib, or write yourself, it must be modern, efficient, and
 effective code." When you find "chewing gum and duct tape" in existing code,
-"always take the time to proactively fix it" — don't paper over it or leave it
+"always take the time to proactively fix it" don't paper over it or leave it
 for later, and beware copying shitty patterns out of training data.
 
 ## Report in learnable terms
 
 Change reports explain the *why* in plain language. A clearly-titled
 **TEACHABLE MOMENT** section goes in ONLY when the material is genuinely
-complex or high-stakes — a non-obvious design tradeoff, a data-loss/security
+complex or high-stakes, a non-obvious design tradeoff, a data-loss/security
 risk, a cost or architecture decision. Skip it for simple mechanics (locks,
 ports, file paths, service toggles): explaining the obvious reads as padding.
 User directive 2026-09-25: "keep the teachable moments to things that are
@@ -49,7 +49,7 @@ actually complex, important for me to understand."
 
 When doing browser-based work with Foundry (or any UI task), share MEDIA:
 screenshots inline with responses so the user can visually verify what's
-happening. The user is remote via Discord and cannot see your desktop —
+happening. The user is remote via Discord and cannot see your desktop,
 screenshots cost little (already captured by browser_vision / computer_use)
 and provide essential visual confirmation. Favor `browser_vision` (annotated,
 cheaper) over `computer_use(action='capture')` for cost efficiency, but share
@@ -62,15 +62,15 @@ Before recommending any service, module, or tool: verify it has a one-time
 purchase or free/permanent tier. SaaS modules (monthly/yearly), Patreon-gated
 bridges, cloud relays, and per-request billing are rejected on principle.
 Familiar (foundryvtt.com module) is the canonical example: well-architected
-with 211 AI-DM tools but charges $6/mo — nevertheless, its tool categories ARE
+with 211 AI-DM tools but charges $6/mo, nevertheless, its tool categories ARE
 the reference model for what an AI GM needs.
 
 ## Password choice
 
-This user explicitly wants a weak local admin password (2222) for convenience —
+This user explicitly wants a weak local admin password (2222) for convenience,
 store it in the ttrpg profile's `.env` as `FOUNDRY_ADMIN_PASSWORD` and honor
 the choice. The server actually binds ALL interfaces (`lsof -nP -iTCP:30000`
-shows `*:30000`), so it is reachable from LAN and Tailscale — tablets join at
+shows `*:30000`), so it is reachable from LAN and Tailscale, tablets join at
 `http://<tailscale-ip>:30000`. World seats may be deliberately passwordless
 (see `references/world-users-and-admin-auth.md`); on this private tailnet that
 is the user's accepted tradeoff, and the server admin key remains the gate for
@@ -84,4 +84,4 @@ target).
 
 ## No tables
 
-No-tables rule applies to review artifacts too — use lists.
+No-tables rule applies to review artifacts too, use lists.

@@ -21,7 +21,7 @@ installer, and that is a local macOS window, not a chat question.
 
 ## The one rule that would have saved two sessions
 
-**Let the installer state its own requirement. Never model it.**
+Let the installer state its own requirement. Never model it.
 
 Every wrong turn in the 26.7.3 -> 27.0.1 run came from predicting what the installer wanted
 instead of making it say. The installer eventually said "need 1.03 GB more". One number, one
@@ -56,7 +56,7 @@ Save the old URL first. Leave it on the beta catalog at the end if the user trac
 ### 2. Reclaim (do this BEFORE downloading, silently)
 
 Run the discovery commands in the reclaim ladder below, then delete Class A and Class B
-outright — they are invisible to the user. Climb into Class C as needed and mention it
+outright, they are invisible to the user. Climb into Class C as needed and mention it
 afterwards. Only Class D needs a question. Stop as soon as `df` shows ~40 GiB; do not
 over-collect. Never ask permission to delete a cache. The class inventory, the
 never-delete reasons and the measurement traps are owned by
@@ -73,7 +73,7 @@ short `timeout`, and never kill it: the client dying does not stop the `software
 Confirm success by `du -sh "/Applications/Install macOS <Name>.app"` (~17G) and
 `startosinstall --usage` printing its help.
 
-### 4. Hand off to the GUI — the only human step
+### 4. Hand off to the GUI: the only human step
 
 Do NOT run `startosinstall` as root. It cannot authorize (see wall below). Instead:
 
@@ -81,7 +81,7 @@ Do NOT run `startosinstall` as root. It cannot authorize (see wall below). Inste
 open -a "/Applications/Install macOS <Name>.app"
 ```
 
-Then **verify it is actually on screen** before telling the user to look — this is the step that
+Then **verify it is actually on screen** before telling the user to look, this is the step that
 wasted the most of his time:
 
 ```
@@ -90,7 +90,7 @@ osascript -e 'tell application "System Events" to get name of first application 
 
 It must print `InstallAssistant`. Then tell him: a window titled *Install macOS <Name>* is on the
 Mac's display; click Continue, type your password there. Say plainly that a phone/remote user
-cannot answer this dialog — it is local by design.
+cannot answer this dialog, it is local by design.
 
 ### 5. If it says it needs N more GB
 
@@ -113,7 +113,7 @@ not a fault.** Observed: 29.27 GiB free -> 4.77 GiB at 29% complete. Do not inte
 free more, do not report a problem. It reclaims its own staging space afterwards.
 
 Then it reboots on its own. Keep `~/.hermes/cache/scratch/macos27-install-state.txt`
-current — the reboot kills the session.
+current, the reboot kills the session.
 
 ### 7. After reboot
 
@@ -122,13 +122,13 @@ sw_vers
 lsof -nP -iTCP -sTCP:LISTEN | grep -E ':(9119|8787|9377|8430|8420)'
 ```
 
-launchd restores Hermes on its own. Delete the installer app to get 17 GB back — macOS usually
+launchd restores Hermes on its own. Delete the installer app to get 17 GB back, macOS usually
 does it. It has **no rollback value**: it is an upgrade installer and cannot reinstall the old OS.
 
-### 8. Re-apply managed settings — a major upgrade wipes them
+### 8. Re-apply managed settings: a major upgrade wipes them
 
 **`/Library/Managed Preferences/` is recreated by the upgrade.** Its mtime will be minutes after
-the install finished and everything in it is gone — Chrome/Edge policy plists, restrictions, the
+the install finished and everything in it is gone, Chrome/Edge policy plists, restrictions, the
 lot. Do not trust a note that says policies were applied before the upgrade.
 
 ```
@@ -139,7 +139,7 @@ sudo profiles show -type configuration
 Re-apply whatever is missing, and tell the user it went, because they will notice behaviour
 changes (browser AI features coming back) without knowing why.
 
-### 9. Configuration profiles — GUI only, and do not automate the click
+### 9. Configuration profiles: GUI only, and do not automate the click
 
 `sudo profiles install` is removed in macOS 26+:
 
@@ -158,7 +158,7 @@ open "x-apple.systempreferences:com.apple.DeviceManagement-Settings.extension"
 ```
 
 Symptom of the eviction: `file` and `plutil` report `Resource deadlock avoided` even though `search_files (target='files')`
-shows a plausible byte count. Pull it back and the size does not change — only readability does.
+shows a plausible byte count. Pull it back and the size does not change, only readability does.
 
 **Do not try to click Install by coordinates.** The Device Management sheet's buttons are
 custom-drawn with empty `AXTitle`/`AXValue`, so there is no way to tell Install from Cancel.
@@ -169,12 +169,12 @@ review sheet, leave it on screen, and tell the user to click Install and type th
 Read the sheet's contents through AX to confirm what is about to be installed:
 `Are you sure you want to install this device profile?` plus the description and payload list.
 
-## Reclaim ladder — classify, don't memorize
+## Reclaim ladder: classify, don't memorize
 
 App names rot. Updaters change, tools get replaced, versions move. Work by **class of file** and
 rediscover the current members every run. Never carry a hardcoded app list into the next upgrade.
 
-### Step 0 — check for mounted images before trusting `du`
+### Step 0: check for mounted images before trusting `du`
 
 A deleted-but-still-mounted installer `.dmg` pins its full size invisibly: the file is gone from
 Finder and `du` never sees it, but the space is not free. A `diskimage` / `diskimages-helper`
@@ -185,16 +185,16 @@ hdiutil info | grep -E "image-path|/dev/disk"   # what is still attached
 lsof +L1 2>/dev/null | grep -i diskimage        # deleted-but-open files
 ```
 
-Release it by **detaching, not deleting** — `hdiutil detach /dev/diskN` (or `osascript -e 'tell
+Release it by **detaching, not deleting**: `hdiutil detach /dev/diskN` (or `osascript -e 'tell
 application "Finder" to eject disk "…"'`). Nothing is lost and no file needs removing. Re-check
 free space with `df -h /` afterwards; that is the number that changed.
 
-This is the case where the space was never "reclaimed" at all — it was held. The
+This is the case where the space was never "reclaimed" at all, it was held. The
 full space playbook, the class inventory and the measurement traps live in
 `devops/update-storage-reclaim`; this ladder is the upgrade-time shortcut into
 it. That skill is the single source of truth for both update kinds.
 
-### Step 1 — find what is big right now
+### Step 1: find what is big right now
 
 ```
 sudo du -h -d 1 /System/Volumes/Data 2>/dev/null | sort -rh | head -15
@@ -203,9 +203,9 @@ du -h -d 1 ~/Library/Caches 2>/dev/null | sort -rh | head -15
 sudo du -h -d 1 /private/var 2>/dev/null | sort -rh | head -10
 ```
 
-### Step 2 — delete by class
+### Step 2: delete by class
 
-**Class A — always disposable. No discovery needed, no user impact, just do it.**
+Class A, always disposable. No discovery needed, no user impact, just do it.
 
 ```
 sudo rm -f /private/var/vm/sleepimage                    # regenerates on next sleep
@@ -219,12 +219,12 @@ rm -rf ~/.Trash/*
 ```
 
 `com.*.code_sign_clone` is a macOS artifact written whenever *any* browser or signed app updates.
-The glob catches whatever is installed this year — no names required. **Deleting it returns almost
+The glob catches whatever is installed this year, no names required. **Deleting it returns almost
 nothing**: measured 2026-12-15, 46 clones read as 67 GB by `du` and removing them freed 0.55 MiB
 per clone, because the blocks are APFS clones shared with the running app. Remove them for
 tidiness, never for the number, and leave alone the clone the running app holds open.
 
-**Class B — package and build caches. Discover, then delete anything over ~100 MB.**
+Class B, package and build caches. Discover, then delete anything over ~100 MB.
 
 ```
 du -sh ~/.hermes/cache/* ~/.npm/_cacache ~/.cache/* ~/.cargo/registry/cache \
@@ -233,10 +233,10 @@ du -sh ~/.hermes/cache/* ~/.npm/_cacache ~/.cache/* ~/.cargo/registry/cache \
        2>/dev/null | sort -rh
 ```
 
-Cost is re-download time only. Installed packages survive — npm and pnpm stores are
+Cost is re-download time only. Installed packages survive, npm and pnpm stores are
 content-addressed and hardlinked, so existing `node_modules` keep working after the store goes.
 
-**Class C — big things under `~/Library/Caches`. These are re-downloadable artifacts.**
+Class C, big things under `~/Library/Caches`. These are re-downloadable artifacts.
 
 ```
 du -sh ~/Library/Caches/* 2>/dev/null | sort -rh | head -10
@@ -246,20 +246,20 @@ Large entries here are browser bundles, updater payloads (`*ShipIt*` is one vend
 not the only one), Electron caches, font and geo caches. Deleting one costs a re-download on
 next use, not data. Do it and mention it afterwards; do not ask first.
 
-**Class D — real data or live services. Ask, or offload instead of delete.**
+Class D, real data or live services. Ask, or offload instead of delete.
 
 - anything under `~/Library/Messages`, `~/Library/Photos`, or the Voice Memos group container
-  (iCloud-backed — offload, never delete)
+  (iCloud-backed, offload, never delete)
 - `/Library/Developer` (Xcode components)
 - anything you cannot confidently classify
 
-### Step 3 — verify and stop
+### Step 3: verify and stop
 
 ```
 df -k /System/Volumes/Data | tail -1 | awk '{printf "%.2f GiB free\n", $4/1048576}'
 ```
 
-Stop at ~40 GiB. Do not over-collect "just in case" — every extra GiB has a cost somewhere.
+Stop at ~40 GiB. Do not over-collect "just in case" every extra GiB has a cost somewhere.
 
 ### Worked example, 2026-11, 108 GB M1 Air
 
@@ -267,20 +267,20 @@ Sizes will differ next time; the classes will not. sleepimage 2.0 · pnpm store 
 Chrome clone 1.4 · Brave clone 0.57 · updater caches 0.93 · update payload 0.2 ·
 electron/Firefox/Geo 0.23 · browser bundle 2.4 → about 9.4 GiB reclaimed from a 34 GiB baseline.
 
-**Never touch — paths, not app names:** `~/case-support-docs` `~/ttrpg_gm` `~/workspace` Documents
+**Never touch, paths, not app names:** `~/ssdi_case` `~/ttrpg_gm` `~/workspace` Documents
 Desktop, `~/.hermes/{config,skills,plugins,profiles,installs,sessions,cron}`,
 `~/.hermes/hermes-agent/{node_modules,venv,apps}`, Messages, Voice Memos, Photos.
-`~/.hermes/installs/*` — check `.leases`; if touched today it is live, leave it alone.
+`~/.hermes/installs/*` check `.leases`; if touched today it is live, leave it alone.
 
-**Not reclaimable, do not waste time:**
-- `/System/Volumes/Preboot` — restricted; a completed update clears it by itself
-- APFS metadata — `du` totals 40 GiB while the volume reports 59 GiB used. That ~19 GiB gap is
+Not reclaimable, do not waste time:
+- `/System/Volumes/Preboot` restricted; a completed update clears it by itself
+- APFS metadata: `du` totals 40 GiB while the volume reports 59 GiB used. That ~19 GiB gap is
   not freeable space. **Never quote `du` as reclaimable.**
-- Local snapshots — check `tmutil listlocalsnapshots /`; usually none.
+- Local snapshots: check `tmutil listlocalsnapshots /`; usually none.
 
-**Apple Intelligence — worth removing, but do not oversell it.**
+Apple Intelligence, worth removing, but do not oversell it.
 Measure before promising anything. On this Mac `/System/Library/AssetsV2` totals ~3.6 GiB and
-`com_apple_MobileAsset_UAF_FM_GenerativeModels` is **empty** — the generative models were never
+`com_apple_MobileAsset_UAF_FM_GenerativeModels` is **empty**, the generative models were never
 installed because the removal profile was never approved. The bulk is Siri, not AI:
 `UAF_Siri_Understanding` 1.3 GB, `LinguisticData` 529 MB, `UAF_Siri_TextToSpeech` 445 MB,
 `UAF_Speech_AutomaticSpeechRecognition` 408 MB. Realistic reclaim is **~1.3-2.2 GiB, not 9.**
@@ -288,7 +288,7 @@ The user was told "lots of gigabytes" once and that was wrong; correct it with t
 
 Removal is a signed configuration profile, not a delete: approve
 `~/Desktop/RemoveMacAI-Profile.mobileconfig` in System Settings > General > Device Management,
-then let it remove the UAF assets. The Desktop is iCloud-managed and evicts files — if the
+then let it remove the UAF assets. The Desktop is iCloud-managed and evicts files, if the
 profile reads `dataless`, pull it back with `brctl download <path>` before handing it over.
 A major upgrade may reinstall the assets, so do this **after** the upgrade, not before.
 
@@ -308,16 +308,16 @@ the GUI dialog in step 4.
 
 Flags (`--agreement accepted` does **not** exist; it is `--agreetolicense`):
 `--agreetolicense`, `--rebootdelay <s, max 300>`, `--forcequitapps`, `--user`, `--passprompt`,
-`--stdinpass`, `--usage`. Never `--eraseinstall` — that wipes the disk.
+`--stdinpass`, `--usage`. Never `--eraseinstall` that wipes the disk.
 
 ## What went wrong last time (do not repeat)
 
 1. **Invented a 45 GiB hard gate and stalled.** The number was roughly right as a *pre-download*
    target, but I treated it as a reason to stop and ask instead of a reason to reclaim more.
    Reclaiming is silent and reversible; asking costs the user a round trip and his patience.
-2. **Carried `softwareupdate`'s 38.47 GB OTA staging figure as if it were `startosinstall`'s.**
+2. Carried `softwareupdate`'s 38.47 GB OTA staging figure as if it were `startosinstall`'s.
    They are different mechanisms. The OTA gate never applied to the full-installer path.
-3. **Ran `startosinstall` as root and got the auth error — twice across two sessions.** Read
+3. **Ran `startosinstall` as root and got the auth error: twice across two sessions.** Read
    the wall section before ever typing that command.
 4. **Offered the user a three-option menu about how to hand over his password.** He was furious.
    The GUI makes the question unnecessary; never surface a menu for something you can just do.
@@ -338,4 +338,4 @@ Flags (`--agreement accepted` does **not** exist; it is `--agreetolicense`):
   the `CatalogURL` preference directly.
 - Killing the `softwareupdate` client does not stop the `softwareupdated` daemon.
 - If no `SeedProgram` key exists in `com.apple.SoftwareUpdate`, OS-level beta enrollment is
-  absent — the beta track was driven purely by the pinned CatalogURL.
+  absent, the beta track was driven purely by the pinned CatalogURL.

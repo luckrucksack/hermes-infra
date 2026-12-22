@@ -107,17 +107,6 @@ a world id or a campaign name into this skill.
   while Foundry is stopped *is* the backup. The journals live in that dir, so
   it is now the only copy of every NPC sheet.
 
-## Retired (do not resurrect)
-
-- Six `npc-*` Hermes profiles — deleted 2026-10-11 (the export tarballs were
-  deleted too, once the retirement was settled); nothing to restore.
-- `bot/npc-maker/` and the caret voice-marker convention — deleted.
-- Repo-side dossiers (`campaigns/*/npcs/`), the push script, and the file
-  template — deleted the same day; the world is the single home.
-- The machinery of that era — `message_agent` delegation, "Bot Chat"
-  reachability, model re-pins — is moot. History:
-  `docs/archive/npc-bot-base-structure-v2-2026-10-09.md` (carries a superseded banner).
-
 ## Related
 
 - `foundry-vtt-gm-operations` — the world/bridge side (tool set, the shell

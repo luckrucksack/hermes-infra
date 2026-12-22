@@ -1,4 +1,4 @@
-# Foundry v14 licence — signature flow & hostname binding
+# Foundry v14 licence: signature flow & hostname binding
 
 Depth behind the Licence section of SKILL.md. Verified against Foundry
 v14.365 on macOS (launchd service, port 30000).
@@ -37,14 +37,14 @@ The stored signature verifies over exactly `{host, license, version}` where
 = `os.hostname()` unless a serviceKey is set). A macOS hostname change
 silently breaks an otherwise-valid licence: the log shows `Software license
 verification failed` (NOT "requires signature"), the world won't load, and
-foundryvtt.com remains reachable — so network is the wrong place to look.
+foundryvtt.com remains reachable, so network is the wrong place to look.
 
 Diagnose: compare `hostname` / `socket.gethostname()` against the `host`
 field in `Config/license.json`. Mismatch = the binding broke, not the key.
-(This exact case: licence signed for `my-host.lan`, machine now
-`My-MacBook-Air.local`.)
+(This exact case: licence signed for `chriss-air.lan`, machine now
+`Chriss-MacBook-Air.local`.)
 
-## Fix — re-sign via Foundry's own licence API
+## Fix: re-sign via Foundry's own licence API
 
 No browser, no server-side flow. The URL and API key are public constants in
 the installed bundle; the body is exactly what `License.sign()` sends:
@@ -61,14 +61,14 @@ curl -s -X POST https://api.foundryvtt.com/_api/license/sign/ \
 #   confirm /api/status shows active:true + the world.
 ```
 
-The `version` in the payload is the bundle's `EULA_VERSION` constant — read
+The `version` in the payload is the bundle's `EULA_VERSION` constant, read
 it from `dist/core/license.mjs` rather than hardcoding. Any future rename
 breaks the licence again: after a macOS rename, expect to re-run this.
 
 ## Verify
 
 - `Config/license.json` now holds `host`, `license`, `version`, `signature`.
-- Restart the service, then `curl -s http://127.0.0.1:30000/api/status` —
+- Restart the service, then `curl -s http://127.0.0.1:30000/api/status`
   `{"active":true,...,"world":"deltagreen",...}`.
 - `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:30000/` must NOT
   redirect to `/license` (302 → `/join` or `/game` is healthy).

@@ -32,12 +32,12 @@ Load when:
 
 User had PAL (an iPhone chat app) configured to connect to Hermes via the API server's OpenAI-compatible endpoint (`http://192.168.86.82:8642/v1/chat/completions`). It stopped working. Over 396 messages and 2 days, we:
 
-1. Didn't know what PAL was at first — wasted turns searching for "pzl" as a gateway platform
+1. Didn't know what PAL was at first: wasted turns searching for "pzl" as a gateway platform
 2. Got stuck in an iPhone Mirroring + cua-driver rabbit hole trying to see PAL's UI
 3. Kept tweaking settings (Host vs Endpoint mode, http:// prefix) without fixing the real problem
-4. Identified the likely root cause (iPhone can't reach Mac's IP — Wi-Fi client isolation) but NEVER executed a fix
+4. Identified the likely root cause (iPhone can't reach Mac's IP: Wi-Fi client isolation) but NEVER executed a fix
 5. Proposed workarounds (Cloudflare tunnel, Telegram) but didn't actually set any up
-6. User has a hand tremor — kept asking them to do precise UI interactions
+6. User has a hand tremor: kept asking them to do precise UI interactions
 
 **Root cause:** Network connectivity between iPhone and Mac. The API server was running fine. The iPhone simply couldn't reach the Mac's LAN IP.
 
@@ -56,7 +56,7 @@ ASK (in this order):
 3. "What error do you see when you try to send a message?"
 ```
 
-**Key insight:** If the app isn't in `hermes gateway setup`'s platform list, it's almost certainly connecting through the API server (port 8642 by default). Treat it as an API server connectivity problem, NOT a gateway platform problem.
+**Key insight:** An app missing from `hermes gateway setup`'s platform list is almost certainly connecting through the API server (port 8642 by default). Treat it as an API server connectivity problem, NOT a gateway platform problem.
 
 ### Phase 2: Diagnose the API Server (1-2 turns)
 
@@ -89,18 +89,18 @@ lsof -i :8642 | grep LISTEN
 ```
 
 Common causes of "can't reach Mac's IP":
-- **Wi-Fi client isolation (AP isolation)** — most common. Router prevents LAN device-to-device communication
+- Wi-Fi client isolation (AP isolation): most common. Router prevents LAN device-to-device communication
 - **macOS firewall** blocking incoming connections on port 8642
-- **Different subnets/VLANs**
-- **iPhone on cellular, not WiFi**
+- Different subnets/VLANs
+- iPhone on cellular, not WiFi
 
 ### Phase 4: EXECUTE a Workaround (not just list them)
 
-**CRITICAL: Do NOT just propose workarounds. PICK ONE AND EXECUTE IT.**
+CRITICAL: Do NOT just propose workarounds. PICK ONE AND EXECUTE IT.
 
 Options, in order of reliability:
 
-**A) Cloudflare Tunnel (best for persistent public access):**
+A) Cloudflare Tunnel (best for persistent public access):
 ```bash
 # Install cloudflared if not present
 brew install cloudflared
@@ -123,7 +123,7 @@ curl -s --max-time 10 -X POST https://xxx.trycloudflare.com/v1/chat/completions 
   -d '{"model":"hermes-agent","messages":[{"role":"user","content":"hi"}],"max_tokens":5}'
 ```
 
-**To restart an expired tunnel:**
+To restart an expired tunnel:
 ```bash
 # Kill the old process
 pkill cloudflared
@@ -134,21 +134,21 @@ sleep 5
 # The new URL will be in the format https://<random>-words.trycloudflare.com
 ```
 
-**Caveat:** trycloudflare.com tunnels mangle SSE (Server-Sent Events) — `event:hermes.tool.progress` messages leak as raw text in API server mode. Streaming chat works but tool progress updates will be garbled. For a cleaner experience use ngrok or switch to a gateway platform (Telegram, Discord).
+**Caveat:** trycloudflare.com tunnels mangle SSE (Server-Sent Events): `event:hermes.tool.progress` messages leak as raw text in API server mode. Streaming chat works but tool progress updates will be garbled. For a cleaner experience use ngrok or switch to a gateway platform (Telegram, Discord).
 
-**B) ngrok (quick alternative):**
+B) ngrok (quick alternative):
 ```bash
 brew install ngrok
 ngrok http 8642
 ```
 
-**C) Use an existing gateway platform:**
+C) Use an existing gateway platform:
 Check what's already connected: `hermes gateway status` or check `~/.hermes/logs/gateway.log`
 If Telegram/Discord/etc. is working, suggest using that instead of PAL.
 
 **Discord setup:** See `references/discord-gateway-setup.md` for full instructions including bot token config, Message Content Intent requirement, reusing existing bots from other frameworks, and common 401/silent-bot fixes.
 
-**D) Check if it's actually a firewall issue:**
+D) Check if it's actually a firewall issue:
 ```bash
 # Check macOS firewall status
 sudo /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate
@@ -166,19 +166,19 @@ After executing a fix, verify end-to-end:
 
 ## Conduit / app client: chat "stuck" with no reply
 
-Symptom: the phone app sends a message and nothing comes back, no error shown. The link looks fine (app_seen_at fresh), so it reads like the agent is wedged — it isn't.
+Symptom: the phone app sends a message and nothing comes back, no error shown. The link looks fine (app_seen_at fresh), so it reads like the agent is wedged, it isn't.
 
 Diagnose in `~/.hermes/logs/agent.log`:
 ```
 grep -E 'tui_gateway.(ws|server)' ~/.hermes/logs/agent.log | tail -20
 ```
-Signature: `ws closed peer=<tailscale-ip> ... detached_sessions=1` followed by `session-scoped RPC rejected: method=prompt.submit session_id='<ui-id>' not in memory (detached/reaped runtime; client should resume the stored session)`. Each ws connection has its own in-memory ui-session registry; a reconnect (code 1005 = app backgrounded/network blip) detaches the runtime, the reaper drops it, and the client keeps submitting into the dead handle instead of resuming. Sends die silently — nothing reaches the agent.
+Signature: `ws closed peer=<tailscale-ip> ... detached_sessions=1` followed by `session-scoped RPC rejected: method=prompt.submit session_id='<ui-id>' not in memory (detached/reaped runtime; client should resume the stored session)`. Each ws connection has its own in-memory ui-session registry; a reconnect (code 1005 = app backgrounded/network blip) detaches the runtime, the reaper drops it, and the client keeps submitting into the dead handle instead of resuming. Sends die silently, nothing reaches the agent.
 
 Fix, in order:
 1. In the app: leave the chat and reopen it (forces `session.resume`), or force-quit and relaunch Conduit. This clears it in practice.
 2. Only if the rejection repeats after a fresh resume, bounce the gateway (`hermes-restart`).
 
-Do NOT diagnose this as a model/gateway hang: check the rejected-RPC line first — a completed turn plus rejected submits means client-side stale handle, not a wedged turn.
+Do NOT diagnose this as a model/gateway hang: check the rejected-RPC line first, a completed turn plus rejected submits means client-side stale handle, not a wedged turn.
 
 ## Conduit / app client: the phone freezes and needs a force-quit
 
@@ -187,14 +187,14 @@ will look healthy and it usually is: turns finish (`tui turn finished ...
 status=complete`), there are no sqlite/disk/OOM errors, and the phone's socket
 closes with `client_disconnect(code=1005)` every few minutes, each close
 leaving `detached_sessions=N` behind. 1005 means the client vanished without a
-close frame — that is the force-quit or an iOS suspension, i.e. the effect of
+close frame, that is the force-quit or an iOS suspension, i.e. the effect of
 the freeze, never its cause.
 
 Host-side contributors that ARE provable, and worth naming:
 - `session.context_breakdown` (tui_gateway/methods_session.py) takes the
   session's `history_lock` and builds the whole prompt context. While a turn
   runs it cannot answer, so the app's Context sheet spins for the length of
-  that turn — minutes in a big chat. A `ws response send failed ...
+  that turn, minutes in a big chat. A `ws response send failed ...
   method=session.context_breakdown` line means the request arrived and the
   socket died before the answer could go out.
 - A chat that is mostly compacted rows (query `select count(*) from messages
@@ -205,8 +205,8 @@ App-side, and the only way to actually diagnose a freeze: Conduit posts a
 MetricKit freeze diagnostic to the developer's relay (`POST /v1/crash-reports`
 on the relay, `push.milim.dev` by default), and the user can send a chat trace
 on its own from **Settings > Connection > Diagnostics & logs** (kind `chat`).
-The trace records row counts, sizes, offsets and what moved the chat — never
-message text — and names the mode: `jump`, `stall`, `storm`, `rebuild`,
+The trace records row counts, sizes, offsets and what moved the chat, never
+message text, and names the mode: `jump`, `stall`, `storm`, `rebuild`,
 `blank`, `manual`. Ask for that trace; do not conclude "app bug" or "gateway
 bug" from the host's logs alone. A receipt that the gateway is healthy is not
 evidence about why the screen stopped drawing.
@@ -215,7 +215,7 @@ evidence about why the screen stopped drawing.
 
 1. **DO NOT use iPhone Mirroring + cua-driver to debug an iPhone app's settings.** iPhone Mirroring is a pixel stream with no accessibility tree. Cua-driver can't click on elements inside it. This is a time sink that goes nowhere.
 
-2. **Bad instructions, not bad user input.** If the user follows your directions and it still fails, the URL/value/command you gave them is wrong — not their typing or motor abilities. Test the URL yourself locally before asking them to retype it. If it works for you and fails for them, the problem is the delivery channel (use clipboard sync, URL shortener, or a different approach entirely). Do NOT blame the user's tremor or typing — the failure was your instruction, not their execution.
+2. **Bad instructions, not bad user input.** If the user follows your directions and it still fails, the URL/value/command you gave them is wrong, not their typing or motor abilities. Test the URL yourself locally before asking them to retype it. If it works for you and fails for them, the problem is the delivery channel (use clipboard sync, URL shortener, or a different approach entirely). Do NOT blame the user's tremor or typing, the failure was your instruction, not their execution.
 
 3. **DO NOT toggle between Host/Endpoint/URL-format settings when the real problem is network connectivity.** If `curl localhost:8642/health` works but the remote device can't reach it, no amount of URL format tweaking will help.
 
@@ -227,19 +227,19 @@ evidence about why the screen stopped drawing.
 
 This is the meta-rule that prevents all the anti-patterns above. When troubleshooting hits a wall:
 
-**Triggers — any one of these means STOP:**
+Triggers, any one of these means STOP:
 - 10+ turns with no concrete progress
 - You've tried the same tool/approach 3+ times and it keeps failing
 - The user is visibly frustrated (swearing, short responses, "fucked up")
 - You're proposing solutions instead of executing them
 - The user types something puzzling or unexpected given the context
 
-**When triggered:**
+When triggered:
 1. **Say it out loud.** "We've been going in circles. Let me step back."
 2. **Separate KNOWN from GUESSED.** List confirmed facts vs untested assumptions.
-3. **Abandon the failing approach.** If cua-driver/iOS Mirroring isn't working after 2-3 tries, it's not going to start working on try 4.
-4. **Pick a fundamentally different angle.** Not a variant of the same thing — a genuinely different approach.
-5. **If the user said something puzzling, ASK.** "What did you mean by X?" — don't guess when the context is ambiguous.
+3. **Abandon the failing approach.** If cua-driver or iOS Mirroring fails 2-3 tries in a row, a fourth will not start it working.
+4. **Pick a fundamentally different angle.** Not a variant of the same thing: a genuinely different approach.
+5. **If the user said something puzzling, ASK.** "What did you mean by X?" don't guess when the context is ambiguous.
 6. **Execute, don't propose.** The next message should contain a tool call, not another list of options.
 
 ## Quick Reference: API Server Config
@@ -247,10 +247,10 @@ This is the meta-rule that prevents all the anti-patterns above. When troublesho
 The Hermes API server provides an OpenAI-compatible endpoint:
 
 - **Default port:** 8642
-- **Health check:** `GET /health`
-- **Chat endpoint:** `POST /v1/chat/completions`
+- Health check: `GET /health`
+- Chat endpoint: `POST /v1/chat/completions`
 - **API key:** Found in gateway logs or `~/.hermes/.env` as `API_SERVER_KEY`
-- **Model name to use in client:** `hermes-agent`
+- Model name to use in client: `hermes-agent`
 
 Client apps should be configured as an OpenAI-compatible "Custom Provider" with:
 - Base URL: `http://<mac-ip>:8642` (or the tunnel URL)

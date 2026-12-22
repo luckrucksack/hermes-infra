@@ -3,7 +3,7 @@
 Written 2026-12-21. Supersedes `~/ttrpg_gm/docs/archive/migration-mini-pc-2026-11-18.md`,
 which was built on a machine that does not exist.
 
-**DECIDED by the owner, 2026-12-21 — do not re-litigate.** *"We will leave all TTRPG stuff on this
+**DECIDED by Chris, 2026-12-21 — do not re-litigate.** *"We will leave all TTRPG stuff on this
 Mac. We will put everything else on the b100. The reason for that is that will be the music box
 and will have lots of MP3s."* So: the TTRPG stack (Foundry, the GM bot, the TTRPG profiles and
 their memory store) stays on this Mac. The B100 takes everything else, and it is also the music
@@ -11,7 +11,7 @@ box — it holds and serves the MP3 library. Section 2 below records the evidenc
 Foundry's host, because it is worth knowing; the decision is already made and the evidence does
 not change it.
 
-Authority for the hardware, in order: the owner's own words ("It's a Bosgame b100",
+Authority for the hardware, in order: Chris's own words ("It's a Bosgame b100",
 2026-12-21), then the BOSGAME product page, then a retailer spec sheet. Everything the
 November plan said about a "Bmax B1 Pro / Celeron N4000 / 8 GB / 128 GB eMMC" was a guess
 written down as fact on 2026-11-19 and repeated for a month.
@@ -66,7 +66,7 @@ product page confirms it). `free -h`, `lsblk -d -o NAME,SIZE,ROTA`, `lshw -C cpu
 
 ---
 
-## 2 · The split the owner asked for
+## 2 · The split Chris asked for
 
 His words, 2026-12-21: *"I think I want to keep the TTRPG stuff on the Mac and move everything
 else to the b100. The main reason is using the Mac, iPad, and iPhone together with the VTT."*
@@ -146,7 +146,7 @@ Two hard constraints apply either way:
 
 ### Verdict on the TTRPG half — decided
 
-the owner's conclusion (keep the TTRPG stack on the Mac) does **not** follow from his original
+Chris's conclusion (keep the TTRPG stack on the Mac) does **not** follow from his original
 reason, and the server-side evidence pointed the other way. He made the call anyway on
 2026-12-21, with a better reason: the B100 is the music box and will hold a large MP3 library.
 That is a storage decision rather than a latency one, and it settles the placement regardless of
@@ -171,7 +171,7 @@ and the other profiles, which is where the real relief on an 8 GB machine comes 
   tokens; never two hosts on the same tokens.
 - **Dashboard (:9119)** — a web surface over a PTY; follows whichever gateway serves his bots.
 - **WebUI / Hermex (:8787)** — same; the iPhone reaches it over Tailscale either way.
-- **TencentDB memory stores (:8420 default, :8421 ttrpg, :8422 case-support)** — Node + tsx, portable.
+- **TencentDB memory stores (:8420 default, :8421 ttrpg, :8422 ssdi)** — Node + tsx, portable.
   A store belongs to its profile, so it moves with its profile and not separately. Note that the
   store on :8421 is the TTRPG one and therefore follows whatever the TTRPG decision is.
 - **LLM router (:8430)** — Python fallback router for memory extraction; portable.
@@ -252,7 +252,7 @@ Not yet run — the box is not on the LAN or the tailnet. Order matters: OS, the
 the VPN, then Hermes, then the tenants.
 
 **Measured 2026-12-21, so nobody re-does it:** a full ping sweep of `192.168.0.1-254` from the
-Mac returned four hosts — `.1` (router, UPnP "Linux/5.15.77-cougarmountain"), `.143` (the owner's
+Mac returned four hosts — `.1` (router, UPnP "Linux/5.15.77-cougarmountain"), `.143` (Chris's
 iPhone), `.159` (Roku), `.166` (this Mac's own `en0`, proven by `route -n get` → `lo0`, LOCAL).
 SSDP found only the router and the Roku. The tailnet has one peer, the phone. Nothing on the
 Mac's `en3`/`en4`. A N100 with a fresh Ubuntu answers ICMP by default, so absence from that
@@ -268,18 +268,18 @@ sweep is evidence, not a blind spot. The box has never been on this network.
    mode. Correct this document if the SKU differs.
 4. **Tailscale, and make it the tailnet's exit node.** This is the "VPN" half of the mission.
    `tailscale up --advertise-exit-node --advertise-routes=<lan-cidr>` and approve both in the
-   admin console. The tailnet currently has one peer, the owner's phone; the B100 becomes the second
+   admin console. The tailnet currently has one peer, Chris's phone; the B100 becomes the second
    and the first always-on one. Do not enable exit-node use until the Mac has been tested
    against it, because an exit node that goes down takes the Mac's internet with it.
 5. **Firewall.** Allow 22, 8642, 8787, 9119, 30000 and the memory-store ports on the tailnet
    interface only. Nothing on the public interface.
-6. **Install Hermes, then this repo, then the bots.** the owner asked for a clone of the whole
+6. **Install Hermes, then this repo, then the bots.** Chris asked for a clone of the whole
    Hermes — custom layer included — rather than a bare install, so the order is: the official
    installer for the runtime, `provision.sh --apply` from `hermes-infra` for everything we
    wrote, and only then the profiles. `provision.sh` prints its plan and touches nothing until
    given `--apply`; it refuses a non-Linux host and a non-Debian distro.
    Profiles move one at a time: `hermes profile export <name>` on the Mac, import on the B100,
-   then rewrite every absolute `$HOME` path to `/home/chriscoon` — the MCP server
+   then rewrite every absolute `/Users/chriscoon` path to `/home/chriscoon` — the MCP server
    command, the bridge working directory and the external skills directory all carry absolute
    paths and fail silently if missed. Stop that profile's gateway on the Mac in the same step,
    never after.
@@ -321,7 +321,7 @@ Not carried, and each is a deliberate exclusion rather than an oversight:
 
 Before a clone, run `python3 mirror-to-infra.py --dry-run`; if it reports files that would
 change, run it for real and push. A clone taken from a stale mirror is missing whatever was
-written since the last push, which is exactly the custom layer the owner asked to keep.
+written since the last push, which is exactly the custom layer Chris asked to keep.
 
 ### Rollback
 

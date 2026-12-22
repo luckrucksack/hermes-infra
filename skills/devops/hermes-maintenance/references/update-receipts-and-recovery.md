@@ -29,7 +29,7 @@ believing either verdict: `git log -1` (new revision), `_config_version` in conf
 An update can also leave the gateway on OLD code -- `hermes config get` will say "Run
 `hermes update` or `hermes gateway restart`". Restart is the last step, always.
 
-**An update run INSIDE a gateway session self-restarts it — do not double-restart.**
+An update run INSIDE a gateway session self-restarts it, do not double-restart.
 When `hermes update` is invoked from within a gateway process tree, it signals that
 gateway to restart and drain itself at turn end (avoids the cron-update deadlock),
 so the receipt's `Update follow-up 'gateway_restart' did not finish` warning and
@@ -55,7 +55,7 @@ logged "Updated gateway launchd service definition"). Surfaced output:
   (`agent/chat_completion_helpers.py`, `env_int(..., 5)`) and `HERMES_CRON_TIMEOUT`
   (`tools/cronjob_tools.py`, default 600s inactivity) have NO config key -- `.env` is the
   only durable home. A cron/child run inherits the gateway's env, so this covers cron too.
-- **Knobs with a config surface beat env vars:** `providers.<id>.stale_timeout_seconds`
+- Knobs with a config surface beat env vars: `providers.<id>.stale_timeout_seconds`
   sits in config.yaml and survived the same update untouched.
 - Verify after EVERY update: `plutil -p ~/Library/LaunchAgents/ai.hermes.gateway.plist |
   grep -A6 EnvironmentVariables` plus `grep <VAR> ~/.hermes/.env`.
@@ -68,7 +68,7 @@ plugin: `hermes plugins install <name>` **and** `hermes plugins enable <name>` (
 leaves it inert), then restart. Process the doctor's issue list every update; a dropped
 behaviour is invisible in normal use.
 
-### Stale completion markers — the "could not be finished automatically" fix
+### Stale completion markers: the "could not be finished automatically" fix
 
 **Symptom:** every `hermes` command prints `hermes: a source update could
 not be finished automatically (N attempts); run \`hermes update\` from a
@@ -81,25 +81,25 @@ mechanism in `hermes_cli/venv_sync.py::_prepare_source_relaunch` checks
 two state marker files in `~/.hermes/installs/<hash>/` (`install_state_dir`
 from `pm.environments`):
 
-- `source-completion-pending` — content: "source update tail not finished"
-- `source-completion-attempts` — content: retry count (6 = max attempts)
+- `source-completion-pending` content: "source update tail not finished"
+- `source-completion-attempts` content: retry count (6 = max attempts)
 
 When the counter hits `COMPLETION_RETRY_MAX_ATTEMPTS` (6), it stops
 retrying and prints the warning on every invocation. The markers are not
 cleared by a successful update run because the tail never executed.
 
-**Detection:**
+Detection:
 ```bash
 cd ~/.hermes/hermes-agent && git log -1 --oneline   # confirm code is already current
 find ~/.hermes/installs -name "source-completion-pending" -o -name "source-completion-attempts"
 ```
 
-**Fix:** remove both marker files — this is state cleanup, not a restart:
+**Fix:** remove both marker files, this is state cleanup, not a restart:
 ```bash
 rm -v ~/.hermes/installs/<hash>/source-completion-pending ~/.hermes/installs/<hash>/source-completion-attempts
 ```
 
-**Pitfall:** do not run `hermes update` again — the code is already at the
+**Pitfall:** do not run `hermes update` again, the code is already at the
 target version and retrying it is what failed 6 times. The fix is deleting
 the stale markers, not re-running the update.
 

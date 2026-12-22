@@ -35,9 +35,9 @@ Keep context small. Drop stale, keep task state.
 
 ## When
 - Long session (>20 turns), big file dumps, repeated similar output.
-- Before calling an expensive model — shrink first.
+- Before calling an expensive model: shrink first.
 
 ## Gotchas
 - Don't trim the user's latest instruction.
-- Keep ground truth (file paths, IDs) — summarize derivations only.
+- Keep ground truth (file paths, IDs): summarize derivations only.
 - If unsure what's stale, ask once. Don't guess-drop critical state.

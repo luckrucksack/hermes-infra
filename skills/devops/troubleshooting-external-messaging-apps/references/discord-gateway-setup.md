@@ -12,7 +12,7 @@
 
 Two files need updating:
 
-**`~/.hermes/.env`:**
+`~/.hermes/.env`:
 ```
 DISCORD_BOT_TOKEN=<your-token-here>
 DISCORD_ALLOWED_USERS=<discord-user-id>
@@ -39,10 +39,10 @@ hermes gateway status
 
 ## Reusing an Existing Bot
 
-The same Discord bot token works across multiple agent frameworks (OpenClaw, Hermes, etc.). No need to create a new bot — just use the same token. Key caveats:
+The same Discord bot token works across multiple agent frameworks (OpenClaw, Hermes, etc.). No need to create a new bot, just use the same token. Key caveats:
 - Only one framework should be active at a time, or they'll fight over messages
-- If you get constant 401 errors, the token is expired — reset it in the Developer Portal
-- Hermes comments out invalid tokens in `.env` with an explanation — don't just uncomment, replace with a valid token
+- If you get constant 401 errors, the token is expired: reset it in the Developer Portal
+- Hermes comments out invalid tokens in `.env` with an explanation: don't just uncomment, replace with a valid token
 
 ## Common Issues
 
@@ -59,7 +59,7 @@ The same Discord bot token works across multiple agent frameworks (OpenClaw, Her
 
 - **App ID / Public Key ≠ Bot Token.** The Developer Portal shows the Application ID and Public Key prominently on the General Information page. Neither is the bot token. The token is only visible on the Bot tab under "Reset Token" and looks like `MT...` (three dot-separated base64 segments).
 - **Gateway restart from inside.** `hermes gateway restart` is blocked when issued from inside the gateway process (e.g., via the terminal tool). Run it from a standalone terminal.
-- **Old comments in .env.** Hermes comments out invalid tokens with an explanation like `# DISCORD_BOT_TOKEN=`. Don't just uncomment — replace with the new token. Also uncomment `DISCORD_ALLOWED_USERS`.
+- **Old comments in .env.** Hermes comments out invalid tokens with an explanation like `# DISCORD_BOT_TOKEN=`. Don't just uncomment: replace with the new token. Also uncomment `DISCORD_ALLOWED_USERS`.
 
 ## Hermes Config Reference
 
@@ -81,5 +81,5 @@ discord:
 
 If switching to Discord because PAL (or another API-server-based app) can't connect:
 1. The API server tunnel approach (Cloudflare/ngrok) is still valid for PAL
-2. Discord bypasses the API server entirely — it's a first-class gateway platform
+2. Discord bypasses the API server entirely: it's a first-class gateway platform
 3. Trade-off: Discord = more reliable, PAL/API = more private (your own server)

@@ -33,8 +33,8 @@ The standard is code a senior engineer would sign off on: names that say what th
 paths that fail loud and carry the reason, no dead scaffolding, no commented-out alternatives, no
 placeholder that ships. The model running does not set the standard; the source does.
 
-Repo-scale work goes to a coding agent rather than through many hand edits — OpenCode for a headless
-repo-scale change, Antigravity (`agy`) for a heavy build — with a self-contained brief, and its diff
+Repo-scale work goes to a coding agent rather than through many hand edits, OpenCode for a headless
+repo-scale change, Antigravity (`agy`) for a heavy build, with a self-contained brief, and its diff
 is read here before it is believed, because its summary is a self-report. Small, clear-spec or
 conversation-dependent edits stay in session.
 
@@ -43,11 +43,11 @@ conversation-dependent edits stay in session.
 A comment earns its place by carrying what the code cannot show: a contract that spans files, a why
 that is nowhere in the diff, a constraint that is not visible from the line. A comment narrating the
 next three lines is a cost the reader pays, and a repository dense with them reads as machine-written
-to anyone who reviews code for a living — the same read as a pile of markdown files beside the code.
+to anyone who reviews code for a living, the same read as a pile of markdown files beside the code.
 The standard, set 2026-12-19: **no comments in any repo unless absolutely necessary; markdown sprawl
 counts the same way.**
 
-Two shapes are flagged. The comment that explains why a shortcut is acceptable — it does not bound
+Two shapes are flagged. The comment that explains why a shortcut is acceptable, it does not bound
 the shortcut, it records that nobody has, so either do the fix or track the debt where a machine can
 find it (an issue number, an owner handle, a date). And the comment that restates the line under it,
 which is the shape that makes a repo look generated. What stays is the cross-file trace: the thing a
@@ -63,12 +63,12 @@ The AST gate refuses a handler whose body is only `pass`, `continue` or `break`.
 **returns** a value is the permitted form, which means a handler that returns a *fabricated* value
 passes the gate while doing the thing the gate exists to stop. Measured 2026-12-18: a score parser
 did `except (TypeError, ValueError): return 3`, so a card whose axis nobody could read was written
-with a middle score on it — a number presented as read and invented instead. The gate was clean.
+with a middle score on it, a number presented as read and invented instead. The gate was clean.
 
 The gate can see the shape of the handler; only the author can see whether the returned value is
 one the code read or one it made up. So when a handler returns instead of raising, the question is
 what the caller will do with that value: a default that means "we could not tell" must be a value
-the caller is forced to handle — `None`, an absent key, a type the happy path cannot consume — and
+the caller is forced to handle: `None`, an absent key, a type the happy path cannot consume, and
 never a plausible member of the domain. A middle score, an empty string, a zero, a `False` that
 reads as "no problem" are all the same move: the absence is converted into a claim.
 
@@ -86,7 +86,7 @@ system could distinguish that run from a good one.
 
 The rule: a unit of work reports a status that distinguishes *the whole job* from *less than the
 whole job*, and every caller that can fail checks it. `done` / `reused` / `partial` is enough. The
-partial status must also not be reusable — a cached artifact from a partial run is re-done, or the
+partial status must also not be reusable, a cached artifact from a partial run is re-done, or the
 hole becomes permanent and invisible. And the failure routes the input somewhere a person will see
 it, not into the same success path.
 
@@ -102,7 +102,7 @@ So the work takes an exclusive lock for its whole length, not a check at the sta
 the difference between a lock and a lock that works: the lock file lives **outside** the watched
 directory, because a file appearing in there starts another run; and the wait for it is bounded with
 a loud give-up, because a silent exit leaves the file to a run that never came back. A move or delete
-of an input that has gone away reports the fact instead of raising — one file nobody wants is not a
+of an input that has gone away reports the fact instead of raising, one file nobody wants is not a
 reason to abort a run over the other forty.
 
 ## A cache is only as narrow as the input it records
@@ -134,7 +134,7 @@ watched folder failed under the job while the identical command worked by hand, 
 had hidden it for weeks because markdown needs no PDF reader.
 
 So a job that depends on a tool resolves it itself: test the candidates for the capability that
-matters, log which one was chosen, and refuse to run when none has it — never convert without the
+matters, log which one was chosen, and refuse to run when none has it, never convert without the
 reader and let the result look finished. A probe should print the executable it ran under beside its
 version, because a version number alone cannot tell you whether the run you are looking at is the run
 you tested. This is the same rule as *a check run in the wrong place is a false verdict*, one layer
@@ -149,7 +149,7 @@ than a run that never reached the network. Resolve trust where the call is made,
 talks to the network, so every caller is fixed rather than only the wrapper that happens to set the
 variable, and export `SSL_CERT_FILE=/etc/ssl/cert.pem` in the job's own environment as a second path.
 
-## The ban lifecycle — a ban is earned, scoped, and given a permitted home
+## The ban lifecycle: a ban is earned, scoped, and given a permitted home
 
 A construct earns a ban on evidence rather than on taste. Three questions, in order: does using it
 correctly require expertise; is it misused in code we actually wrote; and does a mechanical check
@@ -158,13 +158,13 @@ unfamiliar fails the first question, and one with no qualified form fails the th
 move left is the bypass. The test comes before the ban and it comes with a number.
 
 **A ban names where the construct is still permitted.** A prohibition holds when the thing it forbids
-has a legitimate home, and that home is written down — a path, a layer, or the qualified form of the
+has a legitimate home, and that home is written down, a path, a layer, or the qualified form of the
 same construct, never a comment and never only a bypass flag. Ban a construct outright and the only
 move left is `git commit --no-verify`, normal by the third time, at which point the gate is
 decoration. The qualified form is the usual answer in code: `silent-swallow` refuses a handler body
 made only of `pass`/`continue`/`break`, and the permitted form is that same handler recording its
 outcome (a log line, a re-raise, a returned value), which the finding text names. An allowance is
-visible, never silent — the checker prints what it accepted and which permission covered it.
+visible, never silent, the checker prints what it accepted and which permission covered it.
 
 **A ban's coverage is a machine's record, not a sentence in a document.** Enforced in four of the
 eight repos we commit to, a ban reads as solved while the problem lives in the other four, and the
@@ -175,7 +175,7 @@ reason, exit 2 when it cannot look), and it asserts the arch-watch plist watches
 **Where a machine enforces a class, the review prose for it is deleted.** A review step that hunts
 for a class a gate already refuses costs twice: attention on findings already printed, and a second
 source of truth that drifts from the gate. Inside our own repos `code-guard` prints those classes at
-commit time; the reviewer's attention belongs on what the gate cannot see — a claim that does not
+commit time; the reviewer's attention belongs on what the gate cannot see, a claim that does not
 match the code, a test that asserts nothing, a fix that repairs the symptom. `github-code-review`
 reviews arbitrary repos, including upstream forks where our hook is not installed, so its hunts stay.
 
@@ -183,7 +183,7 @@ reviews arbitrary repos, including upstream forks where our hook is not installe
 
 A verification probe has three outcomes, not two: it passed, it failed, or it could not look. The
 third is the dangerous one, because a probe that cannot see its subject prints whatever the absence
-looks like, and absence reads as failure or as health depending on who is reading it. The owner reads a
+looks like, and absence reads as failure or as health depending on who is reading it. Chris reads a
 false alarm as a broken system and a false pass as a fixed one, and both cost him a day of looking in
 the wrong place. So a blocked probe reports `cannot check` with the reason it was blocked, on its own
 exit path: never the same red as a real failure, never the same quiet as a pass.
@@ -255,8 +255,8 @@ tests that assert they do. If several readers compensate and a test names the re
 omission is a contract: the write path is load-bearing elsewhere, and the bug is the one reader that
 forgot. Measured 2026-12-21: `sessions.estimated_cost_usd` omits auxiliary calls by design, so a
 mid-session model switch keeps its per-model attribution; four readers add the aux rows back
-(`oneshot.py` calls it `total_including_auxiliary`), two tests assert the sum, and one reader — the
-one behind the sidebar total — did not. Moving aux into the summary row would have meant deleting the
+(`oneshot.py` calls it `total_including_auxiliary`), two tests assert the sum, and one reader, the
+one behind the sidebar total, did not. Moving aux into the summary row would have meant deleting the
 compensation from four places, rewriting two tests, and losing the per-model breakdown. The
 reported "gap" was real and the reported fix was a regression.
 
@@ -268,13 +268,13 @@ is a test, not a sentence: assert the reconciled total, not just each half.
 
 ## Tooling
 
-- `~/.hermes/bin/code-guard --staged --severity blocking` — the pre-commit gate. Only the positional
+- `~/.hermes/bin/code-guard --staged --severity blocking` the pre-commit gate. Only the positional
   class blocks (a new timer with its excuse in the same hunk); the two lexical classes print as
   advisory, because a word list used as a gate cries wolf on honest prose.
-- `~/.hermes/bin/code-guard-hook-install --check` — the repo coverage record.
-- `~/.hermes/bin/prove-silent-swallow` — proves the swallow gate refuses a new swallow and passes a
+- `~/.hermes/bin/code-guard-hook-install --check` the repo coverage record.
+- `~/.hermes/bin/prove-silent-swallow` proves the swallow gate refuses a new swallow and passes a
   handler that records its outcome.
-- `~/.hermes/bin/skill-layer <name|path>` — update-managed vs bespoke, before editing anything.
+- `~/.hermes/bin/skill-layer <name|path>` update-managed vs bespoke, before editing anything.
 
 ## Pitfalls
 

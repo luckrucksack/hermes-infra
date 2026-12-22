@@ -49,7 +49,7 @@ The MCP server **exits at startup if CozyVTT is unreachable or the credentials a
 
 ## Workflow
 
-0. **Arrive oriented.** Read the recorded trail first: the ops thread, the handoff doc, `STATUS.md`, and the campaign's notes. Do not re-derive what is already written down.
+0. **Arrive oriented.** Read the recorded trail first: the ops thread, the handoff doc, `docs/status.md`, and the campaign's notes. Do not re-derive what is already written down.
 
 1. **Health check.** `bash bridge/check-cozyvtt.sh`. A stale marker means the cached world snapshot stopped following live changes; call `mcp_cozyvtt_campaign_get()`.
 

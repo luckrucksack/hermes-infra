@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ask - ask ChatGPT or Gemini a question and read the answer.
 
-Both doors ride plans the owner already pays for; no metered API key is involved.
+Both doors ride plans Chris already pays for; no metered API key is involved.
 
   chatgpt  the ChatGPT desktop app's own signed-in account (~/.codex/auth.json,
            auth_mode "chatgpt"). Sends to the endpoint the app itself uses with

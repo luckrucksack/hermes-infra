@@ -56,7 +56,7 @@ Only use local extraction when: the file is local, web_extract fails, or you nee
 | **Install size** | ~25MB | ~3-5GB (PyTorch + models) |
 | **Speed** | Instant | ~1-14s/page (CPU), ~0.2s/page (GPU) |
 
-**Decision**: Use pymupdf unless you need OCR, equations, forms, or complex layout analysis.
+Decision: Use pymupdf unless you need OCR, equations, forms, or complex layout analysis.
 
 If the user needs marker capabilities but the system lacks ~5GB free disk:
 > "This document needs OCR/advanced extraction (marker-pdf), which requires ~5GB for PyTorch and models. Your system has [X]GB free. Options: free up space, provide a URL so I can use web_extract, or I can try pymupdf which works for text-based PDFs but not scanned documents or equations."
@@ -69,7 +69,7 @@ If the user needs marker capabilities but the system lacks ~5GB free disk:
 pip install pymupdf pymupdf4llm
 ```
 
-**Via helper script**:
+Via helper script:
 ```bash
 python scripts/extract_pymupdf.py document.pdf              # Plain text
 python scripts/extract_pymupdf.py document.pdf --markdown    # Markdown
@@ -79,7 +79,7 @@ python scripts/extract_pymupdf.py document.pdf --metadata    # Title, author, pa
 python scripts/extract_pymupdf.py document.pdf --pages 0-4   # Specific pages
 ```
 
-**Inline**:
+Inline:
 ```bash
 python -c "
 import pymupdf
@@ -100,7 +100,7 @@ python scripts/extract_marker.py --check
 pip install marker-pdf
 ```
 
-**Via helper script**:
+Via helper script:
 ```bash
 python scripts/extract_marker.py document.pdf                # Markdown
 python scripts/extract_marker.py document.pdf --json         # JSON with metadata
@@ -132,7 +132,7 @@ web_search(query="arxiv GRPO reinforcement learning 2026")
 
 ## Split, Merge & Search
 
-pymupdf handles these natively — use `execute_code` or inline Python:
+pymupdf handles these natively, use `execute_code` or inline Python:
 
 ```python
 # Split: extract pages 1-5 to a new PDF
@@ -164,7 +164,22 @@ for i, page in enumerate(doc):
         print(page.get_text("text"))
 ```
 
-No extra dependencies needed — pymupdf covers split, merge, search, and text extraction in one package.
+No extra dependencies needed, pymupdf covers split, merge, search, and text extraction in one package.
+
+## Before you spend on a source: check the copy first
+
+An ingest is a purchase: model tokens per page, and a page that does not read is paid for whether or not anything extracts from it. So measure the copy before you pay for it.
+
+```
+python scripts/check_pdf.py document.pdf
+python scripts/check_pdf.py document.pdf --ocr-pages 3
+```
+
+- **Healthy**: most pages carry full text and every page with little or no text is a picture, a map or an art plate. Nothing to fix.
+- **Usable, needs work**: a minority of pages hold neither text nor a picture, or return only a fragment of a few dozen characters. Those need a per-page OCR pass, never a bulk one.
+- **Unusable**: text whose length and presence look fine but does not describe what is printed. Character counts cannot see that.
+
+**A text layer is a claim, not evidence.** The layer can be offset by a page, drawn from the wrong image, or invented, and still read perfectly, look complete, and be wrong. Only a fresh OCR of the same page confirms it, so `--ocr-pages 3` samples full-text pages and prints agreement per page. Any sample that disagrees, however clean its character count, is a page you are about to pay for and then lose. Duplicate pages are a broken scan and never a source worth ingesting.
 
 ## Mixed books: decide per page, not per document
 
@@ -190,9 +205,9 @@ sentences, a heading, a name.
 ## Notes
 
 - `web_extract` is always first choice for URLs
-- pymupdf is the safe default — instant, no models, works everywhere
-- marker-pdf is for OCR, scanned docs, equations, complex layouts — install only when needed
-- Both helper scripts accept `--help` for full usage
+- pymupdf is the safe default: instant, no models, works everywhere
+- marker-pdf is for OCR, scanned docs, equations, complex layouts: install only when needed
+- Every helper script accepts `--help` for full usage
 - marker-pdf downloads ~2.5GB of models to `~/.cache/huggingface/` on first use
-- For Word docs: `pip install python-docx` (better than OCR — parses actual structure)
+- For Word docs: `pip install python-docx` (better than OCR: parses actual structure)
 - For PowerPoint: see the `powerpoint` skill (uses python-pptx)

@@ -9,7 +9,7 @@ This is the trap that costs the most, because the number looks authoritative.
 `df` before and after is the only instrument that answers "what did removing
 this free". Two measured cases on this machine:
 
-- **Chrome's code-sign clone directory.** `/private/var/folders/*/*/X/com.google.Chrome.code_sign_clone`
+- Chrome's code-sign clone directory. `/private/var/folders/*/*/X/com.google.Chrome.code_sign_clone`
   held 46 clones of the same `Google Chrome.app`, each 1.5 GB. `du` read
   **67 GB**. Deleting one clone returned **0.55 MiB**; deleting five (7.5 GB by
   `du`) returned **2.38 MiB**. The clones are APFS clonefile copies sharing
@@ -22,7 +22,7 @@ this free". Two measured cases on this machine:
 - **uv's package cache.** `~/.hermes/cache/uv` measured **0.65 GB** by `du -sk`.
   `uv cache clean --force` on it returned **+56 MB** by `df`. uv hardlinks cached
   entries into the environments that used them, so most of the apparent size was
-  never exclusive to the cache. The rung is still worth having — the previous
+  never exclusive to the cache. The rung is still worth having, the previous
   ladder pointed `uv cache clean` at `~/.cache/uv` (empty) while the real cache
   filled under the Hermes home, and logged `PURGED ... delta +0 MB` 262 times.
 
@@ -37,7 +37,7 @@ Two ways a free-space probe reads a wrong number while looking correct:
 
 - **The unit is `f_frsize`, not 512.** On this machine `f_frsize` is 4096. A
   probe that multiplies `f_bfree` by 512 reads the number **eight times too
-  small** — measured 1.32 GiB where `df` and `diskutil` both said 10.35 GiB.
+  small**, measured 1.32 GiB where `df` and `diskutil` both said 10.35 GiB.
   Multiply by `f_frsize` (or use `df`, which already does).
 - **`f_bfree == f_bavail` on APFS.** There is no reserved-block reserve, so the
   "root keeps 5%" arithmetic from UFS/ext4 does not apply and subtracting it
@@ -49,7 +49,7 @@ to the APFS container and not to the volume. Only *used* is per-volume.
 
 ## `du` undercounts massively under TCC
 
-`du -sx ~/Library` can emit 143 `Operation not permitted` errors —
+`du -sx ~/Library` can emit 143 `Operation not permitted` errors,
 `Application Support`, `Containers`, `Mail`, `Messages` and `MobileSync` are
 TCC-protected. **`sudo` does not bypass TCC** (root is subject to it too); only
 **Full Disk Access** for the binary unlocks them. A `du` total is a lower bound.
@@ -58,14 +58,14 @@ Reconcile with `used - sum(measurable)` and say plainly what is still hidden.
 ## iCloud-backed directories hang `du`
 
 `~/Pictures` and `~/Movies/TV` are iCloud/Photos-backed. On an iCloud Photos
-library, `du` can trigger materialisation of dataless files — a multi-GB
+library, `du` can trigger materialisation of dataless files, a multi-GB
 download the user did not ask for. Do not retry; report as unmeasurable, with
 the reason.
 
 The same eviction shows up as an unreadable file with a plausible byte count:
 `file` and `plutil` report `Resource deadlock avoided` while a directory listing
 looks fine. Pull it back with `brctl download <path>` and the size does not
-change — only readability does.
+change, only readability does.
 
 ## Snapshots are usually not the answer
 

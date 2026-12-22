@@ -20,8 +20,8 @@ Green's `system.health` / `wp` / `sanity` into the actor shape so
 
 ```yaml
 foundry:
-  command: $HOME/.local/bin/node      # absolute: the spawn may lack an interactive PATH
-  args: ["$HOME/ttrpg_gm/bridge/vendor/foundryvtt-mcp/dist/index.js"]
+  command: /Users/chriscoon/.local/bin/node      # absolute: the spawn may lack an interactive PATH
+  args: ["/Users/chriscoon/ttrpg_gm/bridge/vendor/foundryvtt-mcp/dist/index.js"]
   cwd: <repo>/bridge          # pin this — see the .env trap below
   env:
     FOUNDRY_URL: http://localhost:30000

@@ -1,4 +1,4 @@
-# Evidence and origins — harness-retro
+# Evidence and origins: harness-retro
 
 ## The paper
 
@@ -13,16 +13,16 @@ Studied Matt Pocock's `/retro` skill (github.com/mattpocock/skills, MIT, commit 
 - 24 proposals implemented; 12 adaptations evaluated in 13 transfer events (each: 5 sessions with, 5 without, fresh containers, same prompt; issues chosen to reproduce the targeted problem; 3 adaptations also run on control tasks).
 - 7 informative events (≥3 of 5 original-harness sessions encountered the problem). Outcomes: 2 eliminated the targeted action (5/5 → 0/5); 1 reduced it (5/5 → 2/5); 4 showed no reduction; 1 comparison adaptation (pre-commit config, prior-driven) was never read or run by any session.
 - Coverage was the discriminator: both eliminating adaptations covered the instances later sessions actually encountered; all four no-effect cases involved incomplete lists (failures absent from the transferred known-failures files).
-- Costs: task success differed by at most one session in every event. The SymPy CLAUDE.md that removed the failed pytest call also bundled "run the CI lint checks before finishing" — every adapted session ran them; median elapsed time rose 88 → 156 s. On one Sphinx control task it went 82 → 245 s.
+- Costs: task success differed by at most one session in every event. The SymPy CLAUDE.md that removed the failed pytest call also bundled "run the CI lint checks before finishing" every adapted session ran them; median elapsed time rose 88 → 156 s. On one Sphinx control task it went 82 → 245 s.
 - Conclusion (paraphrased): self-evolution needs ways to establish whether a change helps on later tasks and to revise or remove changes that do not; evaluation must check whether the targeted problem arose, whether the agent consulted the adaptation, and whether its actions changed.
 
 ## Threats / scope
 
-Selection of evaluation issues that reproduce the problem overestimates how often an adaptation would help on arbitrary tasks. Five sessions per harness, seven informative events: the counts describe these cases. Implementations ran in the same containers as their originating sessions, so transferred files could carry context absent from the proposal text. Labeling was not fully blind. One agent, one version of /retro, environment problems only — navigation and coding-convention adaptations were not evaluated.
+Selection of evaluation issues that reproduce the problem overestimates how often an adaptation would help on arbitrary tasks. Five sessions per harness, seven informative events: the counts describe these cases. Implementations ran in the same containers as their originating sessions, so transferred files could carry context absent from the proposal text. Labeling was not fully blind. One agent, one version of /retro, environment problems only, navigation and coding-convention adaptations were not evaluated.
 
 ## The original skill (summary, current main)
 
-`/retro` instructs: read the session's primary sources; look for improvement candidates in categories — navigation, automated checks (read the repo's existing check command first; an un-linted repo is itself a finding), coding standards (mechanical violations get a check, judgement calls go to the review agent), global AGENTS.md (move steering out of it where possible), tool economy, no-ops in steering files, information access; present candidates in order of severity. Its reference notes: review agents have the least context pressure, so standards enforcement belongs to review, not implementation; CLAUDE.md/AGENTS.md should be used sparingly, mostly for navigation pointers.
+`/retro` instructs: read the session's primary sources; look for improvement candidates in categories, navigation, automated checks (read the repo's existing check command first; an un-linted repo is itself a finding), coding standards (mechanical violations get a check, judgement calls go to the review agent), global AGENTS.md (move steering out of it where possible), tool economy, no-ops in steering files, information access; present candidates in order of severity. Its reference notes: review agents have the least context pressure, so standards enforcement belongs to review, not implementation; CLAUDE.md/AGENTS.md should be used sparingly, mostly for navigation pointers.
 
 ## Mapping to this fleet
 
@@ -36,6 +36,6 @@ Selection of evaluation issues that reproduce the problem overestimates how ofte
 
 ## Related papers (context, not folded into the skill)
 
-- arXiv:2604.11088 — "Guardrails beat guidance": random community rule files and curated rules showed the same pass rate on 58 SWE-bench Verified tasks. Prose rules are weak; checks are strong.
-- arXiv:2605.30621 — "Harness updating is not harness benefit": updating ≠ benefit; the same lesson from a different harness.
-- arXiv:2601.20404 — AGENTS.md files cut median wall-clock on 124 PRs (99 → 70 s), the strongest positive result in the related work.
+- arXiv:2604.11088: "Guardrails beat guidance": random community rule files and curated rules showed the same pass rate on 58 SWE-bench Verified tasks. Prose rules are weak; checks are strong.
+- arXiv:2605.30621: "Harness updating is not harness benefit": updating ≠ benefit; the same lesson from a different harness.
+- arXiv:2601.20404: AGENTS.md files cut median wall-clock on 124 PRs (99 → 70 s), the strongest positive result in the related work.

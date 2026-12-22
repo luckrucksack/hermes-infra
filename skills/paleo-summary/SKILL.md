@@ -35,6 +35,6 @@ Condense bulky content. Tool results, logs, diffs, dumps → tight intisari.
 - `paleo-summary` / `tldr` / `condense this` on. `full output` off.
 
 ## Gotchas
-- Never drop the actual error string — that's the diagnosis.
+- Never drop the actual error string: that's the diagnosis.
 - If the content is the deliverable (a generated file), don't summarize it; deliver as-is.
 - Security/credential output: summarize counts, never echo secrets.

@@ -1,7 +1,7 @@
 # Update-safety contract
 
 Owner requirement (2026-12-05): whenever Hermes, the `memory_tencentdb` plugin,
-or the TencentDB sidecar is updated, nothing here breaks — and if it does, the
+or the TencentDB sidecar is updated, nothing here breaks, and if it does, the
 break is loud and named, not silent.
 
 Re-verify everything below in one command:
@@ -19,7 +19,7 @@ Exit 3 = the store or sidecar is unreachable.
 
 | Dependency | Where it comes from | Used by |
 | --- | --- | --- |
-| `~/.memory-tencentdb/memory-tdai/vectors.db` | sidecar data dir; `$MEMORY_STORE_DB` overrides (profile stores: `~/.memory-tencentdb/{case-support,ttrpg}-memory/`) | every script |
+| `~/.memory-tencentdb/memory-tdai/vectors.db` | sidecar data dir; `$MEMORY_STORE_DB` overrides (profile stores: `~/.memory-tencentdb/{ssdi,ttrpg}-memory/`) | every script |
 | `l1_records(record_id, content, type, priority, scene_name, metadata_json, timestamp_start)` | sidecar schema | supersede, live_rows, eval |
 | `l1_fts(record_id, …, metadata_json UNINDEXED)` | sidecar FTS5 index | live_rows search, keyword recall |
 | `l1_vec` / `l0_vec` + `*_rowids` (sqlite-vec, 2048-dim float32) | sidecar vector index | recall (currently dead, see embedding-health) |
@@ -45,7 +45,7 @@ hand-written `superseded_by` pairs. It is not in any schema the provider
 validates, it is not indexed, and it is not rewritten by the provider's own
 writes. Invalidation is therefore additive: if a future sidecar drops support
 for the keys, the rows are still readable and the edges are still in the store
-for a human to see — no migration, no data loss.
+for a human to see, no migration, no data loss.
 
 ## The embedding path (the one that failed silently for 19 days)
 
@@ -64,8 +64,8 @@ The check that catches both, and the one the dream pass runs first:
 python3 ~/.hermes/skills/memory-dream/scripts/embedding_probe.py   # exit 1 = dead
 ```
 
-It fails on either signal — `/search/memories` answering `strategy=fts` (no
-vector leg) or the newest L1 record having no vector row — and prints
+It fails on either signal: `/search/memories` answering `strategy=fts` (no
+vector leg) or the newest L1 record having no vector row, and prints
 `EMBEDDER DEAD` with the reason. Do not treat `embeddingService: true` in
 `/health` as evidence; it reports configuration, not function.
 
@@ -75,9 +75,9 @@ Repair order after an embedding change:
    the store (2048) and `sendDimensions: true` when the model supports
    truncation.
 2. Restart the sidecar. It detects the config change and **drops**
-   `l1_vec`/`l0_vec` itself — old vectors are a different space and cannot be
+   `l1_vec`/`l0_vec` itself, old vectors are a different space and cannot be
    reused.
-3. `python3 scripts/reembed.py` — nothing in the package calls `reindexAll`, so
+3. `python3 scripts/reembed.py` nothing in the package calls `reindexAll`, so
    this is what refills the tables. Batched, resumable, token-cost printed,
    paced for free-tier quotas (`--rpm`, `--tpm`).
 4. `embedding_probe.py` must say `verdict: live`, then `memory_eval.py` for the
@@ -87,12 +87,12 @@ Repair order after an embedding change:
 
 1. `verify-contract.sh` names the broken item (missing table/column, unparsable
    `metadata_json`, unreachable sidecar, ungrounded corpus).
-2. Read the new schema: `sqlite3 <db> "pragma table_info(l1_records)"` — do not
+2. Read the new schema: `sqlite3 <db> "pragma table_info(l1_records)"` do not
    guess. If a column was renamed, update `REQUIRED` in `scripts/live_rows.py`
    and the `need` map in `scripts/verify-contract.sh`; both fail loudly by
    design rather than doing nothing.
 3. If `metadata_json` is gone, stop. Supersession cannot be expressed without
-   it — report to the owner, do not invent a column.
+   it, report to the owner, do not invent a column.
 4. If the sidecar route or port changed, fix `DEFAULT_URL` in
    `scripts/memory_eval.py` / `scripts/embedding_probe.py` and the `URL` line in
    `verify-contract.sh`; the plugin's client (`~/.hermes/plugins/memory_tencentdb/client.py`)
@@ -101,7 +101,7 @@ Repair order after an embedding change:
    *corpus* is stale, not the code: fix the item's `source_record`/`expect`, or
    drop it, and note the change in `references/eval-baseline.md`.
 6. Re-run `verify-contract.sh` until it exits 0 (a dead embedder is a warning,
-   not a hard failure — it is a separate migration, see embedding-health.md).
+   not a hard failure, it is a separate migration, see embedding-health.md).
 
 ## Write discipline (unchanged by updates)
 

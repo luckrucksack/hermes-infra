@@ -6,7 +6,7 @@ dir (`~/Library/Application Support/FoundryVTT`).
 
 ## Data layout (v14)
 
-Packages live under `Data/` — NOT top-level `Systems/`, `Modules/`, or
+Packages live under `Data/` NOT top-level `Systems/`, `Modules/`, or
 `worlds/` (those don't exist; `ls Systems/` returns nothing and misleads).
 The real paths are:
 
@@ -17,7 +17,7 @@ The real paths are:
 Inspect with `ls Data/systems/` etc.; the server log confirms installs with
 `[info] Installed system <id>`.
 
-Per-world data lives under `Data/worlds/<name>/data/<collection>` — LevelDB
+Per-world data lives under `Data/worlds/<name>/data/<collection>` LevelDB
 per collection (`actors`, `journal`, `users`, `settings`, …), LOCKED while
 the world runs.
 
@@ -31,7 +31,7 @@ curl -s http://127.0.0.1:30000/api/status
 ```
 
 Uptime is in MILLISECONDS (`/86400000` = days), so it also tells you whether
-someone restarted the server recently. It is monotonic — cross-check log
+someone restarted the server recently. It is monotonic, cross-check log
 timestamps before treating it as wall-clock.
 
 Redirect truth table:
@@ -45,7 +45,7 @@ Redirect truth table:
   `references/license-and-hostname-binding.md`).
 - `/` → 302 `/join` or `/game` = a world is live.
 
-## World creation — filesystem + auto-launch (verified v14 source 2026-08-06)
+## World creation: filesystem + auto-launch (verified v14 source 2026-08-06)
 
 Worlds are plain folders; no admin-password UI session needed to create one:
 
@@ -53,11 +53,11 @@ Worlds are plain folders; no admin-password UI session needed to create one:
    `dist/packages/world.mjs`): `Data/worlds/<world-id>/world.json` with
    fields `id`, `title`, `system` (the system id, e.g. `deltagreen`),
    `coreVersion`, `compatibility`, and `modules` (**NOT consulted at boot in
-   v14 — the real enable list is the world's `core.moduleConfiguration`
+   v14, the real enable list is the world's `core.moduleConfiguration`
    setting; see the module-activation pitfall in
    `references/troubleshooting.md`**). On first launch Foundry initializes
    the DB files.
-2. **Auto-launch gate — `canAutoLaunch`** (source: `world.mjs`): requires the
+2. **Auto-launch gate: `canAutoLaunch`** (source: `world.mjs`): requires the
    system installed (not MISSING_SYSTEM), no core-version incompatibility,
    AND `compatibility.verified` set to a version ≥ the core generation (14).
    A world without `compatibility.verified` will NOT auto-launch.
@@ -65,7 +65,7 @@ Worlds are plain folders; no admin-password UI session needed to create one:
    `e.world && (t.world=String(e.world))` + init auto-setup path in
    `dist/init.mjs`): add `"world": "<world-id>"` to `Config/options.json` OR
    pass `--world=<world-id>` in the launchd ProgramArguments. Foundry then
-   auto-launches that world on startup — headless, no browser, no admin
+   auto-launches that world on startup, headless, no browser, no admin
    login. This is what makes the server-side bridge alive the moment the
    process starts.
 
@@ -76,7 +76,7 @@ and verify `curl http://127.0.0.1:30000/` no longer redirects to /setup.
 
 ## Next steps after setup
 
-**User directive (2026-08-06): the Foundry/AI-DM work is GAME-SYSTEM-AGNOSTIC.**
+User directive (2026-08-06): the Foundry/AI-DM work is GAME-SYSTEM-AGNOSTIC.
 Do not frame the project around any single system (DCC is merely one of the
 installed systems, NOT the target). Systems currently installed on this
 machine: CoC7, a5e, dcc (Dungeon Crawl Classics), deltagreen (Delta Green),
@@ -92,8 +92,8 @@ authenticated WebSocket module against this server.
 
 ## Files in the data dir worth knowing
 
-- `Config/admin.txt` — hex pbkdf2 hash of the server admin password.
-- `Config/license.json` — licence key + signed `{host, license, version, signature}`.
-- `Config/options.json` — app config: `passwordSalt`, port, `world`, `upnp`, etc.
-- `Config/options.json.lock` — a DIRECTORY while the server runs (`rm -rf`).
-- `Logs/error.<date>.log` — the only place some launch failures surface.
+- `Config/admin.txt` hex pbkdf2 hash of the server admin password.
+- `Config/license.json` licence key + signed `{host, license, version, signature}`.
+- `Config/options.json` app config: `passwordSalt`, port, `world`, `upnp`, etc.
+- `Config/options.json.lock` a DIRECTORY while the server runs (`rm -rf`).
+- `Logs/error.<date>.log` the only place some launch failures surface.

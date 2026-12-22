@@ -14,7 +14,7 @@ metadata:
 # Complete Removal (delete = zero traces)
 
 The user's standing rule: **"whenever I ask you to delete something, all traces of it are gone."**
-Partial deletion is a failure. After every removal, verify with real commands that no trace exists —
+Partial deletion is a failure. After every removal, verify with real commands that no trace exists,
 never report "done" from memory or assumption.
 
 ## When to Use
@@ -24,7 +24,7 @@ never report "done" from memory or assumption.
 
 ## The Protocol (memorize the shape, execute all phases)
 
-### Phase 1 — Inventory (before deleting ANYTHING)
+### Phase 1: Inventory (before deleting ANYTHING)
 
 Map every possible home of the target. Name variants matter: `GhostDownloader`,
 `Ghost-Downloader`, `ghost-downloader`, `goed2kd`, short bundle ids, etc.
@@ -58,7 +58,7 @@ Also check: running processes (`ps aux | grep -i <name>`), launchd services
 If the target is a launchd-managed service, unload it FIRST (`launchctl bootout
 gui/$(id -u)/<label>` or `launchctl unload ~/Library/LaunchAgents/<label>.plist`).
 
-### Phase 2 — Delete everything found
+### Phase 2: Delete everything found
 
 ```bash
 rm -rf <each inventoried path>
@@ -66,7 +66,7 @@ rm -rf <each inventoried path>
 rm -f ~/Library/LaunchAgents/<label>.plist
 ```
 
-### Phase 3 — Verify to ZERO (non-negotiable)
+### Phase 3: Verify to ZERO (non-negotiable)
 
 ```bash
 ls -d <each deleted path> 2>&1          # expect "No such file or directory"
@@ -139,44 +139,44 @@ not remove it).
   returned 344 hits with 297 inside the app's own `Application Support` install.
   Split matches into "live app/data dir" vs "user files", then judge only the
   user-file side. Confirm the live app dir from the running process args
-  (`ps aux | grep -i <app>`) — the running `--dataPath` is the keeper.
+  (`ps aux | grep -i <app>`), the running `--dataPath` is the keeper.
 - **Installer in Downloads whose version equals the installed app is pure
   redundancy.** Compare the DMG/pkg name against
   `<App>.app/Contents/Resources/app/package.json` version before deleting.
 - **Superseded/second npx or package-manager caches:** keep the cache dir the
   *running* process actually uses (`ps aux` shows the `_npx/<hash>` path), delete
-  the other hashes. Same for stale `Config/*.bak` credential files — a `.bak` of
+  the other hashes. Same for stale `Config/*.bak` credential files, a `.bak` of
   a password file is a stale secret, delete it.
 - **Don't stop at the obvious dir.** App Support, Caches, Preferences, Logs,
   Containers, HTTPStorages, WebKit, Saved State, browser extensions, PATH
-  binaries, launchd, cron, config files — ALL are checked. Apps scatter across
+  binaries, launchd, cron, config files, ALL are checked. Apps scatter across
   a dozen locations.
-- **Don't rely on `du`-style recursion for the inventory** — some dirs hang
+- Don't rely on `du`-style recursion for the inventory: some dirs hang
   (iCloud/Documents). Use `search_files (target='files')` with `-maxdepth` and `ls -d` first.
 - **Don't delete live data without asking.** If a target has runtime data
   (task queues, configs, creds) and you're unsure it's unused, ask. The user
   prefers a question over a wrong delete. If the user first says "keep" then
-  later says "delete", the later instruction wins — execute it fully.
+  later says "delete", the later instruction wins, execute it fully.
 - **Update memory after the deletion.** If memory says "KEEP: X" and the user
-  later deletes X, remove the keep note in the same turn — stale memory will
+  later deletes X, remove the keep note in the same turn, stale memory will
   resurrect the "keep" and confuse future sessions.
-- **Shell cwd**: if the shell was inside the deleted dir, `cd ~` may fail
-  with getcwd errors — just `cd /Users/<user>` and continue.
-- **Renamed projects carry a FAMILY of names — search all of them.** OpenClaw has
+- Shell cwd: if the shell was inside the deleted dir, `cd ~` may fail
+  with getcwd errors, just `cd /Users/<user>` and continue.
+- **Renamed projects carry a FAMILY of names: search all of them.** OpenClaw has
   been `clawdbot` → `moltbot` → `openclaw`, and the machine also held a sibling
   `claw-code` (`~/.claw`, `~/claw-code`, a `claw` symlink). `mdfind -name` each
   variant; treat the shared brand stem as one target. The user says one name and
   means the cluster.
 - **Sweep rc files by SUBSTRING, never by comment prefix.** A cleanup filter that
   matches `# Tool-Name …` and `export TOOL_KEY=` misses the bare
-  `export PATH="$HOME/tool/rust/target/release:$PATH"` line sitting further down —
+  `export PATH="$HOME/tool/rust/target/release:$PATH"` line sitting further down,
   it survives, silently re-exporting a dead path on every new shell. Grep the stem
   across the whole file, edit, then `zsh -n ~/.zshrc` to prove the file still parses,
   and re-grep to prove zero. That PATH export was also the origin of a dead segment
   fossilised inside a generated launchd plist (`grep <stem> ~/Library/LaunchAgents/*.plist`).
-- **Shell history is the fastest install-method discovery.** `grep -i <name> ~/.zsh_history`
+- Shell history is the fastest install-method discovery. `grep -i <name> ~/.zsh_history`
   revealed the tool's own CLI vocabulary (`gateway start`, `update --yes`, `doctor`,
-  `plugins update <x>`) and its data dir (`~/.openclaw/…`) long after that dir was gone —
+  `plugins update <x>`) and its data dir (`~/.openclaw/…`) long after that dir was gone,
   far quicker than filesystem archaeology. Leave history itself alone unless asked:
   it is a record of the user's actions, not a trace of the deleted tool.
 - **A memory/persona entry that says "removed X" is a historical record, not an

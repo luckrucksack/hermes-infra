@@ -1,0 +1,264 @@
+#!/Users/chriscoon/.hermes/hermes-agent/venv/bin/python3
+"""daily-digest — one routine message a day, and only when something changed.
+
+This replaces three timer-driven notifiers that reported the same state on their
+own clocks: the 08:00 daily call report (a text every morning, even on a day with
+no calls), the 15-minute reliability-page timer (it is documented as event-driven
+and now is), and event-notify (timeouts already land in the events log; they are
+summarised here instead of raising a banner nobody sees). It also folds in the
+monthly model-usage meter.
+
+The rule this follows: a quiet day is genuinely silent. The digest is built from
+state, hashed, and compared with the last digest that went out. Identical state
+sends nothing; empty state sends nothing; a change of state sends one message.
+The exception is a resolution: if yesterday's digest had findings and today has
+none, that one-line all-clear is worth sending.
+
+Delivery is `hermes send` to Discord (the surface he reads), with the Conduit
+push as the fallback. Both answers are read: `hermes send --json` carries the
+transport result, and a failure falls through to notify-push.py. A run that
+cannot deliver says so in its log; it does not pretend to have spoken.
+
+Usage:
+    daily-digest              build, send if changed
+    daily-digest --dry-run    print the body, send nothing, change no state
+    daily-digest --force      send even when the hash is unchanged (for a test)
+"""
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+
+H = os.path.expanduser("~/.hermes")
+STATE = os.path.join(H, "state", "daily-digest.json")
+LOG = os.path.join(H, "logs", "daily-digest.log")
+HERMES = os.path.join(H, "hermes-agent", "venv", "bin", "hermes")
+NOTIFY = os.path.join(H, "scripts", "notify-push.py")
+RELIABILITY = os.path.join(H, "bin", "reliability-page")
+CALL_REPORT = os.path.join(H, "scripts", "daily-call-report.py")
+TIMEOUTS = os.path.join(H, "events", "timeouts.log")
+USAGE = os.path.join(H, "profiles", "music", "scripts", "gemini_usage.py")
+PST = dt.timezone(dt.timedelta(hours=-8))
+
+
+def log(line: str) -> None:
+    os.makedirs(os.path.dirname(LOG), exist_ok=True)
+    with open(LOG, "a", encoding="utf-8") as fh:
+        fh.write(f"{dt.datetime.now(PST):%Y-%m-%d %H:%M:%S} {line}\n")
+
+
+def load_state() -> dict:
+    try:
+        with open(STATE, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state: dict) -> None:
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    tmp = STATE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(state, fh, indent=2, sort_keys=True)
+        fh.write("\n")
+    os.replace(tmp, STATE)
+
+
+def run(cmd: list[str], timeout: int = 120) -> tuple[int, str, str]:
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, p.stdout or "", p.stderr or ""
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 127, "", f"{type(exc).__name__}: {exc}"
+
+
+def reliability_lines() -> list[str]:
+    rc, out, err = run([RELIABILITY, "--json"])
+    if rc != 0:
+        return [f"Machine checks could not run ({err.strip()[:160] or 'no answer'})"]
+    try:
+        data = json.loads(out)
+    except ValueError:
+        return ["Machine checks returned unreadable JSON"]
+    lines = []
+    for check in data.get("checks") or []:
+        status = str(check.get("status") or "")
+        if status in ("ok", ""):
+            continue
+        answer = re.sub(r"\s+", " ", str(check.get("answer") or "")).strip()
+        lines.append(f"{check.get('id') or 'check'} [{status}]: {answer[:240]}")
+    return lines
+
+
+def call_lines() -> list[str]:
+    """Only the call-report lines that carry an action or a real call."""
+    try:
+        spec = importlib.util.spec_from_file_location("daily_call_report", CALL_REPORT)
+        mod = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(mod)
+        day = dt.datetime.now(PST).date() - dt.timedelta(days=1)
+        text = mod.build(day)
+    except Exception as exc:  # noqa: BLE001
+        return [f"Call history could not be read ({type(exc).__name__}: {str(exc)[:120]})"]
+    keep: list[str] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("Calls ") or line.startswith("No calls on the phone"):
+            continue
+        if line.startswith("Connected:") or line.startswith("Short,"):
+            continue
+        if line.startswith("Hermes made no calls"):
+            continue
+        if "Answer/hang-up outcomes" in line:
+            continue
+        if line.startswith("out ") or line.startswith("in "):
+            keep.append(line)
+        elif "never ran" in line:
+            keep.append(line)
+    return keep[:8]
+
+
+def timeout_lines(state: dict) -> tuple[list[str], int]:
+    try:
+        size = os.path.getsize(TIMEOUTS)
+    except OSError:
+        return [], int(state.get("timeouts_offset") or 0)
+    last = int(state.get("timeouts_offset") or 0)
+    if last <= 0 or size < last:
+        return [], size
+    try:
+        with open(TIMEOUTS, "rb") as fh:
+            fh.seek(last)
+            new = fh.read().decode("utf-8", "replace")
+    except OSError:
+        return [], size
+    names = []
+    count = 0
+    for line in new.splitlines():
+        if not line.strip():
+            continue
+        count += 1
+        parts = line.split("\t")
+        if len(parts) > 1:
+            names.append(parts[1].strip()[:60])
+    if not count:
+        return [], size
+    head = "; ".join(names[:3])
+    return [f"{count} command timeout(s) since the last digest: {head}"], size
+
+
+def usage_lines() -> list[str]:
+    if dt.datetime.now(PST).day != 1:
+        return []
+    rc, out, err = run([sys.executable, USAGE], timeout=180)
+    if rc != 0:
+        return [f"Monthly model usage could not be read ({err.strip()[:160] or 'no answer'})"]
+    text = out.strip()
+    return ["Monthly model usage:\n" + text[:1800]] if text else []
+
+
+def build_body(state: dict) -> tuple[str, int, str, str]:
+    """Return (body, timeouts_offset, state_signature, usage_month).
+
+    The signature is the state, not the prose: a failing check contributes its
+    id and status only, so a disk answer moving from 9.2 to 9.1 GiB while the
+    warning stands is not a change and does not wake him. Calls and timeouts
+    are events and do change the signature when they occur.
+    """
+    sections: list[str] = []
+    checks = reliability_lines()
+    check_sig = []
+    for line in checks:
+        m = re.match(r"^([a-zA-Z0-9_-]+) \[([a-z]+)\]", line)
+        check_sig.append(f"{m.group(1)}:{m.group(2)}" if m else line[:40])
+    if checks:
+        sections.append("Needs attention:\n" + "\n".join(f"- {x}" for x in checks))
+    calls = call_lines()
+    if calls:
+        sections.append("Yesterday's calls:\n" + "\n".join(f"- {x}" for x in calls))
+    timeouts, offset = timeout_lines(state)
+    if timeouts:
+        sections.append("\n".join(timeouts))
+    usage = usage_lines()
+    usage_month = dt.datetime.now(PST).strftime("%Y-%m") if usage else ""
+    if usage:
+        sections.append("\n".join(usage))
+    body = "\n\n".join(sections).strip()
+    sig_src = "|".join(sorted(check_sig)) + "||" + "|".join(calls) + "||" + "|".join(timeouts)
+    sig = hashlib.sha256(sig_src.encode("utf-8")).hexdigest() if sig_src.strip("|") else ""
+    return body, offset, sig, usage_month
+
+
+def send(body: str) -> bool:
+    date = dt.datetime.now(PST).strftime("%a %d %b")
+    message = f"Hermes digest, {date}\n\n{body}"
+    rc, out, err = run([HERMES, "send", "--to", "discord", "-q", "--json",
+                        "--subject", "Hermes daily digest", message], timeout=120)
+    if rc == 0:
+        log(f"SENT via discord ({out.strip()[:300] or 'exit 0'})")
+        return True
+    log(f"DISCORD-FAILED rc={rc} {err.strip()[:300]}")
+    rc2, out2, err2 = run([NOTIFY, "Hermes daily digest", message], timeout=120)
+    if rc2 == 0:
+        log(f"SENT via conduit ({out2.strip()[:300]})")
+        return True
+    log(f"NOT-DELIVERED discord_rc={rc} conduit_rc={rc2} {err2.strip()[:300]}")
+    return False
+
+
+def main(argv: list[str]) -> int:
+    dry = "--dry-run" in argv
+    force = "--force" in argv
+    state = load_state()
+    body, offset, sig, usage_month = build_body(state)
+    previous = str(state.get("last_sig") or state.get("last_hash") or "")
+    previous_body = str(state.get("last_body") or "")
+    new_state = dict(state)
+    new_state["timeouts_offset"] = offset
+    monthly = bool(usage_month) and state.get("last_usage_month") != usage_month
+
+    if dry:
+        print(body if body else "(nothing to report)")
+        print(f"sig={sig[:12] or 'empty'} previous={previous[:12] or 'none'} monthly={monthly}")
+        return 0
+
+    if not body:
+        if previous and previous_body:
+            if not send("All clear. No check needs attention, no calls, no timeouts."):
+                return 1
+            new_state["last_sig"] = ""
+            new_state["last_body"] = ""
+        else:
+            log("quiet: nothing to report")
+        save_state(new_state)
+        return 0
+
+    if sig == previous and not monthly and not force:
+        log("unchanged: same digest state, nothing sent")
+        save_state(new_state)
+        return 0
+
+    if not send(body):
+        return 1
+    new_state["last_sig"] = sig
+    new_state["last_hash"] = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    new_state["last_body"] = body
+    new_state["last_sent_at"] = dt.datetime.now(PST).isoformat(timespec="seconds")
+    if monthly:
+        new_state["last_usage_month"] = usage_month
+    save_state(new_state)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

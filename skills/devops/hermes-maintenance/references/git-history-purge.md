@@ -1,7 +1,7 @@
 # Purging content from git history (and its server-side copies)
 
 Use when content must leave a repo's history, not just the working tree:
-sample/filler content, leaked secrets, licensed material — anything that should
+sample/filler content, leaked secrets, licensed material, anything that should
 never have been published.
 
 ## Gate
@@ -9,12 +9,12 @@ never have been published.
 - **Get an explicit OK before the force-push** (see the approval-gate pitfall in
   SKILL.md). Rewriting history mints new SHAs; every existing clone diverges and
   the next pull conflicts. That is a different authorization from "delete the
-  file" — describe the consequence and wait.
+  file", describe the consequence and wait.
 - Say the residual truth up front: **GitHub keeps unreachable commits resolvable
   by SHA after the rewrite** (`api.github.com/repos/<o>/<r>/commits/<old-sha>`
   returns 200 until their GC runs). A fresh clone looks clean while the old
   objects stay fetchable by anyone holding a hash. The only complete fixes are a
-  GitHub Support purge request or delete-and-recreate the repository — both the
+  GitHub Support purge request or delete-and-recreate the repository, both the
   user's call, never a unilateral cleanup.
 - **The remote IS the backup until you push.** Verify the rewrite locally first;
   pre-rewrite history stays on origin, so a mistake is recoverable by re-cloning
@@ -22,7 +22,7 @@ never have been published.
 - **The working tree must be clean.** Commit the doc/content edits first so they
   are part of the rewritten history.
 
-## Step 1 — purge paths
+## Step 1: purge paths
 
 ```bash
 export FILTER_BRANCH_SQUELCH_WARNING=1
@@ -34,7 +34,7 @@ git filter-branch --force \
 A path purge is half the job: the content usually survives inside OTHER files
 and inside older revisions of tracked files. Always do Step 2.
 
-## Step 2 — purge content
+## Step 2: purge content
 
 `--tree-filter` can edit contents (slower than `--index-filter`; fine for tens
 to hundreds of commits):
@@ -54,21 +54,21 @@ git filter-branch --force \
 `scripts/scrub-history-content.py` supports the three removal shapes this class
 of work needs (pattern-file format is in its docstring):
 
-- **heredoc blocks** — a script that GENERATES the deleted artifact
+- heredoc blocks: a script that GENERATES the deleted artifact
   (`cat > .../sample_x.json << 'EOF'` … `EOF`). Removing only the filename line
   leaves the generated content sitting in the revision.
-- **whole lines** — menus, dashboards, doc mentions that exist only to name it.
-- **token substitution** — examples that must stay readable and usable
+- whole lines: menus, dashboards, doc mentions that exist only to name it.
+- token substitution: examples that must stay readable and usable
   (`!spell morwen 2` → `!spell <pc> 2`) instead of deleting the line.
 
 Keep patterns precise (filename form, quoted title). A bare phrase also matches
-the rules file that *prohibits* the thing ("never create sample adventures…") —
+the rules file that *prohibits* the thing ("never create sample adventures…"),
 stripping that removes the guard rail instead of the content. Read every
 remaining hit before widening a pattern. Re-run this step until the byte scan in
 Step 4 returns zero: partial passes leave leftovers (orphaned comment lines
 naming what the removed block used to create).
 
-## Step 3 — drop the old objects locally
+## Step 3: drop the old objects locally
 
 ```bash
 rm -rf .git/refs/original
@@ -76,7 +76,7 @@ git reflog expire --expire=now --all
 git gc --prune=now --aggressive
 ```
 
-## Step 4 — verify locally, byte-level
+## Step 4: verify locally, byte-level
 
 ```bash
 # paths
@@ -91,7 +91,7 @@ git cat-file --batch-all-objects --batch-check | awk '$2=="blob"{print $1}' \
 find . -type d -empty -not -path './.git/*'
 ```
 
-## Step 5 — push (pinned lease)
+## Step 5: push (pinned lease)
 
 ```bash
 REMOTE_SHA=$(git ls-remote origin refs/heads/main | cut -f1)
@@ -102,7 +102,7 @@ git push --force-with-lease=main:$REMOTE_SHA origin main
 `--force-with-lease` compares the remote against the REWRITTEN value and is
 rejected. Always pin the lease to the SHA read live from the remote.
 
-## Step 6 — verify the remote and every published surface
+## Step 6: verify the remote and every published surface
 
 ```bash
 # independent proof: fresh clone, re-run the byte scan there
@@ -120,16 +120,16 @@ Then sweep the derived surfaces:
   then `gh api -X DELETE repos/<o>/<r>/actions/artifacts/<id>`. Delete the ones
   older than the purge; keep the newest (the live deployment came from it).
 - **Forks** still hold the old history: `gh api repos/<o>/<r>/forks`.
-- Delete the `/tmp` verification clone and the pattern/scrub files — they are
+- Delete the `/tmp` verification clone and the pattern/scrub files: they are
   copies of the content you just spent the session removing.
 
 ## Pitfalls
 
 - `--prune-empty` drops commits that become empty after filtering. Expected, but
-  the commit count shrinks — do not read that as data loss.
+  the commit count shrinks, do not read that as data loss.
 - A successful path purge is not a content purge. Verify by bytes, on a fresh
   clone, before claiming zero.
-- `<dir/>` in the `git rm` filter removes that directory tree at every revision —
+- `<dir/>` in the `git rm` filter removes that directory tree at every revision,
   use it for build output that should never have been committed (`site/`,
   `dist/`, `_site/`), which is repo-wide trace removal for free.
 - Never rewrite a repo someone may have cloned without telling them their clones

@@ -15,7 +15,7 @@ author: Hermes Agent
 
 Find your own architecture docs & design decisions.
 
-A compact retrieval pattern for when you need to find your own design work — architecture docs, past decisions, project layouts. Use when the user says "what we built for X" or you need to locate a doc whose name/path is fuzzy.
+A compact retrieval pattern for when you need to find your own design work, architecture docs, past decisions, project layouts. Use when the user says "what we built for X" or you need to locate a doc whose name/path is fuzzy.
 
 ## Protocol (use only when you actually need it)
 
@@ -29,7 +29,7 @@ search_files(pattern="<term>", path="~/project")
 memory_tencentdb_memory_search(query="<terms>", limit=3)
 ```
 
-Pick the strongest hit and read the actual source. That's it — no extra layers, no flowcharts.
+Pick the strongest hit and read the actual source. That's it, no extra layers, no flowcharts.
 
 ## Hard rules (these are the real value)
 
@@ -39,4 +39,4 @@ Pick the strongest hit and read the actual source. That's it — no extra layers
 
 ## Cost guard
 
-This pattern costs extra tool calls per lookup — that's its cost. Don't use it reflexively. Try `session_search` alone first; escalate only when that misses. A parallel 3-backend search batch costs ~2-3 more round-trips of output tokens to read results, not token-spike territory, but not free.
+This pattern costs extra tool calls per lookup, that's its cost. Don't use it reflexively. Try `session_search` alone first; escalate only when that misses. A parallel 3-backend search batch costs ~2-3 more round-trips of output tokens to read results, not token-spike territory, but not free.

@@ -11,7 +11,7 @@ hooks for tagging and tiering without any schema migration:
   The FTS index includes this column, so tagged metadata is searchable.
 
 - **`priority`** (INTEGER, default 50): Currently static per record. Can be used
-  for hot/cold tiering — boost recent records, decay stale ones — without adding
+for hot/cold tiering, boost recent records, decay stale ones, without adding
   new columns or tables.
 
 To inspect the schema directly:

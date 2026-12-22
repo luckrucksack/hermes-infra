@@ -30,15 +30,15 @@ refuses `launchctl submit` regardless of label
 that refusal: it double-forks + `os.setsid()` instead, so the child outlives the gateway
 without registering a launchd job. No guard is bypassed either way.
 
-**What the guard actually blocks.** `launchctl kickstart -k gui/<uid>/ai.hermes.dashboard`
-is NOT refused — branch B of the lifecycle regex only matches `hermes[.-]?gateway` labels.
+What the guard actually blocks. `launchctl kickstart -k gui/<uid>/ai.hermes.dashboard`
+is NOT refused, branch B of the lifecycle regex only matches `hermes[.-]?gateway` labels.
 It is simply fatal to a turn running inside the dashboard, which is why the delay exists.
 `launchctl submit`/`bootstrap` IS refused, and the gate is process identity
 (`tools/process_registry.py::_is_supervised_gateway_process`: marker + owning the live
-gateway PID file), not command text — a dashboard/webui-hosted session passes, a
+gateway PID file), not command text, a dashboard/webui-hosted session passes, a
 Discord/gateway session does not.
 
-**launchd respawns a fast submitted job — make it remove itself.** A submitted job that
+**launchd respawns a fast submitted job, make it remove itself.** A submitted job that
 exits in under launchd's 10s minimum runtime is treated as a crash and respawned; with a
 kickstart inside, that re-kills the service every 10s (observed on macOS 26.6: `runs = 4`,
 three webui restarts in 20s). The helper appends `launchctl remove <label>` after firing
@@ -47,4 +47,4 @@ and every label carries an epoch, so one invocation = one restart.
 **Verify:** `~/.hermes/logs/hermes-restart.log` gains `scheduled` and `fired` lines with
 pre-pid + label; `hermes-restart status` (or the `proc:` lines of `drift-check`) shows a
 process start time later than the code date. A dashboard restart scheduled with a delay
-is confirmed only after the fact — the turn that scheduled it is gone by then.
+is confirmed only after the fact, the turn that scheduled it is gone by then.

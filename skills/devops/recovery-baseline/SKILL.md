@@ -11,7 +11,7 @@ metadata:
     related_skills: [update-storage-reclaim, complete-removal, code-doctrine]
 ---
 
-# Recovery baseline — an off-machine copy that has been restored once
+# Recovery baseline: an off-machine copy that has been restored once
 
 The runbook is `~/.hermes/runbooks/recovery-baseline.md`; the tools are
 `~/.hermes/bin/recovery-{backup,status,drill}`. Read the runbook before changing
@@ -33,7 +33,7 @@ identical to a working one until you count.
 
 Concretely: restic patterns match the **absolute** path, so every path in
 `recovery-excludes.txt` must be spelled the way this machine spells it
-(`$HOME/...`). A `/home/chriscoon/` prefix matches nothing on macOS
+(`/Users/chriscoon/...`). A `/home/chriscoon/` prefix matches nothing on macOS
 and fails silently. Generic patterns (`**/node_modules`, `**/logs`) work
 regardless and hide the breakage by dropping some of what was intended.
 

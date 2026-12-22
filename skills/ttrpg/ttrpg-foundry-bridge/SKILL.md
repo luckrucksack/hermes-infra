@@ -88,7 +88,7 @@ or none do.
 ## Workflow
 
 0. **Arrive oriented.** Read the recorded trail first: the ops thread, the
-   handoff doc, `STATUS.md`, and the campaign's notes. Do not re-derive what is
+   handoff doc, `docs/status.md`, and the campaign's notes. Do not re-derive what is
    already written down.
 1. **Health check.** `bash bridge/check.sh`. A stale marker means the cached
    world snapshot stopped following live changes; call `refresh_world_data()`.

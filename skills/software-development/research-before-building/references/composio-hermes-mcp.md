@@ -1,14 +1,14 @@
 # Composio MCP Setup for Hermes
 
 Composio provides managed OAuth integrations for 1,000+ apps (Google Drive,
-Gmail, Notion, etc.) via MCP. Hermes connects as an MCP client — Composio
+Gmail, Notion, etc.) via MCP. Hermes connects as an MCP client, Composio
 handles all OAuth complexity (consent screens, token refresh, 403 errors).
 
 ## Setup Flow
 
 1. User signs up at https://composio.dev (free tier)
-2. User connects apps (Google Drive, etc.) in dashboard — OAuth handled by Composio
-3. User generates the correct token type (see below — critical)
+2. User connects apps (Google Drive, etc.) in dashboard: OAuth handled by Composio
+3. User generates the correct token type (see below: critical)
 4. Config added to Hermes, gateway restarted
 5. Tools appear as `mcp_composio_*`
 
@@ -23,7 +23,7 @@ mcp_servers:
     timeout: 180
 ```
 
-## API Key Types — CRITICAL: Not Interchangeable
+## API Key Types: CRITICAL: Not Interchangeable
 
 Composio has TWO credential types:
 
@@ -48,7 +48,7 @@ When creating a project API key (needed for SDK/CLI operations below), check ALL
 
 Without Write All, `c.mcp.create()` fails with `ValidationError`.
 
-## Python SDK — Programmatic MCP Setup
+## Python SDK: Programmatic MCP Setup
 
 The `composio` Python package (installed via `uv pip install composio --system`)
 can create MCP configs and generate JWT tokens programmatically, avoiding the
@@ -75,12 +75,12 @@ result = c.mcp.create(
 ```
 
 Available methods on `c.mcp`:
-- `create(name, toolkits)` — create MCP server config
-- `list()` — list existing MCP configs
-- `generate(user_id, mcp_config_id)` — generate AuthKit JWT token
-- `get(config_id)` — get specific config
-- `delete(config_id)` — remove config
-- `update(config_id, ...)` — modify config
+- `create(name, toolkits)` create MCP server config
+- `list()` list existing MCP configs
+- `generate(user_id, mcp_config_id)` generate AuthKit JWT token
+- `get(config_id)` get specific config
+- `delete(config_id)` remove config
+- `update(config_id, ...)` modify config
 
 ### Verify Connected Accounts
 
@@ -115,7 +115,7 @@ Without `mcp`, HTTP MCP transport is silently disabled.
 | Manual setup already >30 min and failing | Already working |
 
 **⚠️ Stability caveat (2026-07):** The `backend.composio.dev` endpoint has a
-known reconnection bug — initial connections succeed but every reconnection
+known reconnection bug, initial connections succeed but every reconnection
 probe fails with `TaskGroup` errors, parking the server for 300s cycles. If
 you see "registered 77 tools" followed by repeated "parking" messages in the
 gateway logs, you're in a whack-a-mole loop. For Google services, prefer

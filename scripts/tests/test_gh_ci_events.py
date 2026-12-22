@@ -2,7 +2,7 @@
 
 These exist because the honest way to prove the failure path costs the user
 nothing. The first proof of this watcher used a deliberately failing workflow on
-a repo the owner watches, and GitHub emailed him nine failure reports in three
+a repo Chris watches, and GitHub emailed him nine failure reports in three
 minutes for a project that was fine. A red check on his repo is never a test
 fixture. So the red path is proven here, with synthetic facts, and the live
 proof covers only events that cannot send him an email.

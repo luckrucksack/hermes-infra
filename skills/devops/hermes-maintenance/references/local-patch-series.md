@@ -1,7 +1,7 @@
 # The local patch series: membership, application, and the checkout that proves it
 
 An update never touches the paths it does not change, so an uncommitted edit surviving a pull proves
-nothing — it proves git had no reason to look there. The protection is a patch series in
+nothing, it proves git had no reason to look there. The protection is a patch series in
 `~/.hermes/patches/` plus `scripts/apply-local-patches.sh`, and the series is only trustworthy when it
 has been applied to a *clean* checkout of the exact commit and the tests run there.
 
@@ -34,7 +34,7 @@ re-applying the series, never by popping the stash: the stash mixes patched and 
 its untracked members may already be on disk.
 
 Once the tree is verified (needles present, `git status` matches the series), the stash is a duplicate
-and can be dropped — say you did.
+and can be dropped, say you did.
 
 ## `git apply` refuses a patch whose new-file hunks already exist
 
@@ -45,7 +45,7 @@ that hunk. Prove byte-identity first (diff the patch body against the file), the
 ## Put the verification checkout outside `~/.hermes`
 
 - The test harness's home guard refuses file I/O against the real hermes home, and the install-layout
-  detector treats a checkout's parent as a hermes home — so a clone under
+  detector treats a checkout's parent as a hermes home, so a clone under
   `~/.hermes/cache/scratch/<x>` makes the borrowed interpreter's stdlib look like guarded state and the
   run dies in fixture teardown with a `KeyError` on a pytest stash key instead of showing the real
   failure. A sibling of the home (`~/verify-<commit>`) runs clean.

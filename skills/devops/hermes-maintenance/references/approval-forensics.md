@@ -7,10 +7,10 @@ approval nag, the decision is discoverable:
 
 - **`hermes approvals suggest`** mines the last 90 days of approval
   decisions from the session DB and proposes `command_allowlist` entries,
-  grouped by class with approval counts and example commands — the fastest
+  grouped by class with approval counts and example commands, the fastest
   way to see which command class (e.g. `python3 *`) keeps prompting.
 - **WebUI approval clicks leave no `approval.request` event in
-  `_run_journal/*.jsonl`** — that journal records tool calls/reasoning/
+  `_run_journal/*.jsonl`**, that journal records tool calls/reasoning/
   tokens only. To find what the user actually approved, check
   `stat ~/.hermes/config.yaml` (mtime = when an approval wrote an
   allowlist/mode change) and grep `~/.hermes/logs/agent.log` around that

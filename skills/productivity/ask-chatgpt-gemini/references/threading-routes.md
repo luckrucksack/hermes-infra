@@ -4,10 +4,10 @@ Measured 2026-12-20 with live calls, from the `music` profile, credentials read 
 The probes ran as `probeA` to `probeH` in that profile's scratch directory, which is pruned
 with the run; the tables below are the record.
 
-**The rule: on both plan backends, thread by replaying the transcript. There is no id route.**
+The rule: on both plan backends, thread by replaying the transcript. There is no id route.
 The two fallback CLIs do have id routes; the door does not use them, and should not.
 
-## ChatGPT plan backend — `chatgpt.com/backend-api/codex/responses`
+## ChatGPT plan backend`chatgpt.com/backend-api/codex/responses`
 
 Id threading does not exist there, in any configuration:
 
@@ -20,7 +20,7 @@ Id threading does not exist there, in any configuration:
 Read rows 1 and 3 together: `store:false` is **mandatory** here, so it is not the thing that
 blocks threading, and turning it off does not unlock anything. The public Responses API does
 document `previous_response_id` and the Conversations API (durable conversation object, own
-id, usable across devices) — this plan backend is a narrower surface that implements neither.
+id, usable across devices), this plan backend is a narrower surface that implements neither.
 
 Replaying the transcript in `input` works and is what the door does. Four-turn memory test
 (plant a number, a name, a colour; turn 4 asks for all three) → `41, Marisol, teal`, at
@@ -34,7 +34,7 @@ then.
 Account history is untouched: the conversation list (`GET chatgpt.com/backend-api/conversations`)
 read before and after a `store:false` call is identical.
 
-## The Codex CLI does keep a thread — the door just does not use it
+## The Codex CLI does keep a thread: the door just does not use it
 
 The claim that `codex exec` keeps no thread of its own is wrong. `codex exec …` then
 `codex exec resume --last` continues the same thread (id stable across the resume), and the
@@ -47,11 +47,11 @@ move.
 Note the flag order: `--json` is an option of `exec`, so it goes before the subcommand
 (`codex exec --json … resume --last …`); after `resume` it is a parse error.
 
-## Gemini plan backend — `daily-cloudcode-pa.googleapis.com/v1internal`
+## Gemini plan backend`daily-cloudcode-pa.googleapis.com/v1internal`
 
 Replaying `contents` with `systemInstruction` present on every call works: the same four-turn
 test answered `41, Marisol, and teal.` at 53/75/96/131 prompt tokens, 1.0–1.8 s per turn.
-Mid-conversation instructions are therefore already available — `systemInstruction` rides each
+Mid-conversation instructions are therefore already available: `systemInstruction` rides each
 call.
 
 The response names no thread handle: only a per-response `responseId` and a `traceId`.
@@ -70,7 +70,7 @@ for it back in the next under the same `sessionId`: *"You haven't asked me to re
 number in this conversation"*, prompt tokens flat at ~44. A different `sessionId` and no
 `sessionId` answer identically. Do not spend time on it.
 
-## The Antigravity CLI does keep a thread — the door just does not use it
+## The Antigravity CLI does keep a thread: the door just does not use it
 
 `agy --continue` and `agy --conversation <ID>` resume a saved conversation; `agy conversations
 list|clean|compact` manages them. Resumed turn carried context (*"You asked me to remember
@@ -84,7 +84,7 @@ account. Reach for it only if replaying the transcript is unacceptable.
 - OpenAI, *Conversation state*: https://developers.openai.com/api/docs/guides/conversation-state
 - OpenAI Responses API reference (the `store` parameter):
   https://developers.openai.com/api/reference/python/resources/responses/
-- Google, *Interactions API* — server-side state via `previous_interaction_id`, stored by
+- Google, *Interactions API*: server-side state via `previous_interaction_id`, stored by
 default, `store=false` for stateless. Metered AI Studio rail, **not** the plan backend:
   https://aistudio.google.com/docs/interactions-overview
 - Read on this machine: `codex exec resume --help` (codex-cli 0.179.0-alpha.5.1),

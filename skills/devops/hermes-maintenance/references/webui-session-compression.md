@@ -1,13 +1,13 @@
-# WebUI Session Compression — Stale Client ID Failures
+# WebUI Session Compression: Stale Client ID Failures
 
 Failure class: a mobile/WebUI client holds a **pre-compression snapshot session id** after
 context compression. Every message runs a full agent turn, then the gateway refuses to
 persist it → `response_len=0` and a generic client-side error. Users may report the error
-as anything ("disk is full", "permissions") — the server logs are the source of truth.
+as anything ("disk is full", "permissions"), the server logs are the source of truth.
 
 ## Compression Lifecycle (authoritative = gateway state.db)
 
-- WebUI compacts sessions at `threshold_tokens` (default 300000; `context_length` 1000000 —
+- WebUI compacts sessions at `threshold_tokens` (default 300000; `context_length` 1000000,
   deepseek-v4-flash is 1,048,576 ctx per OpenRouter, so 300K ≈ 30% and is reasonable).
 - On compression the gateway CLOSES the session: `~/.hermes/state.db` row gets
   `ended_at` + `end_reason='compression'` and a continuation is created with
@@ -15,7 +15,7 @@ as anything ("disk is full", "permissions") — the server logs are the source o
 - The **live session** = open row at the end of the chain (`ended_at IS NULL`).
 - WebUI mirrors this in `~/.hermes/webui/sessions/<id>.json` sidecars:
   `pre_compression_snapshot: true` = hidden archived snapshot; `parent_session_id`
-  links continuations. **Sidecar lineage can drift** (stale flags/parents) — always
+  links continuations. **Sidecar lineage can drift** (stale flags/parents), always
   trust the gateway state.db chain over sidecar fields.
 
 ## Signature Log Lines
@@ -54,7 +54,7 @@ sqlite3 ~/.hermes/state.db "SELECT date(started_at,'unixepoch','localtime') day,
 
 ## Fixes (applied 2026-08-03, exp-v0.52.92)
 
-1. **User-level (immediate, zero risk):** open the live continuation in the client —
+1. **User-level (immediate, zero risk):** open the live continuation in the client,
    it has the same title, newest entry in the sidebar.
 2. **Code (durable):** patch `~/hermes-webui/api/routes.py` `_handle_chat_start` to
    canonicalize before starting the turn, mirroring the GET /api/session hint:
@@ -70,13 +70,13 @@ if getattr(s, "pre_compression_snapshot", False):
 ```
 
    Note: the webui's `compression_recovery_required` 409 guard only fires for the
-   terminal "compression exhausted" state, NOT for pre-compression snapshots — the
+   terminal "compression exhausted" state, NOT for pre-compression snapshots, the
    snapshot case has no chat-path handling upstream (verified through exp-v0.52.99).
    The resolver `_pre_compression_continuation_session_id` (routes.py ~9271) was
    wired only into GET /api/session (~12722).
 3. **Data:** repair stale sidecar fields to match the gateway chain
    (`pre_compression_snapshot: false→true` on closed mids; `parent_session_id` on the
-   live continuation). Sidecars are multi-MB JSON — edit via python json round-trip,
+   live continuation). Sidecars are multi-MB JSON, edit via python json round-trip,
    then restart.
 4. **Restart webui only** (never the gateway):
 
@@ -87,12 +87,12 @@ launchctl kickstart -k gui/$(id -u)/ai.hermes.webui
 ## Pitfalls
 
 - Commands mentioning gateway restart are blocked by the safety filter when run inside
-  the gateway process — restart the WEBUI label only, or run gateway restarts from a
+  the gateway process, restart the WEBUI label only, or run gateway restarts from a
   separate shell.
-- Read large sidecars with `read_file`, not shell one-liners — `python3 -c` reads of
+- Read large sidecars with `read_file`, not shell one-liners: `python3 -c` reads of
   these files can misfire the command filter; splitting commands also helps.
 - WebUI is a git repo at `~/hermes-webui` (shallow clone, exp tags). Local patches
-  survive `git pull` unless the same lines change upstream — re-check `git diff` after
+  survive `git pull` unless the same lines change upstream, re-check `git diff` after
   updates. Also carries a local `server.py` timeout 30→120s change.
 - Mobile clients (Hermex) cache session ids in localStorage; a pre-compression snapshot
   is hidden from the sidebar but the client may keep sending it.
@@ -100,7 +100,7 @@ launchctl kickstart -k gui/$(id -u)/ai.hermes.webui
 ## The failure in one paragraph (from SKILL.md)
 
 When a Hermex/WebUI chat fails to deliver (client shows a generic error like "disk is
-full" or "permissions" — often a misread of the real error), check for
+full" or "permissions", often a misread of the real error), check for
 `session_persistence_failed` in agent.log: the client is holding a pre-compression
 snapshot id and the gateway refuses appends ("adopt its live continuation"). Each
 attempt burns a full agent turn (~40 tool calls) that is then discarded.

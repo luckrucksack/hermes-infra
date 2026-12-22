@@ -1,4 +1,4 @@
-# Memory eval — baseline
+# Memory eval: baseline
 
 The score to beat. Any change to memory (consolidation pass, provider update,
 embedding fix, prompt change) is measured against this line, not assumed.
@@ -7,7 +7,7 @@ embedding fix, prompt change) is measured against this line, not assumed.
 python3 ~/.hermes/skills/memory-dream/scripts/memory_eval.py
 ```
 
-## Baseline — 2026-12-05 (hybrid, current)
+## Baseline: 2026-12-05 (hybrid, current)
 
 | metric | value |
 | --- | --- |
@@ -19,15 +19,15 @@ python3 ~/.hermes/skills/memory-dream/scripts/memory_eval.py
 | corpus | 53 questions, all grounded in `l1_records` |
 
 Measured after the embedding migration to `gemini-embedding-001` (2048 dims) and
-a full L1 re-embed. Two items still fail — `q008` (MEMORY.md budget) and
-`q028` (contradiction judge) — both are crowded out by 15 vector candidates
+a full L1 re-embed. Two items still fail: `q008` (MEMORY.md budget) and
+`q028` (contradiction judge), both are crowded out by 15 vector candidates
 scoring level with the keyword hit under RRF; they pass in the FTS-only run.
 A second run the same day, while the L0 re-embed job was competing for the
-provider quota, scored 92.5% (49/53) with two different failures — a run is
+provider quota, scored 92.5% (49/53) with two different failures, a run is
 only comparable on a quiet store. Check `strategy:` in the summary line: if any
 question answered `fts`, the run is not a hybrid measurement.
 
-## Previous baseline — 2026-12-05 (FTS only, embeddings dead)
+## Previous baseline: 2026-12-05 (FTS only, embeddings dead)
 
 | metric | value |
 | --- | --- |
@@ -38,7 +38,7 @@ question answered `fts`, the run is not a hybrid measurement.
 | cost | $0 (no LLM judge), ~4.2 s wall |
 | corpus | 53 questions, all grounded in `l1_records` (default store, 635 rows) |
 
-Run: `python3 scripts/memory_eval.py` — 53 lines, one per question.
+Run: `python3 scripts/memory_eval.py` 53 lines, one per question.
 
 ## The five misses (2026-12-05)
 
@@ -53,17 +53,17 @@ exactly what a keyword-only index cannot bridge:
 
 These are the floor a working embedder should lift: with `strategy=hybrid` the
 same corpus should pass them without keyword overlap. If the embedding fix
-lands and recall@5 does *not* move above ~92%, the fix did not take — check
+lands and recall@5 does *not* move above ~92%, the fix did not take, check
 `embedding_probe.py` rather than trusting the score alone.
 
 ## How to read a re-run
 
-- **Within ±2 points** — RRF tie-breaking noise; not a regression.
-- **Down 3+ points** — a pass removed, reworded, or invalidated something the
+- Within ±2 points: RRF tie-breaking noise; not a regression.
+- Down 3+ points: a pass removed, reworded, or invalidated something the
   owner relies on. Find the newly failing ids, read their `source_record`, and
   fix the cause (usually a supersession whose successor lost the searchable
   wording). Then re-run and append the new number here.
-- **Up** — record it with the date and what changed. Keep the last three
+- Up: record it with the date and what changed. Keep the last three
   baselines; delete older ones.
 
 Append each measured run as one line:
@@ -83,4 +83,4 @@ Every item needs `question`, `expect` (a short string that appears verbatim in
 the source record), optional `alt`, and `source_record`. `--verify-grounding`
 re-checks that the store still contains each expected answer; if it fails, fix
 the corpus item, do not weaken the match. Do not add a question whose answer
-you cannot point to in `l1_records` — an ungrounded item measures nothing.
+you cannot point to in `l1_records` an ungrounded item measures nothing.

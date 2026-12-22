@@ -8,7 +8,7 @@ Researched 2026-08-29. Live catalog data from OpenRouter API, benchmark data fro
 
 **Key fact: same $0.22/$0.66 pricing as plain V4-Flash.** Images cost ~384 tokens each (~$0.00008/image). Cache hit rate on OpenRouter: 88.9% → effective input ~$0.031/M.
 
-### The real surprise — it's a BETTER text agent than plain V4-Flash
+### The real surprise: it's a BETTER text agent than plain V4-Flash
 
 | Benchmark | Vision-Exp | V4-Flash-0731 | Opus-4.8 |
 |-----------|-----------|--------------|---------|
@@ -31,7 +31,7 @@ Instead of running the main agent on V4-Flash + a separate auxiliary vision mode
 
 - Images accepted in **user messages only** (system/assistant returns 400)
 - No FIM completion (irrelevant for agent work)
-- No dated build stamp — experimental, could shift underneath you
+- No dated build stamp: experimental, could shift underneath you
 - Observed 90.4% cache hit rate, P50 85 tok/s, 1.27% tool-call error rate
 - Top consumers on OpenRouter: Claude Code (9.58B), pi (4.56B), **Hermes Agent (3.3B)**, DeepSeek multimodal bridge (3.12B)
 
@@ -43,13 +43,13 @@ Instead of running the main agent on V4-Flash + a separate auxiliary vision mode
 
 **OpenRouter pricing:** $0.834/M in, $2.501/M out, $0.042 cache hit (~3.8x V4-Flash output cost)
 
-**Verified benchmarks:**
+Verified benchmarks:
 - GPQA Diamond: 92.3
 - SWE-bench Multilingual: 82.9% resolved
 - SWE-bench Pro: 65.7
 - Deep SWE: 64.3
 
-**Verdict: watch and benchmark, don't swap in production yet.**
+Verdict: watch and benchmark, don't swap in production yet.
 - Stronger than V4-Flash on hard reasoning/coding, but 3.8x output cost
 - No vision capability (still needs separate auxiliary model)
 - Preview-phase instability: over-reasoning (burns tokens), over-verification, no dated build
@@ -58,7 +58,7 @@ Instead of running the main agent on V4-Flash + a separate auxiliary vision mode
 
 ---
 
-## "The Harness Eats the Model" — context for model decisions
+## "The Harness Eats the Model" context for model decisions
 
 This phrase crystallized in August 2026 from converging evidence across multiple labs:
 
@@ -67,6 +67,6 @@ This phrase crystallized in August 2026 from converging evidence across multiple
 - **Cloudflare:** Up to 98.7% token reduction by letting model write TypeScript instead of consuming MCP schemas
 - **Cursor:** Same model scores 46% or 80% depending on context discovery design
 - **Databricks:** Claude Sonnet 5 cheaper per-token than Opus 4.8 yet *cost more per completed task* ($2.09 vs $1.94) due to exploration overhead
-- **dbt Labs:** "The biggest gains were unlikely to come from better models, but from more context"
+- dbt Labs: "The biggest gains were unlikely to come from better models, but from more context"
 
 **Implication for model routing:** The harness (context engineering, tool design, verification loops, session management) determines more variance in both cost and capability than any single model swap. Model selection is the last lever, not the first. Prioritize harness quality (tool discovery, context budgets, verification) ahead of chasing frontier model benchmarks.

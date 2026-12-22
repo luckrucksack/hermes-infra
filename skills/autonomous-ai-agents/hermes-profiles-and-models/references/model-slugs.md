@@ -1,6 +1,6 @@
 # Known Provider Model Slugs
 
-This is a living reference. Provider/model slugs change over time — verify with `hermes model` or the provider's documentation when a slug doesn't work.
+This is a living reference. Provider/model slugs change over time, verify with `hermes model` or the provider's documentation when a slug doesn't work.
 
 ## Nous Portal
 
@@ -12,11 +12,11 @@ This is a living reference. Provider/model slugs change over time — verify wit
 
 Slugs are passed as `model.default` in `config.yaml`. The provider key is `nous`.
 
-## DeepSeek (via OpenRouter — this user's primary pipe)
+## DeepSeek (via OpenRouter: this user's primary pipe)
 
 Provider key: `openrouter`. The OpenRouter catalog auto-discovers models; config aliases
 are for CLI `/model` shortcuts, not WebUI visibility. These are the relevant versioned
-snapshots — verify release dates against the provider's page before acting on the slug.
+snapshots, verify release dates against the provider's page before acting on the slug.
 
 | Slug | Display label | Release | Approx cost /1M | Notes |
 |------|--------------|---------|-----------------|-------|

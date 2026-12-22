@@ -12,9 +12,9 @@ metadata:
 
 # Broken First, Then Fix
 
-When the agent encounters something broken — garbled data, truncated output, a tool
+When the agent encounters something broken, garbled data, truncated output, a tool
 returning unexpected errors, a config mismatch, or anything that "mostly works but is
-off" — it must STOP and repair before working around it. Never silently patch over
+off", it must STOP and repair before working around it. Never silently patch over
 broken state or switch to a different tool without first diagnosing the failing one.
 
 ## When to Use
@@ -25,7 +25,7 @@ This is a standing operating principle, not a task-triggered skill. Apply it whe
 - A tool or API returns partial success or ambiguous errors
 - Something "works" but with a hack that papers over the real issue
 - The agent considers modifying its own config, memory, or skills
-- A dependent tool, service, or proxy returns errors — the FIRST response is
+- A dependent tool, service, or proxy returns errors: the FIRST response is
   to diagnose and repair, not to reach for a different tool
 
 ## Core Rules
@@ -43,13 +43,13 @@ This is a standing operating principle, not a task-triggered skill. Apply it whe
 3. **Attempt self-repair.** For tool/service failures, before escalating:
    - Check if the process is alive (`lsof -i :PORT`, `ps aux`)
    - Check the service health endpoint
-   - Retry the failing operation — transient failures exist
+   - Retry the failing operation: transient failures exist
    - Restart the service if it's unresponsive but the process is up
    - Only after these fail, report to the user with your diagnosis
 
 4. **Stop and report (if self-repair fails).** Tell the user exactly what is
    broken, what you diagnosed, what you tried, and why it matters. One sentence
-   is enough — "The API key from `.env` is truncated, I only have `sk-7bd...f3ac`.
+   is enough, "The API key from `.env` is truncated, I only have `sk-7bd...f3ac`.
    Need the full key to continue."
 
 5. **Fix correctly, together.** The user provides the correct state. Apply it
@@ -59,18 +59,18 @@ This is a standing operating principle, not a task-triggered skill. Apply it whe
    become a skill, a memory entry, or a config change. The meta-goal is that
    Hermes improves itself over time by capturing and codifying these lessons.
 
-7. **Fix the failure class, not the instance — and never let it pass silent.**
+7. Fix the failure class, not the instance, and never let it pass silent.
    The user's standing mandate (restated 2026-11-01): when something goes wrong,
    fix the root cause AND prevent recurrence in the same pass, verify, then
-   report after the fact — never ask permission to be proactive, never stay
+   report after the fact, never ask permission to be proactive, never stay
    quiet about a fix you made. Concretely:
    - Bounded scripts get a timeout. macOS ships no GNU `timeout`; `~/.hermes/bin/timeout`
      is a symlink to coreutils `gtimeout` (exit 124 on hang, kills the process
-     group). It writes NO event file — surface a 124 yourself (a cron `--script`
+     group). It writes NO event file, surface a 124 yourself (a cron `--script`
      job fails on non-zero exit; report it in-session otherwise). Servers/daemons
-     are NEVER wrapped in a timeout — only bounded jobs.
+     are NEVER wrapped in a timeout, only bounded jobs.
    - A timeout bounds your HANDLE, not the WORK. Killing the client of a daemon
-     (softwareupdate, packagekitd) leaves the daemon working invisibly — read the
+     (softwareupdate, packagekitd) leaves the daemon working invisibly, read the
      daemon's own status/progress instead of bounding a start command.
    - Sweep `~/.hermes/events/*.json` at session start (producers: `llm-router.py`
      all-providers-failed, other guarded scripts). Each event is a failure that
@@ -95,22 +95,22 @@ This is a standing operating principle, not a task-triggered skill. Apply it whe
 3. **Attempt self-repair** (internal/infrastructure failures only):
    - Check process status: `lsof -i :PORT` or `ps aux | grep <service>`
    - Check service health: `curl -s http://localhost:<port>/health`
-   - Retry the failing operation once — transient failures (e.g. Camofox
+   - Retry the failing operation once: transient failures (e.g. Camofox
      browser_navigate returning 500 when health says OK) often resolve on retry.
    - If process is up but unresponsive, restart: kill the PID, start fresh,
      wait for the listen port, re-verify health, then retry.
    - Document what you found to surface in the next step if repair fails.
 
-4. **If self-repair succeeds** — proceed. No need to report unless the fix
+4. If self-repair succeeds: proceed. No need to report unless the fix
    changed state (e.g. restarted a process that the user might notice).
 
-5. **If self-repair fails** — describe the breakage to the user:
+5. If self-repair fails: describe the breakage to the user:
    - What tool/output was involved
    - What you diagnosed (process status, health response, logs)
    - What you tried
    - What's still blocked
 
-6. **Ask for the fix** — a correct value, a re-run, or a decision.
+6. Ask for the fix: a correct value, a re-run, or a decision.
 
 7. **Apply the fix cleanly** once the user provides it. Update all affected
    config files, env vars, and in-memory state.
@@ -120,7 +120,7 @@ This is a standing operating principle, not a task-triggered skill. Apply it whe
 ### When Considering Self-Modification
 
 Owner's standing mandate (restated 2026-11-10): **host-local self-modification is
-autonomous — just do it.** Config, skills, scripts, docs, launchd jobs and services
+autonomous, just do it.** Config, skills, scripts, docs, launchd jobs and services
 are yours to fix: take a timestamped backup, make the change, verify it end-to-end,
 and report it after. Never ask first, never stage local work for approval.
 
@@ -132,7 +132,7 @@ The only hard gates are:
 - genuinely novel or low-confidence changes with an unknown blast radius.
 
 `.env` gets one extra step rather than a gate: back it up, change one line, and
-verify the consumer end-to-end — the risk is a broken key, not the edit itself.
+verify the consumer end-to-end, the risk is a broken key, not the edit itself.
 
 ## Pitfalls
 
@@ -142,26 +142,26 @@ verify the consumer end-to-end — the risk is a broken key, not the edit itself
   venv's site-packages with another Python's. Before blaming a tool, reproduce
   with the ambient environment stripped (`env -u PYTHONPATH .venv/bin/python -c
   'import numpy'`). A healthy component blamed for someone else's environment
-  sends you rebuilding things that were never broken — and then reporting a fix
+  sends you rebuilding things that were never broken, and then reporting a fix
   that fixed nothing.
 
-- **Bisect to the first differing stage before naming a cause.** "Machine-dependent"
+- Bisect to the first differing stage before naming a cause. "Machine-dependent"
   and "flaky" are not causes, they are admissions. Stage the pipeline and compare
   bytes at every boundary (fixture bytes, decode, resample, encode). A golden-render
   hash called "machine-dependent" turned out bit-identical through decode and
-  repeat, diverging only at `scipy.signal.resample_poly` — a last-bit float64
+  repeat, diverging only at `scipy.signal.resample_poly` a last-bit float64
   difference between arm64 and x86_64, amplified downstream by the DSP chain. Name
   the stage and the mechanism, and the fix follows from the diagnosis (a
   per-platform pin, not a skip). Name the suspect one level too close and the fix
   is aimed at an innocent component. Same shape, different domain: a stem separator
   "failing" on vocals turned out to be four records out of ten that defeat every
-  model we have — the model was fine, the records were hard. Ask whether the failure
+  model we have, the model was fine, the records were hard. Ask whether the failure
   belongs to the component or to the input before replacing the component.
 
-- **Retry-till-dead reflex.** When a command has already failed multiple times (the error message says "N attempts", a receipt shows repeated failures, or the user states the count), retrying with the same invocation is the wrong response. A command that failed 6 times will not succeed on the 7th with the same invocation from the same context. Switch to diagnosis — inspect state files, trace the mechanism generating the failure, fix the root cause — before running anything again.
+- **Retry-till-dead reflex.** When a command has already failed multiple times (the error message says "N attempts", a receipt shows repeated failures, or the user states the count), retrying with the same invocation is the wrong response. A command that failed 6 times will not succeed on the 7th with the same invocation from the same context. Switch to diagnosis, inspect state files, trace the mechanism generating the failure, fix the root cause, before running anything again.
 
 - **Workaround reflex.** When a tool returns errors, the instinct is to reach
-  for an alternative — opened Safari because Camofox returned 500. STOP. Check
+  for an alternative, opened Safari because Camofox returned 500. STOP. Check
   process status, health endpoint, then retry before any fallback. Transient
   failures (e.g. Camofox `/tabs` 500 while health says OK) resolve on retry.
 - **Truncated grep output.** `search_files` with default settings may show `...` in
@@ -180,7 +180,7 @@ verify the consumer end-to-end — the risk is a broken key, not the edit itself
   work will be clobbered? The default response for low-stakes warnings is
   "relay to user + keep moving." For conflicts or anomalies that touch the
   same file or resource you're working on, pause and coordinate. The goal
-  is neither reflexive halting nor reflexive ignoring — it's situational
+  is neither reflexive halting nor reflexive ignoring, it's situational
   awareness and team communication.
 - **Subagent file conflicts.** When `write_file` or `patch` warns that a
   sibling subagent modified the file: read the file to understand the

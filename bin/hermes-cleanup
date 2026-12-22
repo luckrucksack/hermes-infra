@@ -1,0 +1,125 @@
+#!/bin/bash
+# hermes-cleanup — run one phase of the Hermes customization cleanup in Google
+# Antigravity, so the work spends Antigravity/Gemini credit instead of Hermes's
+# OpenRouter credit.
+#
+# Every phase is a brief file in ~/hermes-cleanup/briefs/. Nothing of a Hermes
+# chat reaches agy, so the brief plus ~/hermes-cleanup/AGENTS.md and
+# HERMES_CLEANUP.md are its entire context. The briefs are therefore
+# self-contained by design; edit the brief, not this script, to change scope.
+#
+# Usage:
+#   hermes-cleanup                 # phase 0: comprehension check, read-only
+#   hermes-cleanup 1               # phase 1: inventory, READ ONLY against the live checkout
+#   hermes-cleanup 1 --live DIR    # inventory a different checkout copy
+#   hermes-cleanup 3 --approved    # phases 3+ refuse without this flag
+#   hermes-cleanup --quota         # remaining Antigravity credit, then exit
+#
+# Flags:
+#   --approved        Chris has approved the previous phase's gate this session.
+#                     Phase 3 deletes and moves files; phase 2 writes tests.
+#   --live DIR        checkout to inventory (default: ~/.hermes/hermes-agent)
+#   --model NAME      e.g. gemini-helium-high
+#   --effort LEVEL    none|low|medium|high|xhigh|max
+#   --timeout SECS    default 3600
+#   --raw             print agy's raw JSON instead of the summary
+#
+# Ledger: every run lands in ~/.hermes/logs/agy-runs.log with turns, tokens and
+# duration, so this work is accountable like any other spend.
+
+set -uo pipefail
+
+WS="$HOME/hermes-cleanup"
+RUN="$HOME/.hermes/bin/agy-run"
+LIVE="$HOME/.hermes/hermes-agent"
+
+PHASE=0; APPROVED=0; MODEL=""; EFFORT=""; TIME_LIMIT=3600; RAW=0
+DIRS=()
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --quota)     exec "$RUN" --quota ;;
+    --approved)  APPROVED=1; shift ;;
+    --live)      LIVE="$2"; shift 2 ;;
+    --model)     MODEL="$2"; shift 2 ;;
+    --effort)    EFFORT="$2"; shift 2 ;;
+    --timeout)   TIME_LIMIT="$2"; shift 2 ;;
+    --raw)       RAW=1; shift ;;
+    [0-5])       PHASE="$1"; shift ;;
+    -h|--help)   sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "hermes-cleanup: unknown argument $1" >&2; exit 2 ;;
+  esac
+done
+
+BRIEF_PATTERN="$(printf '%s/briefs/%02d-*.md' "$WS" "$PHASE")"
+shopt -s nullglob
+BRIEFS=( "$WS"/briefs/"$(printf '%02d' "$PHASE")"-*.md )
+BRIEF="${BRIEFS[0]:-$BRIEF_PATTERN}"
+[ -f "$BRIEF" ] || { echo "hermes-cleanup: no brief for phase $PHASE ($BRIEF_PATTERN)" >&2; exit 2; }
+[ -d "$WS" ]    || { echo "hermes-cleanup: workspace $WS missing" >&2; exit 2; }
+[ -x "$RUN" ]   || { echo "hermes-cleanup: $RUN missing" >&2; exit 2; }
+
+# Mode carries the read/write boundary: 0, 1 and 5 must not be able to write.
+case "$PHASE" in
+  0|1|5) MODE="plan" ;;
+  2|3|4) MODE="accept-edits" ;;
+esac
+
+# The mission document's approval gates, enforced here rather than trusted to
+# the brief: phases 2, 3 and 4 write, so they need Chris's yes first. Phase 5 is
+# read-only and produces a plan, so it is not gated; gating it by number alone
+# (>= 2) refused the one phase that changes nothing.
+if [ "$MODE" = "accept-edits" ] && [ "$APPROVED" -ne 1 ]; then
+  cat >&2 <<EOF
+hermes-cleanup: phase $PHASE is gated.
+
+Phase 2 writes tests, phase 3 deletes and moves files, phase 4 changes a copy.
+HERMES_CLEANUP.md requires Chris's approval before each. Re-run with --approved
+once he has approved the previous phase's report, or run an earlier phase first:
+
+  hermes-cleanup            phase 0, comprehension only, read-only
+  hermes-cleanup 1          phase 1, inventory, read-only
+EOF
+  exit 3
+fi
+
+# Antigravity is a member of the dev team, not a sandboxed subprocess: it gets the
+# same access Hermes has, the workspace and the whole Hermes home, including the
+# checkout. Chris's decision, 2026-12-21. The discipline that is left is the one
+# Hermes keeps too: do not print secrets, and ask before anything irreversible.
+DIRS=(--dir "$WS")
+[ -d "$HOME/.hermes" ] && DIRS+=(--dir "$HOME/.hermes")
+
+echo "phase $PHASE  mode=$MODE  brief=$(basename "$BRIEF")"
+echo "access: $WS + $HOME/.hermes (same as Hermes)"
+
+# Headless agy auto-DENIES every tool that would need a permission prompt, and a
+# denied run still reports status SUCCESS with an empty response. Measured
+# 2026-12-21: `--mode plan --yolo` runs read-only commands normally but withholds a
+# modifying one (`touch`) pending approval, so plan+yolo is the real read boundary
+# and plain plan is useless headlessly. Write phases get --yolo only once approved.
+SNAP_BEFORE=""
+if [ "$PHASE" -eq 1 ] && [ -d "$LIVE/.git" ]; then
+  SNAP_BEFORE="$(git -C "$LIVE" status --porcelain | md5 -q)$(git -C "$LIVE" stash list | md5 -q)"
+fi
+
+ARGS=(--brief-file "$BRIEF" --mode "$MODE" --timeout "$TIME_LIMIT" "${DIRS[@]}" --yolo)
+[ -n "$MODEL" ]  && ARGS+=(--model "$MODEL")
+[ -n "$EFFORT" ] && ARGS+=(--effort "$EFFORT")
+[ "$RAW" -eq 1 ] && ARGS+=(--raw)
+
+rc=0
+"$RUN" "${ARGS[@]}" || rc=$?
+
+# A read-only phase that changed the live checkout is a failure, not a success.
+if [ -n "$SNAP_BEFORE" ]; then
+  SNAP_AFTER="$(git -C "$LIVE" status --porcelain | md5 -q)$(git -C "$LIVE" stash list | md5 -q)"
+  if [ "$SNAP_BEFORE" = "$SNAP_AFTER" ]; then
+    echo "live checkout unchanged by this run: OK"
+  else
+    echo "LIVE CHECKOUT CHANGED DURING A READ-ONLY PHASE (rc forced to 9)." >&2
+    echo "Inspect with: git -C $LIVE status --porcelain" >&2
+    rc=9
+  fi
+fi
+exit $rc

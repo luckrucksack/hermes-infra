@@ -16,7 +16,7 @@ metadata:
 
 - Adding, changing or deleting a rule in `~/.hermes/fleet-rules.md`, a profile `SOUL.md`, or a
   memory file (`MEMORY.md` / `USER.md`).
-- A smell-test pass over the corpus — the procedure below.
+- A smell-test pass over the corpus: the procedure below.
 - A rule that keeps being re-explained, or an always-on file that has grown past what it was.
 
 The always-on instruction files are the most expensive surface on the machine: they load into every
@@ -24,7 +24,7 @@ session of every profile, so every line is paid on every task whether or not it 
 is how that surface is kept small and honest. Skill *bodies* are `skill-sharpening`'s job; the token
 economics of the whole tool load is `hermes-tool-load-audit`'s.
 
-## The layer map — route every instruction to the one place it loads
+## The layer map: route every instruction to the one place it loads
 
 | the instruction | where it lives | how it loads |
 |---|---|---|
@@ -36,9 +36,9 @@ economics of the whole tool load is `hermes-tool-load-audit`'s.
 | a preference the model should weigh, not obey | memory, phrased as a fact | always-on, soft |
 | a rule a delegated subagent must obey | a repo `AGENTS.md` in the child's workspace | into the child's prompt |
 
-Two rules fall out of the table. **A domain rule does not belong in the fleet block** — the fleet
+Two rules fall out of the table. **A domain rule does not belong in the fleet block**, the fleet
 block reaches ten profiles with wildly different jobs, so a rule only one of them needs is dead
-weight in the other nine. **A law that must hold every time is not prose** — write the check, name
+weight in the other nine. **A law that must hold every time is not prose**, write the check, name
 it in a `check:` line, and delete the prose asking for the same thing wherever the check runs.
 
 ## The litmus test
@@ -48,7 +48,7 @@ actually gets read?* If the model would do the right thing without it, the line 
 If it belongs to a domain, it is in the wrong file. If it is a preference dressed as a law, soften
 it or move it to memory.
 
-## Lifecycle — add when it breaks twice, delete when it is learned
+## Lifecycle: add when it breaks twice, delete when it is learned
 
 - Add a rule on evidence: the mistake happened twice, a review caught what the file should have
   held, or the same correction was typed in two sessions. One mistake is the task; two is a gap.
@@ -62,22 +62,22 @@ it or move it to memory.
   on-demand), different readers, or one is a safety floor. Otherwise it is a drift risk: pick one
   home and point the other at it.
 
-## Procedure — the smell-test pass
+## Procedure: the smell-test pass
 
 1. **Inventory.** List every surface and how it loads: `fleet-rules.md` and its section sizes, each
    SOUL.md (inside vs outside the FLEET-RULES markers), every `MEMORY.md`/`USER.md`, the runtime
    injectors (`grep -rn '"context"' ~/.hermes/plugins/*/`), cron prompts, and the style checkers.
 2. **Smell-test each item** on five axes: load-bearing or decoration; duplicated, and if so is the
    duplication justified; contradictory; stale (does it name a tool, file or machine that still
-   exists — test every `check:` target); over-rigid (hard law where a preference or judgement
-   belongs); over-optimized (machinery for something judgement covers — a checker wired into
+   exists, test every `check:` target); over-rigid (hard law where a preference or judgement
+   belongs); over-optimized (machinery for something judgement covers, a checker wired into
    nothing is the tell).
 3. **Classify** every item: law (needs a check) / preference (soft, memory) / procedure (skill) /
    fact (memory). Anything that is a law with no check, or a preference written as a law, is the
    finding.
 4. **Propose** the leaner shape with exact text for anything gated, and a ranked cut-next list.
 5. **Apply what is safe** (skills, drafts) and leave `fleet-rules.md`, SOUL.md and memory files as
-   proposals — those writes are gated. A workstream reports the exact wording; the bot that started
+   proposals, those writes are gated. A workstream reports the exact wording; the bot that started
    it lands it.
 
 ## The measured cost, and how to re-measure
@@ -90,7 +90,7 @@ profile. Measured 2026-12-20 across all ten profiles, with the fleet block at 29
   fixed prompt once the tool schemas are counted (mean 36.9%).
 - A profile's SOUL.md, which is the fleet block plus that profile's own identity head, averaged 60.0%
   of the system prompt.
-- The identity head outside the markers ran from 392 characters (book-editor) to 4,174 (case-support), so the
+- The identity head outside the markers ran from 392 characters (book-editor) to 4,174 (ssdi), so the
   block is the corpus; the heads are not where the weight is.
 
 To test a candidate rules file without touching the live one:
@@ -129,7 +129,7 @@ loads when that kind of work is on the table.
 - **`SOUL.md` does not reach a plain subagent, so neither does the fleet block.** Every child is
   built with `skip_context_files=True` and `load_soul_identity` is passed only on a profile route
   (`agent/subagents/spawn.py`), while `agent/system_prompt.py::_identity_parts` computes
-  `wants_soul = load_soul_identity or not skip_context_files` — both false for a normal spawn, so
+  `wants_soul = load_soul_identity or not skip_context_files` both false for a normal spawn, so
   the child gets `DEFAULT_AGENT_IDENTITY` and none of `fleet-rules.md`. What does reach it: the
   workspace `AGENTS.md`/`CLAUDE.md` (loaded with `skip_soul=True`) and the child prompt appended as
   `ephemeral_system_prompt` (appended, not a replacement). A rule that must bind delegated work
@@ -142,10 +142,10 @@ loads when that kind of work is on the table.
   mechanism (the tool names, the measured examples) into a skill.
 - **`check:` must name something real.** `fleet-sync` refuses a section whose `check:` target does
   not exist, and every section must end in exactly one `check:` or `prose:` line. A `check:` that
-  names a tool nothing ever runs is a false claim of enforcement — either wire it into a loop or
+  names a tool nothing ever runs is a false claim of enforcement, either wire it into a loop or
   demote it to `prose:`.
 - **Do not fork the fleet block per profile.** One synced source is the point; per-profile forks
   reintroduce the drift the sync prevents. Shrink the block and move domain clusters to skills.
-- **`fleet-sync` touches only the region between the markers.** Everything else in each SOUL.md —
-  the identity head, any standing rules above the markers — is left alone, so a standing-rule block
+- **`fleet-sync` touches only the region between the markers.** Everything else in each SOUL.md,
+  the identity head, any standing rules above the markers, is left alone, so a standing-rule block
   duplicated across profiles is unmanaged and can drift.

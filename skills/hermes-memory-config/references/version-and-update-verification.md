@@ -1,7 +1,7 @@
 # Version & Update Verification
 
 When asked "did we update TencentDB Agent Memory?" or "what's new in
-the beta?", verify against npm + the installed tree — never answer
+the beta?", verify against npm + the installed tree, never answer
 from memory (versions drift).
 
 ## Installed vs published
@@ -18,7 +18,7 @@ npm view @tencentdb-agent-memory/memory-tencentdb dist-tags
 npm view @tencentdb-agent-memory/memory-tencentdb time --json
 ```
 
-## Beta-vs-stable delta — ground truth via tarball diff
+## Beta-vs-stable delta: ground truth via tarball diff
 
 Beats changelog guessing and GitHub archaeology; the changelog often only
 documents the final release.
@@ -40,9 +40,9 @@ curl -s http://127.0.0.1:8420/health   # status ok + embeddingService/vectorStor
 ```
 
 The Hermes plugin is a SYMLINK into the npm package (`<pkg>/hermes-plugin/memory/memory_tencentdb`),
-so one `npm install` moves BOTH the plugin and the gateway — there is no second copy to keep in
+so one `npm install` moves BOTH the plugin and the gateway, there is no second copy to keep in
 step. Registration lives PER HOME at `$HERMES_HOME/plugins/memory_tencentdb` → the npm provider
-dir (default home, plus `~/.hermes/profiles/{ttrpg,case-support}/plugins/memory_tencentdb`) — deliberately
+dir (default home, plus `~/.hermes/profiles/{ttrpg,ssdi}/plugins/memory_tencentdb`), deliberately
 NOT inside the `~/.hermes/hermes-agent` checkout, whose update/`git` operations silently prune
 untracked files (this is what broke it once: the provider vanished from the bundled
 `plugins/memory/` dir and nothing showed it until the startup warning). Verify all homes with
@@ -53,10 +53,10 @@ is what "latest" even means.
 
 ## Findings worth knowing (2026-08 verification)
 
-- **1.0.1-beta.2 ≡ 1.0.1**: byte-identical except the `version` string
+- 1.0.1-beta.2 ≡ 1.0.1: byte-identical except the `version` string
   in package.json. Beta promoted to stable 77 minutes later, no code
   changes. "What's on the beta that's not on stable?" → nothing.
-- **One repo, two product lines (verified 2026-12-19).**
+- One repo, two product lines (verified 2026-12-19).
   `TencentCloud/TencentDB-Agent-Memory` publishes BOTH: the npm plugin this
   stack runs (`@tencentdb-agent-memory/memory-tencentdb`, 1.0.x, standalone
   gateway + sqlite, tag `v1.0.3`) and the team/server edition (`v2.0.x`, Docker

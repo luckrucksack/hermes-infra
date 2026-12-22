@@ -137,7 +137,7 @@ which is fine because a fixed order is deterministic anyway.
 
 The aux schema default is `reasoning_effort: ""` (`config_defaults_auxiliary._aux`), and
 `parse_reasoning_effort("")` returns None, so **no reasoning field reaches the wire and the
-provider default applies** — i.e. reasoning runs. Only `voice_chat` ships with `"none"`.
+provider default applies**, i.e. reasoning runs. Only `voice_chat` ships with `"none"`.
 Do not read `""` as "thinking off"; the ledger settles it, and non-conversation tasks were
 burning 2.64M reasoning tokens per 5-day window (compression 2.27M of it, 27.7% of that
 lane's generated tokens).

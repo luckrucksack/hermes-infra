@@ -11,13 +11,13 @@ grep -i "deepseek" ~/.hermes/.env
 The output showed:
 
 ```
-DEEPSEEK_API_KEY=sk-abc...xyz
+DEEPSEEK_API_KEY=sk-7bd...f3ac
 ```
 
-The `...` in the middle was grep's line-truncation behavior — the terminal was
+The `...` in the middle was grep's line-truncation behavior, the terminal was
 narrow and grep truncated the displayed output, replacing the middle of the key
 with `...`. The agent treated this truncated output as the full key and used
-`sk-<redacted-garbled-example>` (a garbled reconstruction) in the config.
+`sk-7bd5fa02f10b44269fe07a16ac79f3ac` (a garbled reconstruction) in the config.
 
 ## Why It Was Subtle
 

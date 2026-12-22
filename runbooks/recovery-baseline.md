@@ -1,6 +1,6 @@
 # Recovery baseline runbook
 
-Written 2026-12-20 by W102 (P1 of the ChatGPT-review projects). Owner: the owner.
+Written 2026-12-20 by W102 (P1 of the ChatGPT-review projects). Owner: Chris.
 One page, meant to be read on a phone while a replacement Mac is downloading.
 
 ## 1. The thirty-second version
@@ -50,7 +50,7 @@ Each exclusion in `~/.hermes/recovery-excludes.txt` names where the thing still 
 
 **Irreplaceable, and only in this copy.** This is the list that matters:
 
-    ~/case-support-docs                 the case-support case file, evidence and deadlines
+    ~/ssdi_case                 the SSDI case file, evidence and deadlines
     ~/workspace/cratedoctor     git repo with NO remote - local history only
     ~/Coding                    git repo with NO remote
     ~/workspace/electrum-archive, ~/workspace/*.md notes
@@ -129,32 +129,32 @@ remote (`rclone config`, new remote named `gdrive`, type drive, scope drive), pu
 
     restic restore latest --target ~/restore
 
-**1. case-support material and deadlines (do this first).**
+**1. SSDI material and deadlines (do this first).**
 
-    restic restore latest --target ~/restore --include $HOME/case-support-docs
-    cp -a ~/restore$HOME/case-support-docs ~/case-support-docs
+    restic restore latest --target ~/restore --include /Users/chriscoon/ssdi_case
+    cp -a ~/restore/Users/chriscoon/ssdi_case ~/ssdi_case
 
 Nothing needs to start for this. It is the case file, and it is readable as soon
 as it is on disk.
 
 **2. Book editing.**
 
-    restic restore latest --target ~/restore --include $HOME/workspace/book-editor
+    restic restore latest --target ~/restore --include /Users/chriscoon/workspace/book-editor
     git clone https://github.com/luckrucksack/book-editor   # then copy back any
                                                             # file the clone lacks
 
-The book repo is public to the owner's account, so the clone is the fast path and the
+The book repo is public to Chris's account, so the clone is the fast path and the
 restore is the safety net for anything uncommitted.
 
 **3. Repositories and the Hermes configuration.**
 
     brew install --cask hermes        # or: curl -fsSL https://hermes-agent.nousresearch.com/install.sh | sh
     restic restore latest --target ~/restore \
-      --include $HOME/.hermes --include $HOME/.config \
-      --include $HOME/Library/LaunchAgents
-    cp -a ~/restore$HOME/.hermes/. ~/.hermes/
-    cp -a ~/restore$HOME/.config/. ~/.config/
-    cp -a ~/restore$HOME/Library/LaunchAgents/. ~/Library/LaunchAgents/
+      --include /Users/chriscoon/.hermes --include /Users/chriscoon/.config \
+      --include /Users/chriscoon/Library/LaunchAgents
+    cp -a ~/restore/Users/chriscoon/.hermes/. ~/.hermes/
+    cp -a ~/restore/Users/chriscoon/.config/. ~/.config/
+    cp -a ~/restore/Users/chriscoon/Library/LaunchAgents/. ~/Library/LaunchAgents/
     hermes --version
     hermes gateway start
 
@@ -173,7 +173,7 @@ urgent; each has its own skill.
 
 **One MacBook is the whole story.** There is no second host to fall back to: the
 BOSGAME B100 (Intel N100 class) was never provisioned and is not on the tailnet,
-whose only peer is the owner's phone. Every step above therefore has to run on the
+whose only peer is Chris's phone. Every step above therefore has to run on the
 replacement machine itself, with no helper box. The plan for bringing that second
 host up is `~/.hermes/runbooks/bosgame-b100-provisioning.md`; older notes calling
 the machine a "Bmax B1 Pro / Celeron N4000" were a November mis-identification.
@@ -209,7 +209,7 @@ run if free space reaches the floor. Second: rclone's shared Google Drive
 client_id is rate limited per project, which produced `RATE_LIMIT_EXCEEDED`, 500s
 and cancelled HTTP/2 streams; one such failure at the end of a run used to discard
 the whole snapshot, which is why the snapshot is committed locally first. A
-client_id of the owner's own removes that ceiling, and rclone warns the shared one is
+client_id of Chris's own removes that ceiling, and rclone warns the shared one is
 cut back from 2027-04-01.
 
 **The drill, run 2026-12-20 08:23 local, against the off-machine copy.** It
@@ -285,7 +285,7 @@ its current shape either: measured 2026-12-20, the ten databases total 2.2 GiB a
 vacuum into 2,229 MB, so the tier needs that staging plus the 8 GiB start floor,
 about 11 GiB free, on a machine whose honest ceiling is 9. Making it runnable means
 not materialising the databases on this disk at all, which is a design change with
-a restore-procedure consequence and is the owner's call. The half-measure is worse
+a restore-procedure consequence and is Chris's call. The half-measure is worse
 than the gap: the snapshot does carry nine `state.db-wal` files with no `state.db`
 beside them. The tier now refuses before staging instead of after.
 
@@ -310,7 +310,7 @@ Grouping by tag is what stops a `state` run from evicting the `critical` one.
 
 **It must not carry what can be re-fetched.** The exclude list is the whole of
 that rule, and it is matched against absolute paths, so every path in it has to
-be written the way this Mac spells it (`$HOME/...`). An earlier
+be written the way this Mac spells it (`/Users/chriscoon/...`). An earlier
 version used a `/home/chriscoon/` prefix throughout, so none of its 52 lines
 matched anything, and the copy carried 1.5 GB of old config backups plus 1.4 GB
 of per-profile caches and node runtimes it had been told to leave out. With the

@@ -8,11 +8,11 @@ Google, DuckDuckGo, and other search engines return CAPTCHA pages or "bot detect
 
 ## Root Cause
 
-The `browser` config has `engine: auto` (defaults to local Chromium), and the `web.search_backend` is empty. With no search backend configured, Hermes falls back to `browser_navigate` for web searches — which triggers CAPTCHAs because: (a) it's headless or Electron Chromium, (b) no residential proxies or stealth mode, (c) no persistent cookies/sessions.
+The `browser` config has `engine: auto` (defaults to local Chromium), and the `web.search_backend` is empty. With no search backend configured, Hermes falls back to `browser_navigate` for web searches, which triggers CAPTCHAs because: (a) it's headless or Electron Chromium, (b) no residential proxies or stealth mode, (c) no persistent cookies/sessions.
 
 ## Quick Workarounds (in order of preference)
 
-### 1. Install 'ddgs' — Hermes auto-detects it (free, works from agent tools)
+### 1. Install 'ddgs': Hermes auto-detects it (free, works from agent tools)
 
 Hermes's web search tool has a native DuckDuckGo fallback when the `ddgs` Python package is importable in Hermes's venv. The fallback chain (`_get_backend()`) checks for `ddgs` before reaching the final "firecrawl" default. Install once and any `web_search()` call skips the browser entirely:
 
@@ -55,9 +55,9 @@ curl -s -A "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36" 
 
 ### 4. Use a proper search API
 
-- **Google Programmable Search API** (`GOOGLE_API_KEY` + `GOOGLE_CX`) — 100 queries/day free
-- **Exa API** (`EXA_API_KEY`) — paid but excellent for LLM workloads
-- **Tavily API** (`TAVILY_API_KEY`) — built for AI agents, 1000 free queries/month
+- **Google Programmable Search API** (`GOOGLE_API_KEY` + `GOOGLE_CX`): 100 queries/day free
+- **Exa API** (`EXA_API_KEY`): paid but excellent for LLM workloads
+- **Tavily API** (`TAVILY_API_KEY`): built for AI agents, 1000 free queries/month
 
 These bypass the browser entirely and return structured results.
 
@@ -74,11 +74,11 @@ hermes config set browser.engine browserbase
 # 3. Restart session
 ```
 
-Alternative: **Camofox** (also supported via `camofox` section in `browser:` config) — similar residential proxy approach.
+Alternative: **Camofox** (also supported via `camofox` section in `browser:` config), similar residential proxy approach.
 
 ## What NOT to do
 
-- Do NOT try scraping Google with custom User-Agent headers from the local backend — Google detects and blocks aggressively
-- Do NOT try to automate around the CAPTCHA — it's a distributed bot-detection system
-- Do NOT tell the user "research is broken" — DuckDuckGo Lite and search APIs still work
-- Do NOT repeatedly retry Google/DuckDuckGo from the browser — the rate-limiting escalates
+- Do NOT try scraping Google with custom User-Agent headers from the local backend: Google detects and blocks aggressively
+- Do NOT try to automate around the CAPTCHA: it's a distributed bot-detection system
+- Do NOT tell the user "research is broken" DuckDuckGo Lite and search APIs still work
+- Do NOT repeatedly retry Google/DuckDuckGo from the browser: the rate-limiting escalates

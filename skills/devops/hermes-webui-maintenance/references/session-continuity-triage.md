@@ -25,7 +25,7 @@ ORDER BY last_activity_at DESC LIMIT 25;"
 - PK is `id`, not `session_id`; the message timestamp column is `timestamp`.
 - `title IS NULL` with a non-null `title_source` is the superseded compaction
   ancestor: its name was transferred to the live continuation.
-- An empty `profiles/<name>/sessions/` directory is normal — sessions live in the
+- An empty `profiles/<name>/sessions/` directory is normal: sessions live in the
   DB, not there.
 
 ## Sidecars with headroom (the resume-vs-compress read)
@@ -84,7 +84,7 @@ for i, m in enumerate(d["messages"]):
 ```
 
 First do a lightweight pass printing `role`, length and the first ~150 chars per
-kept row to locate the beats, then dump only those indices in full — a whole
+kept row to locate the beats, then dump only those indices in full, a whole
 transcript printed at once buries the chronology in noise.
 
 The LAST narrative turn of the target session is the strongest evidence of where
@@ -95,7 +95,7 @@ to pick up; report that situation plus the dangling threads, not the session id.
 - **Enumerate from the profile that owns the work.** Sessions are per-profile in
   `state.db` (`~/.hermes/profiles/<name>/state.db`; the default profile's at the
   root). The sidecars in `~/.hermes/webui/sessions/` are the one directory where
-  ALL profiles meet — filter on each sidecar's `profile` field. In the DB, exclude
+  ALL profiles meet, filter on each sidecar's `profile` field. In the DB, exclude
   `source IN ('subagent','oneshot')`: real rows, not conversations the user resumes.
 - **Headroom decides, not age.** Auto-compaction fires at the threshold, so a
   manual compaction only spends the working context early; in a narrative/advisory
@@ -112,4 +112,4 @@ to pick up; report that situation plus the dangling threads, not the session id.
   mixes a project with its own maintenance, the maintenance sessions read like the
   project. Identify by content (a distinctive substring, `session_search`) and
   confirm by reading each candidate's first user message and last assistant
-  message — the session whose tail IS the activity is the keeper.
+  message, the session whose tail IS the activity is the keeper.

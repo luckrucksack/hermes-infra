@@ -12,7 +12,7 @@ stack-update --json                           # state.json on stdout
 
 Weekly by launchd `com.hermes.stack-update` (Sun 04:00, `--apply`). It writes
 `~/.hermes/run/stack-update/state.json`, which `gen-architecture.py` renders as the software
-inventory — so the doc's versions are a live probe plus the last run's verdict. The state file's
+inventory, so the doc's versions are a live probe plus the last run's verdict. The state file's
 per-component verdict is a claim about the machine *when it ran*: the generator must say so when the
 live probe disagrees (`probe-pitfalls.md`).
 
@@ -26,7 +26,7 @@ leaves it broken on the first turn that touches a moved symbol. The symptom is a
 cannot import name 'X' from 'persistence.workers.vocabulary'` naming a file where `X` plainly exists.
 
 The stale-process sweep compares each service's process start time with the mtime of the code it
-loads and restarts the ones that predate it. The port sweep cannot see this class at all — a green
+loads and restarts the ones that predate it. The port sweep cannot see this class at all, a green
 port is not a current process. Restarting the process is the whole fix; do not patch imports to work
 around it.
 
@@ -42,7 +42,7 @@ stale one.
   `launchctl kickstart … ai.hermes.gateway` line makes it unrunnable from any session. `:8642` is
   delegated to `scripts/post-update-land.sh`, launched detached (`nohup … &`) from the launchd-owned
   job so it outlives the gateway it replaces.
-- **Never wrap `hermes update` in a timeout inside the script** — the orphaned completion worker
+- Never wrap `hermes update` in a timeout inside the script: the orphaned completion worker
   problem. Everything else gets one.
 - Git checkouts fast-forward only. A fork that is both ahead and behind (the webui today) is reported
   `manual`: merging upstream into local commits is a decision, not a timer.
@@ -53,14 +53,14 @@ stale one.
 
 A detached `nohup ... &` child of a launchd job can die with the job's process group and leave no
 trace. Have the child write a `started pid=` line as its first act, and have the parent check
-`kill -0` after a few seconds — otherwise "delegated" in the log means nothing.
+`kill -0` after a few seconds, otherwise "delegated" in the log means nothing.
 
 ## Prove an updater by reading, never by running it
 
 - To answer "does this scheduled job work", run its non-mutating mode (`stack-update --check`,
   `hermes update --check`). Kickstarting a job whose plist says `--apply` is a deployment wearing a
   test's clothes: 45 minutes of real work against the live tree, and afterwards you still only know it
-  ran once, not that its schedule is right.
+  ran once, and says nothing about whether its schedule is right.
 - `launchctl list` printing `0` for a job with `runs = 0` means loaded-and-never-fired, not "not
   loaded". Check `launchctl print gui/$UID/<label>` for `runs` and `last exit code` before calling a
   job absent.

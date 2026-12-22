@@ -51,7 +51,7 @@ page; }` so the sections start where the book's own divisions did.
   render quietly produces a text-only PDF. Resolve
   `os.path.join(page_dir, src)` for real, and count how many resolved on disk
   before rendering rather than after.
-- **`get_images()` counts a shared resource dictionary, not pictures on a page.**
+- `get_images()` counts a shared resource dictionary, not pictures on a page.
   A document-level resource set reports the same N images for every page, which
   is how 479 pages appear to carry 68 pictures each. Count the image *draw*
   operations in the content stream for what will actually be visible, and

@@ -13,20 +13,20 @@ metadata:
 # Hermes Maintenance
 
 Procedures for updating Hermes, verifying health, and debugging infrastructure. This file is the
-always-on spine — doctrine, decision points, short recipes, one line per rule. Topic depth (the
+always-on spine, doctrine, decision points, short recipes, one line per rule. Topic depth (the
 explanations, the measurements behind a rule, the extended examples) lives in
 `references/<topic>.md`, linked at the point of need; load the reference when the rule fires.
 
 ## When to Use
 
 - **Updating Hermes**, or judging whether an update is safe: pre-flight audit, receipts, migration.
-- **Dashboard/gateway not responding**, or any service looks stale or dead — gateway, dashboard,
+- **Dashboard/gateway not responding**, or any service looks stale or dead: gateway, dashboard,
   webui, Desktop backend, memory gateway.
-- **Cron timeout failures** or any cron misbehaviour — zombie/unpinned jobs, jobs that never
+- **Cron timeout failures** or any cron misbehaviour: zombie/unpinned jobs, jobs that never
   surface, teardown.
-- **Post-update verification** — receipts, stale processes, config migration, dropped behaviours.
-- **Model or provider questions** — DeepSeek aliases, native ⇄ OpenRouter, verifying a name/price.
-- **Something must be deleted, or a claim verified** — state probes, fragment sweeps, config drift.
+- Post-update verification: receipts, stale processes, config migration, dropped behaviours.
+- Model or provider questions: DeepSeek aliases, native ⇄ OpenRouter, verifying a name/price.
+- Something must be deleted, or a claim verified: state probes, fragment sweeps, config drift.
 
 Siblings, so this stays focused: WebUI/Hermex app code, session compression, the webui test suite →
 `hermes-webui-maintenance`; macOS major upgrades → `macos-major-upgrade`; model choice, price and
@@ -44,10 +44,10 @@ routing policy → `hermes-model-routing`; session-library chores → `session-l
    Env-only knobs belong in `~/.hermes/.env`; knobs with a config surface beat env vars.
 4. **Verify the live system, never an artifact.** Docs, status files, memory and this skill
    describe the system as it was when written. Run the probe and diff.
-5. **A `deliver: local` job is invisible by construction** — no notification on success or failure.
+5. A `deliver: local` job is invisible by construction: no notification on success or failure.
    Anything the user must act on delivers to a real channel (`discord:<channel_id>`).
 6. **Names are not content.** A filename grep proves nothing; scan bytes, then re-scan.
-7. **Never echo a secret** — not a token, not a password, not even to compare. Compare `sha256`.
+7. Never echo a secret: not a token, not a password, not even to compare. Compare `sha256`.
 8. **Patching disk ≠ patching the running process.** Modules load at startup; the gateway executes
    old code until restarted, and deleting `__pycache__` changes nothing.
 9. **Classify processes by executable, not by substring.** A shell wrapper carrying a repo path is
@@ -58,11 +58,11 @@ routing policy → `hermes-model-routing`; session-library chores → `session-l
     `bootout` are NOT: measured 2026-12-20, three `com.hermes.*` LaunchAgents were parked and
     restored from inside a supervised session with rc 0 both ways. The block is about the gateway's
     own label, so do not read it as a ban on touching other jobs.
-11. **A watcher notifies once per distinct failure, and once when it clears — never on every fire.**
+11. A watcher notifies once per distinct failure, and once when it clears: never on every fire.
     An event-driven job that re-runs a broken mechanism is not a retry, and the 3-attempts-then-stop
     rule does not license it to re-announce a known-broken input. One broken generator behind a
     file-change trigger produces a notice per fire, which is a notification source he learns to
-    ignore — the same failure the dedupe in the `fleet-check` and `canary` blocks exists to prevent.
+    ignore, the same failure the dedupe in the `fleet-check` and `canary` blocks exists to prevent.
     Dedupe on the error text so a *new* failure still speaks at once, clear the signature on success,
     and notify the recovery once. `arch-watch.sh` carries the pattern for all three of its blocks;
     check any new trigger against it (`update-watch.sh`, `drift-check`, `disk-guard`).
@@ -78,10 +78,10 @@ hermes update --backup --yes
 - **Never run `hermes update` in a foreground tool call with a hard timeout.** Run it
   `background=true, notify=true` and let it finish: the desktop packaging step runs minutes after
   the CLI stops printing, and killing the caller orphans the detached
-  `source_completion.py --finish-update` worker — the receipt stays `outcome: running` and the next
+  `source_completion.py --finish-update` worker, the receipt stays `outcome: running` and the next
   update refuses on the lock. Lock recovery, autostash: `references/update-receipts-and-recovery.md`.
 - Pre-flight scope, per-subsystem diffstat and decision rules:
-  `references/update-preflight-and-audit.md`. **Probe the path list first** — a moved path returns an
+  `references/update-preflight-and-audit.md`. **Probe the path list first**, a moved path returns an
   empty diff, indistinguishable from "no changes". Wedged drains, dashboard restart, `hermes pm
   doctor` digests, truncated receipts: `references/update-restart-traps.md`.
 - **Space is a precondition, not an afterthought.** An update plus the Desktop rebuild wants a few
@@ -94,24 +94,24 @@ An update restores core and none of the hand-built surface, so fix the hand-buil
 the new source first and the update lands on already-compatible code.
 
 - **Read the target tree without installing it:** `git show <tag>:path` (cheaper than a worktree).
-- **Core symbols move between modules; make imports dual-path, new path first** — and prove BOTH
+- Core symbols move between modules; make imports dual-path, new path first: and prove BOTH
   sides, or the guard is worse than no guard.
 - **A key the installed version doesn't know needs `--force`:** `hermes config set … --force`.
-- **`export HERMES_HOME=...` leaks into later terminal calls** — a config write then lands in the
+- `export HERMES_HOME=...` leaks into later terminal calls: a config write then lands in the
   throwaway home and looks successful. `unset` it before touching the real home.
 - **`venv/bin/python script.py` re-launches under the managed runtime** and can lose the venv's
   packages; probe with `-c "exec(compile(open(p).read(),p,'exec'))"`.
-- **A rebuilt Electron bundle is not a running one.** Grep the built code —
-  `Contents/Resources/app.asar.unpacked/dist/`, never `app.asar`, which greps empty — and never
+- **A rebuilt Electron bundle is not a running one.** Grep the built code,
+  `Contents/Resources/app.asar.unpacked/dist/`, never `app.asar`, which greps empty, and never
   relaunch for him when the reason he cares is draft durability: the relaunch kills a parked draft.
 - **A constraint that preserves an artifact has to name the tool that owns its lifecycle.** A bare
   "preserve X" is read by whoever runs next as a request to skip that tool.
-- **`gen-architecture.py` probes the bespoke layer** — extend its probes and re-run; never hand-edit
+- `gen-architecture.py` probes the bespoke layer: extend its probes and re-run; never hand-edit
   `ARCHITECTURE.md`.
 - The dual-path proof, the worktree recipe and the ordering trap where the build stage predates the
   patch series: `references/bespoke-layer-prefix.md`.
 
-### The standing update pass — `~/.hermes/bin/stack-update`
+### The standing update pass`~/.hermes/bin/stack-update`
 
 One command covers every moving part, not just core: Hermes core, plugins, the TencentDB memory
 package, MarkItDown, SearXNG, camofox, the Hermex webui, Homebrew formulae, then a reconnect sweep
@@ -126,7 +126,7 @@ stack-update --json                           # state.json on stdout
 - Weekly by launchd `com.hermes.stack-update` (Sun 04:00, `--apply`), writing
   `~/.hermes/run/stack-update/state.json`, which `gen-architecture.py` renders as the software
   inventory. A plist dropped into `~/Library/LaunchAgents` is inert until the next login.
-- **A port that answers can still be running old code** — a long-lived process keeps the modules it
+- A port that answers can still be running old code: a long-lived process keeps the modules it
   imported at start, so an update that moves a symbol leaves it broken on the first turn that touches
   it. The stale-process sweep restarts services whose start time predates their code; restarting is
   the whole fix, never patch imports around it.
@@ -134,10 +134,10 @@ stack-update --json                           # state.json on stdout
   version it came from if it does not. A service that will not boot is worse than a stale one.
 - **The script must contain no gateway kickstart** (the guard scans script text); `:8642` is
   delegated to `scripts/post-update-land.sh`, launched detached so it outlives the gateway it replaces.
-  **Detached means launchd-owned (`launchctl submit -l com.hermes.post-update-land`), not `nohup … &`:**
+  Detached means launchd-owned (`launchctl submit -l com.hermes.post-update-land`), not `nohup … &`:
   a nohup child stays in the job's process group and launchd SIGTERMs that group on exit. Measured
   twice (2026-12-12 19:39, 2026-12-20 09:05): the lander's `sleep 90` logged `Terminated: 15` and no
-  restart followed, while the `kill -0 $!` proof three seconds after the fork passed — that window is
+  restart followed, while the `kill -0 $!` proof three seconds after the fork passed, that window is
   exactly when a doomed child is still alive. Prove the delegation with `launchctl print gui/$UID/<label>`.
 - **`launchctl submit` registers the job with keepalive, so a submitted one-shot waiter never
   disarms.** Reproduced 2026-12-20 on a dummy label: `launchctl print` shows
@@ -145,26 +145,26 @@ stack-update --json                           # state.json on stdout
   exits, and each run slept 90s and restarted the gateway: one v1.0.8 build was landed five times
   between 19:33 and 20:01, the third restart hit its own 900s cap mid-command and destroyed the turn
   that was deploying it. Do not fix this at the arming (the `submit` is what makes the child survive);
-  fix it in the waiter, with a guard on the build key it already writes — a re-run for a build that has
+  fix it in the waiter, with a guard on the build key it already writes, a re-run for a build that has
   already landed is a no-op that exits in ~3s, and that no-op is also where the job disarms itself.
-  **Disarm from a `setsid` child**: `launchctl remove <own label>` terminates the job's process group,
+  Disarm from a `setsid` child: `launchctl remove <own label>` terminates the job's process group,
   so a plain call kills the script before it can verify; `python3 -c 'import os,subprocess;
   os.setsid(); subprocess.run(["launchctl","remove",label])'` runs in its own session, survives, and
   can then assert the label is gone in the log. Verify the whole thing in a sandbox by pointing `HOME`
-  at a throwaway tree — the script reads `$HOME/.hermes` and a stub `hermes` plus a one-commit git repo
+  at a throwaway tree, the script reads `$HOME/.hermes` and a stub `hermes` plus a one-commit git repo
   is enough to drive both branches.
 - **Only the lander writes `run/update-watch/version`.** The key means "a restart happened";
   `post-update-land.sh` writes it after proving the new process. `update-watch.sh` writing it before
   delegating silences that build permanently (the key-equality early exit), so the same build never
   re-checks. Measured 2026-12-20: the 04:39 run wrote the key, delegated nothing, and the gateway kept
-  serving pre-update modules — at 06:00 and 07:00 a cron dispatch queued a turn, the session drain task
+  serving pre-update modules, at 06:00 and 07:00 a cron dispatch queued a turn, the session drain task
   called `session_queue_hold.is_held` (added by the landed commit, absent from the running module), the
   drain died, the job still recorded `ok` and moved to tomorrow. The 07:00 briefing never ran.
 - **A stale gateway is not gated on unrelated check failures.** The restart branch required staleness to
   be the ONLY ✗; on 2026-12-20 it closed on an unapplied patch and a cert error, and since
   post-update-land is the only restart path, the fleet stayed stale for four hours. A detected stale
   process delegates the restart whatever else is failing; the other ✗ lines ride the same notification.
-- **Never wrap `hermes update` in a timeout inside the script.** Git checkouts fast-forward only — a
+- **Never wrap `hermes update` in a timeout inside the script.** Git checkouts fast-forward only: a
   fork both ahead and behind is `manual`, because merging is a decision, not a timer. Homebrew
   formulae only, never casks (a cask can prompt, and nobody is at the keyboard at 04:00).
 - Script constraints, the detached-child trap, the stale-process class:
@@ -173,43 +173,43 @@ stack-update --json                           # state.json on stdout
 **A bare `hermes update` restarts the gateway the moment the code lands, and that restart ends every
 turn running in every profile.** Measured 2026-12-16: the receipt for that update
 (`update_20261216_020303_*`) carries `gateway_restart.restarted_services: ["ai.hermes.gateway"]` and
-finished 02:07Z, while `logs/post-update-land.log`'s last real entry before it was 2026-12-11 19:19 —
+finished 02:07Z, while `logs/post-update-land.log`'s last real entry before it was 2026-12-11 19:19,
 so the update took the ungated path, with nothing between it and a live turn.
 
 The gated path is `hermes update --no-gateway-restart`, with `scripts/post-update-land.sh` (launched
 detached, the way `stack-update` launches it) doing the restart behind `scripts/fleet-idle.sh`: exit 0
 idle, 1 busy naming the profile and its last activity, 2 cannot look. `~/.hermes/bin/fleet-idle-gate-check`
-proves both halves — the probe's three answers, and that the gate's wait loop logs three distinct
+proves both halves, the probe's three answers, and that the gate's wait loop logs three distinct
 lines, so a gate that reports a corrupt database as a cap fails the check.
 
 A restart from inside a gateway session is the same restart: do not double-restart. Verify by process
 identity: the gateway PID's start time must be AFTER `git log -1` HEAD commit time.
 
-- **`hermes update` also rebuilds and packages the Desktop Electron app** — no separate
+- `hermes update` also rebuilds and packages the Desktop Electron app: no separate
   `pnpm run dist`; a running Desktop process still executes the OLD bundle until quit-and-reopen, and
   `/Applications/Hermes.app` is the 0.0.1 `Hermes-Setup` stub, not the app.
 - **`--no-gateway-restart` leaves the fleet stale and the CLI warns on every command.** The leftover
   needs `hermes gateway restart` from a real shell; never hand-roll a SIGUSR1/kill.
-- **A false "did not restart running gateways" warning survives a real restart** — the host
+- A false "did not restart running gateways" warning survives a real restart: the host
   obligation record is FAIL-CLOSED. Confirm `hermes gateway list` says `(current)` and the gateway PID
   postdates HEAD, then discharge it with the module's own function; re-running `hermes update` to
   clear it retries the stop and can leave the gateway down.
-- **`hermes sessions optimize-storage` refuses while a writer holds `state.db`** — correct, not a
+- `hermes sessions optimize-storage` refuses while a writer holds `state.db`: correct, not a
   fault; `--force` under a live writer is the path to the retired `state.db-wal` error.
 - Discharge command, packaging flags, the ~40s bind, the WebUI 409:
   `references/desktop-rebuild-and-restart-markers.md`.
 
 ## Post-update verification
 
-**Run `~/.hermes/bin/post-update-check` first.** It is the list below as live probes — version, :8420
+**Run `~/.hermes/bin/post-update-check` first.** It is the list below as live probes, version, :8420
 health, the embedding-key failover marker against the live gateway pid, the aux rail, config keys,
 every hand-built plugin's enabled state, chat surfaces, the cron roster per profile, `hermes doctor`
-— and exits non-zero naming what broke. `--deep` adds a real paid Gemini call.
+ and exits non-zero naming what broke. `--deep` adds a real paid Gemini call.
 
-- **Run it only after the update has actually finished** — mid-update every probe lies (aux/plugin
+- Run it only after the update has actually finished: mid-update every probe lies (aux/plugin
   probes fire before the plugin sync lands; `config get` is prefixed by the unfinished-update
   warning), so a run there reports 3 failures that are all artifacts.
-- **`hermes doctor` takes ~3m15 on v1.0.0** — its probe needs a 300s timeout (180s read the kill as
+- `hermes doctor` takes ~3m15 on v1.0.0: its probe needs a 300s timeout (180s read the kill as
   "unfamiliar error"). "Run 'hermes setup' to configure missing API keys" is benign, hence the
   benign-regex.
 - **A report's section verdict must count only real result lines (`^  ✗`), never every line
@@ -218,12 +218,12 @@ every hand-built plugin's enabled state, chat surfaces, the cron roster per prof
   2026-12-20, every `post-update-*` report read `✗ 10. collapse this update's snapshots` for a section
   that had passed. The same parser folded unnumbered sub-sections into the numbered one before them,
   so the two real failures (`1b. Re-apply our patches`, `7b. Semantic canaries`) read as `✗ 1. Version
-  and tree` and `✗ 7. Services he depends on` — a report that names the wrong sections sends the next
+  and tree` and `✗ 7. Services he depends on`, a report that names the wrong sections sends the next
   reader to the wrong file. Match section headers with `/^[0-9]+[a-z]?\. /` and failures with `/^  ✗/`.
 - **The webui and dashboard take ~40s to bind** after `launchctl kickstart -k`; an immediate `lsof`
   shows no listener and looks like a failed restart. Re-probe before reacting.
 - A quota answer is not a broken rail: a `429` on the primary embedding key means the failover is
-  carrying the load — prove the store with the semantic canary, never with that line.
+  carrying the load, prove the store with the semantic canary, never with that line.
 
 ```bash
 hermes config get model.default && hermes config get fallback_providers
@@ -248,9 +248,9 @@ hermes doctor          # read its issue list — a dropped behaviour is invisibl
 - Resolve both from the live system: `lsof -nP -iTCP -sTCP:LISTEN`, then `ps -o pid,command= -p <pid>`.
 - Dashboard credentials: the running process env beats `config.yaml` (`ps eww`), and `--host 0.0.0.0`
   is LAN exposure, not just tailnet.
-- **`hermes dashboard password --password-stdin` takes effect on the LIVE listener — no restart.** It
+- **`hermes dashboard password --password-stdin` takes effect on the LIVE listener: no restart.** It
   writes only the scrypt hash, creates `secret` when missing, and deletes
-  `HERMES_DASHBOARD_BASIC_AUTH_USERNAME/PASSWORD` from `.env` (those overrode `config.yaml` — check
+  `HERMES_DASHBOARD_BASIC_AUTH_USERNAME/PASSWORD` from `.env` (those overrode `config.yaml` check
   they are gone). Prove it: `POST /auth/password-login` → `{"ok":true}` + cookie, a wrong password →
   401, then `curl -b <jar> /api/auth/me` naming the user. A hash on disk is not a working password.
 - The 8787 collision, the loopback-only tell, the `disable` + `kill` + `kickstart` recovery:
@@ -261,26 +261,26 @@ hermes doctor          # read its issue list — a dropped behaviour is invisibl
 - **Idle timeout:** `clarify_timeout` (default 600s; 1200s for slow providers):
   `hermes config set agent.clarify_timeout 1200`.
 - **Zombie job after model drift:** an unpinned job fails forever with "global inference config
-  drifted". Pin it — CLI only, the `cronjob` tool cannot:
+  drifted". Pin it, CLI only, the `cronjob` tool cannot:
   `hermes cron edit <id> --model deepseek-v4-flash --provider deepseek`.
 - **Roster truth is layered:** `cron/jobs.json` (schedule, `failure_deliver`, `failure_streak`,
-  `last_dispatch`), `cron/executions.db` (`status` AND `delivery_outcome` — a job can be `completed`
+  `last_dispatch`), `cron/executions.db` (`status` AND `delivery_outcome` a job can be `completed`
   while delivery `failed`), `cron/output/<job-id>/`. `source='builtin'` rows are the scheduler's own
   jobs, not yours to sweep.
-- **`deliver: local` is invisible.** Every capture job needs a consumer — check it before deleting
+- **`deliver: local` is invisible.** Every capture job needs a consumer: check it before deleting
   the producer. Job residue is not the artifact the job maintained.
 - **A monitor-gated job's `script` runs only when the gate OPENS.** The monitor source is evaluated
   first and an unchanged hash returns `no_change` before the pre-run script, so a chore that must run
-  every tick belongs in `monitor_script` — and that script's stdout must stay stable, or it wakes the
+  every tick belongs in `monitor_script` and that script's stdout must stay stable, or it wakes the
   agent every week: `references/cron-watchdogs-and-script-gotchas.md`.
 - **An agent job's pre-run exit is a delivery gate:** non-zero means no model turn at all, so a run
-  with anything to deliver must exit 0 and push its own phone alert for the rest —
+  with anything to deliver must exit 0 and push its own phone alert for the rest,
   `references/cron-watchdogs-and-script-gotchas.md`.
 - Creating jobs (positional prompt, 5-field schedules, `--script` confined to `~/.hermes/scripts/`,
   the exit-code contract, `--failure-deliver`): `references/cron-jobs-cli-and-teardown.md`. Roster and
   delivery auditing, consumer checks, residue-vs-artifact:
   `references/cron-roster-and-delivery-audit.md`.
-- "Delete all cron jobs" is three layers — job definitions, run SESSIONS (the WebUI project count),
+- "Delete all cron jobs" is three layers: job definitions, run SESSIONS (the WebUI project count),
   execution history. See the teardown reference.
 
 ## Models & providers
@@ -290,14 +290,14 @@ hermes doctor          # read its issue list — a dropped behaviour is invisibl
   hard-fails. Pin `deepseek-flash`.
 - Native `deepseek-flash` IS V4.1-Flash → OpenRouter `deepseek/deepseek-v4.1-flash`.
 - **Edit config with `hermes config set` where it works, and do not assume the patch tool is
-  blocked** — the "agent writes to `config.yaml` are refused" guard is not universal: measured
+  blocked**, the "agent writes to `config.yaml` are refused" guard is not universal: measured
   2026-12-17, the patch tool wrote `~/.hermes/config.yaml` from a profile session with no refusal.
   Either way, re-read the value afterwards and parse the file, because a write that lands in the
   wrong home (`HERMES_HOME` leak) looks identical to one that landed.
 - **A key the registry does not know is not a key nothing reads.** `hermes config set
   agent.reasoning_effort low` writes the correct path and still answers "not a recognized config
   key": the `"agent"` defaults dict in `hermes_cli/config_defaults.py` is behind the code and lacks
-  `reasoning_effort` (it carries `reasoning_overrides` and `reasoning_echo`). The value IS read — the
+  `reasoning_effort` (it carries `reasoning_overrides` and `reasoning_echo`). The value IS read, the
   chokepoint is `resolve_reasoning_config` in `hermes_constants.py`, which every surface goes through
   (CLI, gateway, TUI, cron, `/model`). Settle a suspect key by finding its consumer, not by the warning.
 - **A fleet-wide config change is one call per profile, and every file must be read back.** With no
@@ -316,14 +316,14 @@ hermes doctor          # read its issue list — a dropped behaviour is invisibl
 Every banner this machine has ever posted came from `osascript -e 'display notification'`, which
 macOS files under `com.apple.scripteditor2` (Script Editor). It never appears under a Hermes or
 Conduit bundle id, so grepping Notification Center for "hermes" finds nothing and proves nothing.
-The live store is `~/Library/Group Containers/group.com.apple.usernoted/db2/db` — copy the `db`,
+The live store is `~/Library/Group Containers/group.com.apple.usernoted/db2/db` copy the `db`,
 `-wal` and `-shm` together, then join `record` to `app` for what was actually delivered; `requests`
 holds what was suppressed. `defaults read com.apple.ncprefs` shows the per-app toggles, and an app
 absent from it while present in the store means nobody has ever configured it.
 
 `~/.hermes/bin/mac-banner` is the single gate and the single place a banner is posted. The four
-bespoke callers that used to hold that osascript inline — `scripts/notify.sh` (its fallback leg),
-`scripts/event-notify.sh`, `scripts/disk-guard.sh`, `scripts/notify-push.py` — all call it now.
+bespoke callers that used to hold that osascript inline: `scripts/notify.sh` (its fallback leg),
+`scripts/event-notify.sh`, `scripts/disk-guard.sh`, `scripts/notify-push.py` all call it now.
 `display.mac_notifications` in `~/.hermes/config.yaml` is the switch: `'off'` suppresses, `'on'`
 restores, and an absent key reads as off, because a config rewrite that drops the line must not turn
 the banners back on. `mac-banner --force` is the last-resort path for a time-critical alert whose
@@ -334,7 +334,7 @@ passes it, so the default stays quiet without losing the alert that matters.
   `PATH` and read both its exit code and whether it was called; a stub `hermes` makes the phone-CLI
   leg fail fast instead of waiting out its 60s timeout. Then let real traffic run and read the store.
 - **A setting read back is not delivery evidence.** The store's `record` table is, and so is a
-  caller's own log line — `event-notify.sh` records the wrapper's rc per fire.
+  caller's own log line: `event-notify.sh` records the wrapper's rc per fire.
 - **A banner that fires is often a symptom, not the signal.** When `notify.sh`'s Discord leg times
   out, every notification produces two banners: the intended one and a `command timed out` one from
   `event-notify.sh` reading `events/timeouts.log`. Fix the failing leg; do not quiet the symptom.
@@ -369,16 +369,16 @@ bash ~/.hermes/scripts/system-probe.sh       # launchd, ports, disk, cron, git �
 python3 ~/.hermes/scripts/fragment-sweep.py  # imports, doc refs, cron scripts, env vars
 ```
 
-- If an artifact contradicts the probe, the artifact is stale — say so and act on the probe.
+- If an artifact contradicts the probe, the artifact is stale: say so and act on the probe.
 - **Deletion checklist:** grep what references it → delete → fragment-sweep until imports /
   cron_scripts / env_vars are 0 → update docs and manifests → sync the `hermes-infra` mirror →
   rebuild generated output. General protocol: `complete-removal` skill.
 - **Five traces beyond the file:** git history (paths AND bytes), derived stores, rendered/published
   output, remote/server-side copies (verify from a fresh clone), other copies (backups, snapshots,
   Trash, a second clone). Full purge recipe: `references/git-history-purge.md`.
-- **`rm` deletes files, never directories** — `find <tree> -type d -empty`, then remove.
-- **Never regex-patch generated HTML/JSON** — patch the source, regenerate, re-grep the output.
-- **`cmd | tail` reports tail's exit status** — `set -o pipefail`, or run the command unpiped.
+- `rm` deletes files, never directories: `find <tree> -type d -empty`, then remove.
+- Never regex-patch generated HTML/JSON: patch the source, regenerate, re-grep the output.
+- `cmd | tail` reports tail's exit status: `set -o pipefail`, or run the command unpiped.
 - Config drift, secret → `${env:NAME}` repair, the MEMORY.md round-trip guard:
   `references/config-drift-secrets-and-memory-md.md`. State verification, fragment discipline, the
   full deletion checklist and the five traces: `references/state-verification-and-deletion.md`.
@@ -417,7 +417,7 @@ and ttrpg-events are protected and never shed.
 
 ## Updaters: prove them by reading, never by running them
 
-- **Never kickstart a job to test it** — run its non-mutating mode (`stack-update --check`,
+- Never kickstart a job to test it: run its non-mutating mode (`stack-update --check`,
   `hermes update --check`). A job whose plist says `--apply` is a deployment wearing a test's clothes:
   45 minutes of real work against the live tree, and afterwards you still only know it ran once, not
   that its schedule is right.
@@ -447,7 +447,7 @@ and ttrpg-events are protected and never shed.
   no snapshot, no log line. Name the tier (`recovery-backup critical`); a run of config, core,
   critical or state bounds and mirrors by itself, and `recovery-status` is where the new snapshot id
   and age prove it landed.
-- **Terminal guard must be a total function** — NUL-containing paths must never crash it. Case study,
+- Terminal guard must be a total function: NUL-containing paths must never crash it. Case study,
   fix sites, upstream resolution: `references/terminal-guard-nul-byte-crash.md`. Stale in-memory
   modules after patching: `references/patching-running-gateway.md`.
 - **launchd exit 78 with 0-byte logs** = missing `WorkingDirectory` (127 = missing binary).
@@ -455,15 +455,15 @@ and ttrpg-events are protected and never shed.
 - **Web tools absent from the catalog** = no backend configured AND available. Keyless fix:
   `pip install ddgs` + `web.backend` / `web.search_backend` = `ddgs`. Trafilatura must be installed
   into the RUNTIME python the gateway uses, not just the venv: `references/web-provider-stack.md`.
-- **Context and tool budget** — measure with `hermes prompt-size`, trim with `skills.disabled`,
+- Context and tool budget: measure with `hermes prompt-size`, trim with `skills.disabled`,
   `hermes skills opt-out`, `tools disable`; re-measure after every trim.
   `references/context-cost-and-compression.md`.
-- **Full Disk Access / iCloud home** — a stale long-running process defeats a fresh grant; a dataless
+- Full Disk Access / iCloud home: a stale long-running process defeats a fresh grant; a dataless
   file reads as empty bytes (`brctl download <path>`). `references/macos-tcc-and-icloud-disk.md`.
-- **The clipboard is unreadable from inside the agent** — never retry it, never paste via synthetic
+- The clipboard is unreadable from inside the agent: never retry it, never paste via synthetic
   keys; install the secret with `~/.hermes/bin/key-form <VAR> --bind <tailnet-ip> --port 8899` and have
   the user paste into the page. `references/clipboard-and-secret-install.md`.
-- **Inbox capture pipeline is RETIRED** (2026-10-01, user's explicit request) — do not rebuild.
+- **Inbox capture pipeline is RETIRED** (2026-10-01, user's explicit request): do not rebuild.
   `references/inbox-pipeline-retired.md`.
 - **Kanban** board semantics, conversation mining, repo notes: `references/kanban-task-board.md`.
   **Bot Mode** (Desktop multi-agent teams, bundled since v0.20.3): `references/bot-mode.md`. Profile
@@ -472,7 +472,7 @@ and ttrpg-events are protected and never shed.
 ## Local patches must be a series, and the series must be proven on a clean checkout
 
 An update never touches the paths it does not change, so an uncommitted edit surviving a pull proves
-nothing — it proves git had no reason to look there. The protection is a patch series in
+nothing, it proves git had no reason to look there. The protection is a patch series in
 `~/.hermes/patches/` plus `scripts/apply-local-patches.sh`, and the series is only trustworthy when it
 has been applied to a *clean* checkout of the exact commit and the tests run there.
 
@@ -480,7 +480,7 @@ has been applied to a *clean* checkout of the exact commit and the tests run the
   a modified tracked file is expected by looking for `diff --git a/<path> b/<path>` in the series,
   while the applier proves the patch landed with its `Hermes-Patch-Marker:` needle. A check that
   reports our own restorations as "the update stashed your edits" cries wolf every run.
-- **Before updating, diff the working tree against the series — every modified tracked file must be a
+- **Before updating, diff the working tree against the series: every modified tracked file must be a
   member.** An edit the series does not name carries no marker, so the update can overwrite it with
   nothing left to detect the loss, while a `git status` of "6 modified files" reads as fully covered.
 - **The updater parks local edits in an autostash and can leave them parked.** `parked: <sha> (restore
@@ -502,7 +502,7 @@ has been applied to a *clean* checkout of the exact commit and the tests run the
 - **A canary that greps one fixed file keeps reporting a fix as half-present after a port.** The
   marker must follow the code, and a check that reads only the definition's file cannot see the call
   site: after the port above, probe d read "defined but never returned from a failure branch" forever.
-  Read both files, and keep the teeth — require the call to sit behind the NEGATION of the success
+  Read both files, and keep the teeth, require the call to sit behind the NEGATION of the success
   flag (`if not <x>ran_ok`), since accepting the bare flag passes a call that moved into the
   success branch.
 - The clean-checkout recipe (why the clone must live outside `~/.hermes`), `--tb=no` when the home guard
@@ -511,8 +511,8 @@ has been applied to a *clean* checkout of the exact commit and the tests run the
 
 ## A plugin consent gate fails one plugin, not the whole update
 
-`hermes plugins update` refuses, per plugin, any pin that widens that plugin's surface — a new tool,
-hook, Python dependency, host capability or Desktop half — and names the one it refused:
+`hermes plugins update` refuses, per plugin, any pin that widens that plugin's surface, a new tool,
+hook, Python dependency, host capability or Desktop half, and names the one it refused:
 
     not applied: Updating 'hermes-session-reset-policy' to 45b94a09 adds hooks: pre_llm_call. Confirm to continue.
 
@@ -523,7 +523,7 @@ stopped at that pin rather than aborting the run. Read the message, not the coun
 **The widening gate is the one plugin decision no automation can clear, and it should stay that
 way.** Its consent prompt needs a terminal: with none it prints `Non-interactive session: update NOT
 applied (fail closed)`, and neither `--yes` (the batch prompt) nor `--force` (a caution scan verdict)
-satisfies it. What satisfies it is a terminal, so give it one — `{ sleep 3; printf 'y\n'; } | script -q
+satisfies it. What satisfies it is a terminal, so give it one, `{ sleep 3; printf 'y\n'; } | script -q
 /dev/null hermes -p <profile> plugins update <name>` — and earn that `y` first: fetch the pin into a
 scratch clone and read what it registers. Measured 2026-12-19 on hermes-session-reset-policy 0f2ea5ad
 → 45b94a09: the gate flagged `adds hooks: pre_llm_call`, the hook was a carry-over context note that
@@ -532,16 +532,16 @@ was a different hook (`pre_gateway_dispatch`) already installed and inert behind
 `session_reset` block. A gate on attention is satisfied by attending; a PTY with an unread diff is
 just the bypass it was built to stop.
 
-**the owner granted permanent permission to update plugins: always `hermes plugins update --yes`, never
+**Chris granted permanent permission to update plugins: always `hermes plugins update --yes`, never
 ask, report after.** The permission covers running the updater; it does not waive the widening gate.
 Name the plugin that tripped it and say what its new hook does.
 
 **Scope the command to the profiles you mean.** Plugins are per-profile (some real directories, some
 symlinks into `~/.hermes/plugins/<name>`), and with no `-p` a `hermes plugins ...` call acts on ONE
-profile — the CLI's active one, the profile `hermes profile list` marks with `◆`. Measured
+profile, the CLI's active one, the profile `hermes profile list` marks with `◆`. Measured
 2026-12-19: a `plugins update --yes` with no `-p` updated one profile while nine others stayed
 behind. A fleet-wide pass is one call per profile, which is what `stack-update` now does.
 
-`hermes plugins auto-update` takes only `on|off` — there is no stricter apply mode to set.
+`hermes plugins auto-update` takes only `on|off` there is no stricter apply mode to set.
 `plugins.auto_apply: true` and `plugins.auto_update_check_hours: 24` are the whole knob set, and the
 gateway's unattended tick already applies the non-widening class on its own.

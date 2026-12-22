@@ -1,6 +1,6 @@
 # Pre-fixing the bespoke layer against a new Hermes source
 
-An update restores core and none of the hand-built surface — plugins, launchd jobs, `~/.hermes/bin`,
+An update restores core and none of the hand-built surface, plugins, launchd jobs, `~/.hermes/bin`,
 `~/.hermes/scripts`, the memory gateway's env wiring. Fix the hand-built surface against the new
 source *before* the update runs, so the update lands on already-compatible code.
 
@@ -12,7 +12,7 @@ version does to a file you patch or import from.
 `git worktree add ~/.hermes/cache/<tag>-src <tag>` when you need to grep the whole tree or run
 something from it.
 
-## Core symbols move between modules — make imports dual-path, new path first
+## Core symbols move between modules: make imports dual-path, new path first
 
 ```python
 try:                                    # the new location
@@ -41,7 +41,7 @@ from the real home to prove it.
 
 ## `venv/bin/python script.py` re-launches under the managed runtime
 
-It can lose the venv's packages — a missing `ruamel`, or a `ModuleNotFoundError` from a file that
+It can lose the venv's packages, a missing `ruamel`, or a `ModuleNotFoundError` from a file that
 works fine via `-c`. Probe with `-c "exec(compile(open(p).read(),p,'exec'))"` or from the
 `execute_code` kernel instead of trusting the interpreter path.
 
@@ -56,12 +56,12 @@ stale verdicts, dated facts) are in `probe-pitfalls.md`.
 
 The change is in the artifact the moment `dist` / `dist-webapp` / the packaged app are built, and
 that is provable by grepping the built code. A Desktop process keeps executing the bundle it started
-with until quit-and-reopen, so say plainly that it reaches the user at the next relaunch — and do not
+with until quit-and-reopen, so say plainly that it reaches the user at the next relaunch, and do not
 relaunch for him when the reason he cares is draft durability, because the relaunch is what kills a
 parked draft.
 
 The packaged app keeps its renderer chunks unpacked: the fix lives in
-`Contents/Resources/app.asar.unpacked/dist/`, and grepping `app.asar` returns nothing — a false
+`Contents/Resources/app.asar.unpacked/dist/`, and grepping `app.asar` returns nothing, a false
 negative that reads as "the build dropped it".
 
 ## A constraint that preserves an artifact has to name the tool that owns its lifecycle

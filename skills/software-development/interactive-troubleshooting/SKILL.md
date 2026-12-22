@@ -22,7 +22,7 @@ metadata:
 
 ## When to Use
 
-**Triggers (any one):**
+Triggers (any one):
 - Third consecutive failed attempt at solving the same problem
 - User expresses frustration ("still broken," "we're going in circles," swearing about the problem)
 - Problem spans multiple systems (device ↔ network ↔ server)
@@ -30,7 +30,7 @@ metadata:
 - Task exceeds 10 turns without resolution
 - Explicit user invocation
 
-**Do NOT use for:**
+Do NOT use for:
 - Single-system code bugs with reproducible test failures → `systematic-debugging`
 - One-shot tasks (one tool call, done)
 - Information lookup (no problem to solve)
@@ -43,16 +43,16 @@ OBSERVE → ORIENT → DECIDE → ACT → (repeat)
    └────────── re-OBSERVE ────────────┘
 ```
 
-### 1. OBSERVE — Gather, don't guess
+### 1. OBSERVE: Gather, don't guess
 
 Before forming theories:
 - Read the conversation history. What exactly was tried? What were the results?
 - Collect current state: configs, logs, error messages, health checks
-- Use IS/IS-NOT: "The API server works locally BUT the iPhone can't reach it" — that IS/IS-NOT boundary is where the problem lives
+- Use IS/IS-NOT: "The API server works locally BUT the iPhone can't reach it" that IS/IS-NOT boundary is where the problem lives
 
 **Completion criterion:** You can state what IS happening and what IS NOT happening in one sentence each.
 
-### 2. ORIENT — Challenge assumptions
+### 2. ORIENT: Challenge assumptions
 
 Before deciding what to do:
 - List every assumption you're making about the problem
@@ -60,11 +60,11 @@ Before deciding what to do:
 - Destroy at least one wrong assumption per cycle
 - If you can't identify your assumptions, you're already in trouble
 
-**The ORIENT trap:** This phase is where most agents fail. They skip from OBSERVE straight to DECIDE, carrying forward unexamined assumptions. Classic example: "I'll just look at the error through screen sharing" — tried 20+ times, never worked, never questioned.
+**The ORIENT trap:** This phase is where most agents fail. They skip from OBSERVE straight to DECIDE, carrying forward unexamined assumptions. Classic example: "I'll just look at the error through screen sharing" tried 20+ times, never worked, never questioned.
 
 **Completion criterion:** You've listed ≥3 assumptions and verified or falsified at least one.
 
-### 3. DECIDE — Pick the highest-value action
+### 3. DECIDE: Pick the highest-value action
 
 - Generate 2-3 ranked hypotheses using differential diagnosis (common causes first, then rare)
 - Each hypothesis must be falsifiable: "If X is true, then doing Y should produce Z. If not X, Y will produce not-Z."
@@ -74,11 +74,11 @@ Before deciding what to do:
 
 **Completion criterion:** You can state your top hypothesis, the test that would falsify it, and why this test is the best use of the next turn.
 
-### 4. ACT — Execute, then immediately re-OBSERVE
+### 4. ACT: Execute, then immediately re-OBSERVE
 
 - Do ONE thing. Not two. Not "while I'm here."
 - Capture the result
-- Loop back to OBSERVE — what changed? What didn't?
+- Loop back to OBSERVE: what changed? What didn't?
 
 ## Loop Detection
 
@@ -94,7 +94,7 @@ If the last 3 actions are variations of the same approach (e.g., "try Host mode,
 
 If you can't state what you've tried in the last 5 turns without looking → re-read the conversation. The evidence is there.
 
-## Retry Budget (foundational — applies outside troubleshooting too)
+## Retry Budget (foundational: applies outside troubleshooting too)
 
 The Rule of Three above governs *solving*. This governs *retrying*, and it
 holds for every tool call, API request, and script run, not just debugging.
@@ -103,7 +103,7 @@ holds for every tool call, API request, and script run, not just debugging.
 they proved, and change the mechanism. The fourth identical attempt is always
 the wrong move.
 
-**What counts as one attempt.** An attempt is a different *mechanism* — a
+**What counts as one attempt.** An attempt is a different *mechanism*, a
 different endpoint, provider, tool, or assumption under test. Re-running the
 same call with a new timeout, a new retry count, a re-ordered parameter, or
 more hope is not a second attempt; it is the same attempt spending the budget
@@ -116,8 +116,8 @@ a wrong URL, a validation error, an empty result set. Read the error class
 before spending an attempt. Two retries of a transport fault, then treat it as
 deterministic.
 
-**Where retrying is expensive.** Metered resources — paid API calls, free-tier
-quotas, rate-limited endpoints, CI minutes — raise the bar, not lower it. A
+**Where retrying is expensive.** Metered resources, paid API calls, free-tier
+quotas, rate-limited endpoints, CI minutes, raise the bar, not lower it. A
 retry that costs quota to re-learn a known failure is the worst kind: the
 failure was already proven, and the retry spends the thing you need for the
 fix. A rate limit with a stated reset is the one case where waiting is the
@@ -125,7 +125,7 @@ right move, and the correct shape is *stop and come back after the reset*, not
 poll the limit. Never spend metered calls proving a 429 will still be a 429.
 
 **What the third failure is for.** Not an apology and not a fourth try. Write
-down the three attempts and what each one eliminated — that list usually names
+down the three attempts and what each one eliminated, that list usually names
 the wrong assumption by itself. Then either attack the assumption (a different
 question, not a different parameter) or surface to the user with the wall named
 plainly. Escalating at three is the designed outcome, not a shortfall of
@@ -142,18 +142,18 @@ Fixed escalation ladder, hard-coded. Do not deviate, do not thrash:
 2. **Never repeat a failed action as-is.** If doing X failed, doing X again the same way is definitionally wasted work. The next attempt must differ in mechanism, not in hope.
 3. **Try the different thing once.** If it still fails:
 4. **Research how others fixed it** (docs → GitHub issues → forums → other sources). Try their fix. If it works, move on. If not:
-5. **Switch sources and approach.** Bounded attempts — a *reasonable number* (rule of thumb: 3 distinct approaches), then **stop and tell the user you're stuck**: what's known, what was tried, where the wall is. They break the tie.
+5. **Switch sources and approach.** Bounded attempts: a *reasonable number* (rule of thumb: 3 distinct approaches), then **stop and tell the user you're stuck**: what's known, what was tried, where the wall is. They break the tie.
 
-Absolute bounds: never work on one problem indefinitely (no infinite loop), never burn attempts on identical retries, and the "tell the user" out is guaranteed — it is not a failure of effort, it is the designed terminal state.
+Absolute bounds: never work on one problem indefinitely (no infinite loop), never burn attempts on identical retries, and the "tell the user" out is guaranteed, it is not a failure of effort, it is the designed terminal state.
 
 ## Escalation Pathway
 
 When ORIENT produces no new hypotheses:
 
-1. **Search official docs** — the tool's documentation, README, wiki
-2. **Search GitHub issues** — closed AND open, for the exact error message
-3. **Search technical forums** — Stack Overflow, relevant subreddits. CAVEAT: r/ArtificialIntelligence and similar are mostly beginners. Treat forum answers as leads, not solutions.
-4. **Flag the ceiling** — tell the user: "Here's what we know, here's what we've tried, here's where I'm stuck. These are the options I see." Let them break the tie.
+1. Search official docs: the tool's documentation, README, wiki
+2. Search GitHub issues: closed AND open, for the exact error message
+3. Search technical forums: Stack Overflow, relevant subreddits. CAVEAT: r/ArtificialIntelligence and similar are mostly beginners. Treat forum answers as leads, not solutions.
+4. Flag the ceiling: tell the user: "Here's what we know, here's what we've tried, here's where I'm stuck. These are the options I see." Let them break the tie.
 
 ## Anti-Patterns
 
@@ -198,9 +198,9 @@ This skill grows as we discover what works. Add patterns, heuristics, and platfo
 ### Discovered Patterns
 
 <!-- Add entries as: date, pattern, example -->
-- **2026-11-03: Strict-docs-build failures are almost always link rot after a reorg.** `mkdocs build --strict` (or any lint-as-CI) fails with N warnings that name the exact file:line. Fix the links, not the build: (1) a doc moved into `archive/` keeps root-relative links — prepend `../`; (2) a doc linking to a repo file outside `docs/` (e.g. `../bot/skills/x.md`) can't resolve — use the GitHub blob URL instead of copying the file into docs; (3) pages not listed in nav are INFO, not warnings — leave intentional orphans alone. Verify with the exact same local build command (`mkdocs build --strict`) BEFORE pushing; the CI re-run is then pure confirmation.
+- **2026-11-03: Strict-docs-build failures are almost always link rot after a reorg.** `mkdocs build --strict` (or any lint-as-CI) fails with N warnings that name the exact file:line. Fix the links, not the build: (1) a doc moved into `archive/` keeps root-relative links: prepend `../`; (2) a doc linking to a repo file outside `docs/` (e.g. `../bot/skills/x.md`) can't resolve, use the GitHub blob URL instead of copying the file into docs; (3) pages not listed in nav are INFO, not warnings, leave intentional orphans alone. Verify with the exact same local build command (`mkdocs build --strict`) BEFORE pushing; the CI re-run is then pure confirmation.
 - **2026-10-22: Password/auth credential-source tracing.** When a service prompts for a password but no credential appears configured (no env var, no config file, no settings), trace the priority chain from most runtime-proximal to most abstract: (1) running process environment (`ps eww -p <pid> | tr ' ' '\n' | grep '^VAR='`), (2) process launcher/unit file (launchd plist `EnvironmentVariables`, systemd unit, Dockerfile `ENV`), (3) `.env` or shell profile sourced by the start script, (4) the service's config file declared in docs (settings.json, config.yaml), (5) the service's own source code (the fallback/default logic). Each layer either holds the value, cascades to the next, or defines how the next layer is resolved. The user's webui `.env` sourced `MCP_FOUNDRY_PASSWORD` for MCP tools but NOT `HERMES_WEBUI_PASSWORD` for its own auth (the start.sh sources `.env` via `set -a`; the password could live there but doesn't). The launchd plist and settings.json both lacked it; `api/auth.py` confirmed auth is off when both env var and hash are absent. The diagnostic chain proved the login page was a stale browser state issue, not a configured password that was lost.
-- **2026-07-06: iPhone Mirroring trap.** Using screen sharing to debug a phone app's settings is an anti-pattern. It's a pixel stream with no accessibility tree — you can see but not touch. When the problem is "wrong value in a text field on a phone," the fix is getting the right value to the user through a different channel (clipboard sync, short URL, dictation), not squinting at a screen.
+- **2026-07-06: iPhone Mirroring trap.** Using screen sharing to debug a phone app's settings is an anti-pattern. It's a pixel stream with no accessibility tree: you can see but not touch. When the problem is "wrong value in a text field on a phone," the fix is getting the right value to the user through a different channel (clipboard sync, short URL, dictation), not squinting at a screen.
 - **2026-07-07: iPhone Mirroring click loop (reinforcement).** Agent repeated the pixel-click pattern despite the skill explicitly warning against it. Root cause: the agent rationalized "this button is obvious, one click should work." Pattern: click → verify → "didn't land, adjust coords" → 5+ turns burned. **Hard rule: maximum 2 pixel-click attempts through iPhone Mirroring. After 2 failures, stop and tell the user what to tap on their phone.** Do not attempt a third coordinate.
 - **2026-07-07: cua-driver fallback path.** When `computer_use(action="capture")` returns empty (0x0), switch to MCP cua-driver tools: `mcp_cua_driver_get_accessibility_tree` → `mcp_cua_driver_list_windows` → `mcp_cua_driver_get_window_state`. For full-screen captures, `mcp_cua_driver_set_config(capture_scope="desktop")` then `mcp_cua_driver_get_desktop_state`. Also: `mcp_cua_driver_get_window_state` with `include_screenshot=true` + `max_elements=50` is the most reliable single-call capture path.
 
@@ -213,4 +213,4 @@ This skill grows as we discover what works. Add patterns, heuristics, and platfo
 ### Platform-Specific Rules
 
 <!-- Add entries as: platform, rule -->
-- **iOS/iPhone:** Can't remotely type into iPhone text fields. Use Universal Clipboard, URL shorteners, or verbal instructions. Pixel-clicking through iPhone Mirroring is unreliable — maximum 2 attempts, then verbally tell the user what to tap.
+- **iOS/iPhone:** Can't remotely type into iPhone text fields. Use Universal Clipboard, URL shorteners, or verbal instructions. Pixel-clicking through iPhone Mirroring is unreliable: maximum 2 attempts, then verbally tell the user what to tap.

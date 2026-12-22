@@ -1,6 +1,4 @@
-#!/usr/bin/env python3
-# NOTE: the live copy runs under the Hermes venv interpreter via launchd; this
-# published copy uses env python3 so it works from any install.
+#!/Users/chriscoon/.hermes/hermes-agent/venv/bin/python3
 """The reliability page: seven questions about this machine, answered by real
 commands, with no model in the loop.
 
@@ -56,7 +54,7 @@ BRIEFING_HOME = os.path.join(HH, "profiles", "daily-briefing")
 BRIEFING_JOBS = os.path.join(BRIEFING_HOME, "cron", "jobs.json")
 BRIEFING_LOG = os.path.join(BRIEFING_HOME, "logs", "agent.log")
 BRIEFING_AUDIO = os.path.join(BRIEFING_HOME, "briefing", "out")
-DEADLINES = os.path.join(HOME, "case-support-docs", "deadlines.md")
+DEADLINES = os.path.join(HOME, "ssdi_case", "deadlines.md")
 BACKUPS = os.path.join(HH, "backups")
 ENV_FILE = os.path.join(HH, ".env")
 
@@ -227,23 +225,23 @@ def check_briefing() -> dict:
 
 
 # --------------------------------------------------------------------------
-# 2. Are the case-support deadlines tracked?
+# 2. Are the SSDI deadlines tracked?
 # --------------------------------------------------------------------------
 
 DEADLINE_CMD = (
-    "awk '/^## Active deadlines/{f=1;next} /^## /{f=0} f' ~/case-support-docs/deadlines.md | grep -n '^###'\n"
-    "cat ~/case-support-docs/deadlines.md   # each entry's body carries its own rule and source"
+    "awk '/^## Active deadlines/{f=1;next} /^## /{f=0} f' ~/ssdi_case/deadlines.md | grep -n '^###'\n"
+    "cat ~/ssdi_case/deadlines.md   # each entry's body carries its own rule and source"
 )
 DEADLINE_CLOSED = re.compile(r"\b(closed|resolved|overtaken|date passed|satisfied)\b", re.I)
 
 
 def check_deadlines() -> dict:
-    question = "Are my case-support deadlines safe?"
+    question = "Are my SSDI deadlines safe?"
     text = read_text(DEADLINES)
     if text is None:
         return cannot("deadlines", question, "The case file could not be read.",
                       DEADLINE_CMD, DEADLINES,
-                      "~/case-support-docs/deadlines.md is the tracker; it is not on disk.")
+                      "~/ssdi_case/deadlines.md is the tracker; it is not on disk.")
     lines = text.splitlines()
     start = next((i for i, l in enumerate(lines) if l.strip().lower().startswith("## active")), None)
     if start is None:
@@ -536,7 +534,7 @@ def check_backup() -> dict:
 
 
 # --------------------------------------------------------------------------
-# 6. Is anything waiting on the owner?
+# 6. Is anything waiting on Chris?
 # --------------------------------------------------------------------------
 
 WAITING_CMD = (

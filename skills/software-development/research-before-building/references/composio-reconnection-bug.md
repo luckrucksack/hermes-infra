@@ -47,7 +47,7 @@ Composio MCP reconnecting in a loop?
 
 ## Why google-workspace is better for Google services
 
-- Direct Google OAuth — no MCP intermediary, no reconnection issues
+- Direct Google OAuth: no MCP intermediary, no reconnection issues
 - Token auto-refreshes via PKCE
 - Same capabilities: Drive search/upload/download/share, Gmail, Calendar, Sheets, Docs
 - No dependency on an external platform's uptime or API stability

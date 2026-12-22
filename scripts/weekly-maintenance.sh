@@ -1,7 +1,7 @@
 #!/bin/bash
 # weekly-maintenance.sh — the weekly chores that ride on the memory-dream cron.
 #
-# the owner's rule (skill update-storage-reclaim, the disk doctrine): no new timers. A
+# Chris's rule (skill update-storage-reclaim, the disk doctrine): no new timers. A
 # periodic sweep belongs on a job that already runs, weekly at most.
 # The Sunday 06:00 memory-dream job is that job, so this wrapper is the single
 # entry point cron calls: it prints the memory digest first (that is what the
@@ -15,7 +15,7 @@
 
 set -uo pipefail
 
-HH=$HOME/.hermes
+HH=/Users/chriscoon/.hermes
 GUARD="$HH/scripts/disk-guard.sh"
 DIGEST="$HH/scripts/memory-dream-digest.py"
 

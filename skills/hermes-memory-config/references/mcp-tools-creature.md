@@ -1,10 +1,3 @@
----
-name: ttrpg-cozyvtt-bridge-refs
-description: "Reference files for CozyVTT MCP tools"
-version: 0.1.0
-author: Hermes Agent
-license: MIT
----
 <!-- doctrine: repo (canonical copy lives in ttrpg_gm/bot/skills; profile copies are synced from it by scripts/sync-skills.sh) -->
 
 # CozyVTT MCP Tool Reference — Creature Library

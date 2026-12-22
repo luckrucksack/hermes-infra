@@ -102,10 +102,10 @@ hermes webhook test <name> --payload '{"key": "value"}'
 
 Prompts support `{dot.notation}` for accessing nested payload fields:
 
-- `{issue.title}` — GitHub issue title
-- `{pull_request.user.login}` — PR author
-- `{data.object.amount}` — Stripe payment amount
-- `{sensor.temperature}` — IoT sensor reading
+- `{issue.title}` GitHub issue title
+- `{pull_request.user.login}` PR author
+- `{data.object.amount}` Stripe payment amount
+- `{sensor.temperature}` IoT sensor reading
 
 If no prompt is specified, the full JSON payload is dumped into the agent prompt.
 
@@ -162,7 +162,7 @@ hermes webhook subscribe alerts \
 
 ### Direct delivery (no agent, zero LLM cost)
 
-For use cases where you just want to push a notification through to a user's chat — no reasoning, no agent loop — add `--deliver-only`. The rendered `--prompt` template becomes the literal message body and is dispatched directly to the target adapter.
+For use cases where you just want to push a notification through to a user's chat, no reasoning, no agent loop, add`--deliver-only`. The rendered `--prompt` template becomes the literal message body and is dispatched directly to the target adapter.
 
 Use this for:
 - External service push notifications (Supabase/Firebase webhooks → Telegram)
@@ -179,9 +179,9 @@ hermes webhook subscribe antenna-matches \
   --description "Antenna match notifications"
 ```
 
-The POST returns `200 OK` on successful delivery, `502` on target failure — so upstream services can retry intelligently. HMAC auth, rate limits, and idempotency still apply.
+The POST returns `200 OK` on successful delivery, `502` on target failure, so upstream services can retry intelligently. HMAC auth, rate limits, and idempotency still apply.
 
-Requires `--deliver` to be a real target (telegram, discord, slack, github_comment, etc.) — `--deliver log` is rejected because log-only direct delivery is pointless.
+Requires `--deliver` to be a real target (telegram, discord, slack, github_comment, etc.): `--deliver log` is rejected because log-only direct delivery is pointless.
 
 ## Security
 

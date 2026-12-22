@@ -17,25 +17,25 @@ Use when setting up, diagnosing or reconnecting the TencentDB memory gateway.
 
 Always-on rules for the TencentDB Agent Memory gateway: lifecycle, health,
 embedding config, extraction provider/billing, and content edits. Topic depth
-lives in `references/` — index at the bottom.
+lives in `references/` index at the bottom.
 
 ## Operating Principles (verified SOTA, 2026-08-03)
 
 Five rules; sources and provenance in `references/memory-landscape-2026-08.md`.
 
-1. **Provenance over deletion** — prefer marking `superseded_by` in metadata
+1. Provenance over deletion: prefer marking `superseded_by` in metadata
    over hard-deleting; but when the user says something is junk, hard-delete
    (records + vectors + FTS together).
-2. **Merge, don't pile** — near-duplicate captures collapse into one canonical
+2. Merge, don't pile: near-duplicate captures collapse into one canonical
    record with unique tails appended (no information loss) and
    `merged_from` in metadata.
-3. **Secrets never persist** — redact API keys/tokens from L1 AND L0, then
-   rebuild both FTS indexes (they hold their own text copies — see runbook).
-4. **Decay stale facts as retrieval policy** — supersede outdated claims with
+3. Secrets never persist: redact API keys/tokens from L1 AND L0, then
+   rebuild both FTS indexes (they hold their own text copies, see runbook).
+4. Decay stale facts as retrieval policy: supersede outdated claims with
    reason + date; note: this gateway's search ignores metadata & priority, so
-   for the main store superseding is provenance-only — the corrected fact must
+   for the main store superseding is provenance-only, the corrected fact must
    exist as its own record.
-5. **Re-embed after embedding repair** — the gateway computes `needsReindex`
+5. Re-embed after embedding repair: the gateway computes `needsReindex`
    but never runs it; after any embedding-config change, run
    `memory-store-tool reindex` (see Store Hygiene).
 
@@ -66,7 +66,7 @@ kill -9 $(lsof -ti :8420)
 lsof -i :8420 | grep LISTEN || echo "Port clear"
 ```
 
-**Start the gateway:**
+Start the gateway:
 ```bash
 export OPENROUTER_API_KEY="sk-or-..."
 export TDAI_GATEWAY_CONFIG="$HOME/.memory-tencentdb/memory-tdai/tdai-gateway.yaml"
@@ -78,7 +78,7 @@ cd ~/.memory-tencentdb/node_modules/@tencentdb-agent-memory/memory-tencentdb && 
   ~/.memory-tencentdb/node_modules/.bin/tsx src/gateway/server.ts
 ```
 
-**Verify:**
+Verify:
 ```bash
 curl -s http://127.0.0.1:8420/health | python3 -m json.tool
 # Expected: stores.embeddingService=true, stores.vectorStore=true, status="ok"
@@ -94,13 +94,13 @@ nesting, port conflicts and key masking:
 Full provider research, config shape, Matryoshka pitfall, local server:
 `references/embedding-provider-research.md`.
 
-- Config must nest under `memory:` — a top-level `embedding:` block is silently ignored.
+- Config must nest under `memory:` a top-level `embedding:` block is silently ignored.
 - The gateway speaks OpenAI-compatible embeddings; `provider: local` is blocked at
-  the config parser — use a remote or locally-hosted endpoint.
+  the config parser, use a remote or locally-hosted endpoint.
 - Default: OpenRouter `nvidia/llama-nemotron-embed-vl-1b-v2:free` with
   `dimensions: 2048, sendDimensions: false` (the model ignores the field and outputs
   2048; a lower value stores 2048d vectors that N-dim queries can't match → FTS-only).
-- Never assume the chat provider has embeddings — DeepSeek has none.
+- Never assume the chat provider has embeddings: DeepSeek has none.
 - After a change: restart, confirm `stores.embeddingService: true`, capture with a fresh
   `session_key`, and confirm search returns `strategy: "hybrid"`. Old records stay FTS-only
   by design.
@@ -119,11 +119,11 @@ sources `~/.hermes/.env`). The 4 env files' `*_LLM_BASE_URL` point at
 
 chain order = failover order set ONLY in plist LLM_ROUTER_CHAIN (live 2026-11-10:
 `openrouter:openrouter/free,deepseek:deepseek-flash`; Groq, Mistral and Gemini
-were dropped 2026-11-06). ALWAYS read the live chain from router `/health` —
+were dropped 2026-11-06). ALWAYS read the live chain from router `/health`
 never trust a list written in a doc, including this one. The per-provider slot
 notes in `references/gateway-cost-tuning.md` are HISTORICAL: real findings if a
 slot is ever re-added, not a description of what is live. Providers whose
-`<NAME>_API_KEY` is absent from the env are skipped automatically — adding a key
+`<NAME>_API_KEY` is absent from the env are skipped automatically, adding a key
 lights the slot up with a router restart, nothing else moves.
 
 Router logs one line per attempt to `~/.hermes/logs/llm-router.log`; its own
@@ -133,22 +133,22 @@ Router logs one line per attempt to `~/.hermes/logs/llm-router.log`; its own
 ### Split-billing trap on provider switch
 
 The TDAI memory gateway has TWO independent API consumers, each with its own config path:
-1. **Embeddings** — `memory.embedding` in `tdai-gateway.yaml` (baseUrl, apiKey, model)
-2. **LLM extraction** (L1/L2/L3) — `TDAI_LLM_BASE_URL`, `TDAI_LLM_API_KEY`, `TDAI_LLM_MODEL` (and `MEMORY_TENCENTDB_LLM_*` duplicates) in `.env`
+1. Embeddings: `memory.embedding` in `tdai-gateway.yaml` (baseUrl, apiKey, model)
+2. **LLM extraction** (L1/L2/L3): `TDAI_LLM_BASE_URL`, `TDAI_LLM_API_KEY`, `TDAI_LLM_MODEL` (and `MEMORY_TENCENTDB_LLM_*` duplicates) in `.env`
 
-When switching Hermes from one provider to another (e.g., DeepSeek native → OpenRouter → Groq), the Hermes model/provider config changes the conversation path — **but NOT the TDAI extraction path**. The TDAI LLM env vars must be updated separately or extraction continues billing the old provider's key silently. This is the most common cause of "split billing" — the main chat appears on the new provider, but memory background work keeps burning the old key.
+When switching Hermes from one provider to another (e.g., DeepSeek native → OpenRouter → Groq), the Hermes model/provider config changes the conversation path, **but NOT the TDAI extraction path**. The TDAI LLM env vars must be updated separately or extraction continues billing the old provider's key silently. This is the most common cause of "split billing" the main chat appears on the new provider, but memory background work keeps burning the old key.
 
 **The TDAI LLM vars live in FOUR env files, and all four must change together** (verified 2026-10-25 while killing the last direct-DeepSeek calls):
-1. `~/.hermes/.env` — launchd default store (:8420)
-2. `~/.hermes/profiles/ttrpg/.env` — cloned at profile creation; independently stale
-3. `~/.hermes/profiles/case-support/.env` — same
-4. `~/hermes-webui/.env` — the WebUI backend spawns profile gateways too and sources ONLY its own repo `.env`, NOT `~/.hermes/.env`; a webui-hosted ttrpg/case-support session inherits stale provider env from here alone.
+1. `~/.hermes/.env` launchd default store (:8420)
+2. `~/.hermes/profiles/ttrpg/.env` cloned at profile creation; independently stale
+3. `~/.hermes/profiles/ssdi/.env` same
+4. `~/hermes-webui/.env` the WebUI backend spawns profile gateways too and sources ONLY its own repo `.env`, NOT `~/.hermes/.env`; a webui-hosted ttrpg/ssdi session inherits stale provider env from here alone.
 
-Miss any one file and that spawn path keeps billing the old key. Each set has six vars to flip: `TDAI_LLM_{BASE_URL,API_KEY,MODEL}` + `MEMORY_TENCENTDB_LLM_{BASE_URL,API_KEY,MODEL}`. Update `.env` via `patch` in the terminal — the `patch`/`write_file` tools refuse credential stores.
+Miss any one file and that spawn path keeps billing the old key. Each set has six vars to flip: `TDAI_LLM_{BASE_URL,API_KEY,MODEL}` + `MEMORY_TENCENTDB_LLM_{BASE_URL,API_KEY,MODEL}`. Update `.env` via `patch` in the terminal, the `patch`/`write_file` tools refuse credential stores.
 
-**Belt-and-suspenders:** add an explicit `llm:` block to every `tdai-gateway.yaml` — precedence is env > yaml > built-in default, so it never beats a stale env, but it stops a spawner with wiped/cached env from falling back to the built-in OpenAI default. Payload + rationale: `references/profile-store-spawn-env.md`.
+**Belt-and-suspenders:** add an explicit `llm:` block to every `tdai-gateway.yaml` precedence is env > yaml > built-in default, so it never beats a stale env, but it stops a spawner with wiped/cached env from falling back to the built-in OpenAI default. Payload + rationale: `references/profile-store-spawn-env.md`.
 
-**Never trust the files — verify the RUNNING process env.** Long-lived parents
+**Never trust the files, verify the RUNNING process env.** Long-lived parents
 (launchd, WebUI, desktop app) cache the env they started with, so a freshly edited
 `.env` does not reach an already-running process or its children. The straggler
 sweep, restart order, and proof commands: `references/profile-store-spawn-env.md`.
@@ -157,12 +157,12 @@ sweep, restart order, and proof commands: `references/profile-store-spawn-env.md
 
 The gateway bills LLM calls outside the main loop (extraction + embeddings). Verified knobs:
 
-- **Extraction model:** `TDAI_LLM_MODEL` in `.env` — current: `openai/gpt-oss-120b`, served by the local router (:8430) which picks the real provider from its live chain (`openrouter/free` → `deepseek-flash`). The model string is a label; the router decides who answers. Keep extraction on the cheapest permanently-free capable tier, never a premium model. Full provider selection: `references/gateway-cost-tuning.md`.
+- **Extraction model:** `TDAI_LLM_MODEL` in `.env` current: `openai/gpt-oss-120b`, served by the local router (:8430) which picks the real provider from its live chain (`openrouter/free` → `deepseek-flash`). The model string is a label; the router decides who answers. Keep extraction on the cheapest permanently-free capable tier, never a premium model. Full provider selection: `references/gateway-cost-tuning.md`.
 - **Extraction cadence (defaults):** L1 extraction every 5 turns, L2 persona synthesis every 50 new memories. Stretching L1 cadence (every 10 turns) cuts extraction calls ~half; L0 raw is always retained for exact recall, so freshness loss is bounded. Keep the persona cadence (narrative quality).
 - **Recall caps:** retrieval is capped by item count + char budget; tighten the budget rather than lowering k to preserve precision.
-- **BM25/retrieval language:** default is Chinese (`zh`, jieba) — English conversations recall worse and waste repeat searches. Set `en` in the gateway config.
-- **L0 retention:** `capture.l0l1RetentionDays` — disk, not tokens; leave 0 unless disk matters.
-- **Embeddings:** free-tier OpenRouter models (`nvidia/llama-nemotron-embed-vl-1b-v2:free`) or the local server — see Embedding Configuration.
+- **BM25/retrieval language:** default is Chinese (`zh`, jieba): English conversations recall worse and waste repeat searches. Set `en` in the gateway config.
+- **L0 retention:** `capture.l0l1RetentionDays` disk, not tokens; leave 0 unless disk matters.
+- **Embeddings:** free-tier OpenRouter models (`nvidia/llama-nemotron-embed-vl-1b-v2:free`) or the local server: see Embedding Configuration.
 
 Full detail + 2026-08 price-hike context: `references/gateway-cost-tuning.md`.
 
@@ -170,15 +170,15 @@ Full detail + 2026-08 price-hike context: `references/gateway-cost-tuning.md`.
 
 - **"Provider configured but not installed" at startup** = missing per-home registration symlink, not an outage; re-link for every home, never inside the hermes-agent checkout.
 - **Config nesting:** `memory.embedding`, never top-level. **EADDRINUSE after full init:** kill the old process first. **Key masking:** use `${ENV_VAR}` expansion.
-- **Dormant profile port (:8421/:8422) is normal** — profile gateways spawn on demand; never report it as breakage.
-- **Profile spawn env** is the parent's, not the profile's — a missing key means silent zero vectors; diagnose with `memory-store-tool coverage`, fix per `references/profile-store-spawn-env.md`.
+- Dormant profile port (:8421/:8422) is normal: profile gateways spawn on demand; never report it as breakage.
+- **Profile spawn env** is the parent's, not the profile's: a missing key means silent zero vectors; diagnose with `memory-store-tool coverage`, fix per `references/profile-store-spawn-env.md`.
 
 Details and transcripts: `references/gateway-lifecycle-and-registration.md`,
 `references/profile-store-spawn-env.md`, `references/gateway-log-patterns.md`.
 
 ## Store Hygiene & Re-embed
 
-**Runbook:** `references/hygiene-runbook-2026-08.md` — the full maintenance
+**Runbook:** `references/hygiene-runbook-2026-08.md` the full maintenance
 procedure proven on the main store: FTS5 keeps its own text copies (rebuild
 both indexes after ANY direct content edit or secrets leak through search),
 secrets must be scrubbed from L1 AND L0, supersede markers are provenance-only
@@ -186,37 +186,37 @@ in the gateway (search ranks by distance/bm25, ignores metadata & priority),
 `needsReindex` is computed but never consumed (manual re-embed required),
 WAL-safe backups via `.backup`, and vec0-query gotchas.
 
-**Tool:** `~/.hermes/scripts/memory-store-tool.ts` — `coverage`, `verify`, `delete-orphans`, `reindex`, `semantic-test <query>`, `purge-junk`; `MEMORY_STORE_DB=<path>/vectors.db` targets a profile store. Full command detail: `references/hygiene-runbook-2026-08.md`.
+**Tool:** `~/.hermes/scripts/memory-store-tool.ts` `coverage`, `verify`, `delete-orphans`, `reindex`, `semantic-test <query>`, `purge-junk`; `MEMORY_STORE_DB=<path>/vectors.db` targets a profile store. Full command detail: `references/hygiene-runbook-2026-08.md`.
 
 ## Content-Level Edits (v2 Admin API)
 
-For deletes, scene-block rewrites, and persona edits, use the v2 admin router —
+For deletes, scene-block rewrites, and persona edits, use the v2 admin router,
 it maintains vectors.db consistently (deletes remove vectors; writes re-embed and
 refresh the scene index). Auth: `Authorization: Bearer <TDAI_...EY>` +
-`x-tdai-service-id` (any non-empty value in standalone mode — the value is ignored,
+`x-tdai-service-id` (any non-empty value in standalone mode, the value is ignored,
 only presence is checked).
 
 Key facts that bite:
-- `POST /v2/conversation/delete` removes L0 + vectors but does **NOT** scrub the append-only `conversations/<date>.jsonl` mirrors — rewrite those files manually.
+- `POST /v2/conversation/delete` removes L0 + vectors but does **NOT** scrub the append-only `conversations/<date>.jsonl` mirrors: rewrite those files manually.
 - `POST /v2/scenario/write` needs an existing path (no upsert) and content WITHOUT the `-----META-START-----` block; the handler rebuilds META preserving `created`/`heat` (pass `summary` to update it).
-- `POST /v2/core/write` strips the Scene Navigation footer server-side — send the persona body without it.
+- `POST /v2/core/write` strips the Scene Navigation footer server-side: send the persona body without it.
 - Multi-profile: each profile has its own port + `TDAI_DATA_DIR` (8420 default, ttrpg 8421); a stopped gateway is dormant and its cron never fires (empty `profiles/<name>/cron/executions.db`).
-- **A dormant port is NOT a fault — never report it as breakage.** Verify by exercising the profile, not by probing its port from another session.
+- **A dormant port is NOT a fault: never report it as breakage.** Verify by exercising the profile, not by probing its port from another session.
 
 Full endpoint + payload reference, purge workflow, dormant-port rule, and the
 direct-SQLite metadata fallback for odd `atomic/query` shapes:
 `references/v2-admin-api.md`.
 
-## Background-review memory staging — DISABLED (2026-11-01)
+## Background-review memory staging: DISABLED (2026-11-01)
 
 `auxiliary.background_review.enabled=false`. The fork made user-visible "Recap review
 request" sessions plus approval asks; it is redundant because consolidation happens attended.
 
-- **Re-enable:** `hermes config set auxiliary.background_review.enabled true`
+- Re-enable: `hermes config set auxiliary.background_review.enabled true`
 - **If re-enabled:** staged batches land in `~/.hermes/pending/memory/`
-  (`tools.write_approval`, record id). Resolve attended — apply via the `memory` tool, or
+  (`tools.write_approval`, record id). Resolve attended, apply via the `memory` tool, or
   discard via `write_approval.discard_pending`.
-- The fork's delete gate is unconditional by design — **never patch it**.
+- The fork's delete gate is unconditional by design: **never patch it**.
 
 ## Maintenance Gap
 
@@ -228,18 +228,18 @@ resolution beyond write-time dedup (`enableDedup: true`, `conflictRecallTopK: 5`
 Over months, the same fact gets re-captured in slightly different forms with
 no merge pass.
 
-### Temporal facts — evaluated, parked (2026-08)
+### Temporal facts: evaluated, parked (2026-08)
 
 The gateway has NO bi-temporal modeling (no valid_from/valid_to, no
 fact-invalidity windows, no automatic supersession). Graphiti would add
-that but is intentionally NOT installed — the user's preference evolution
+that but is intentionally NOT installed, the user's preference evolution
 is append-only and state facts live in ARCHITECTURE.md. Revisit only if
 campaign timeline queries become real: `references/temporal-facts-graphiti.md`.
 
 ### Working style (user)
 
 Before proposing any new automation for this stack, state the before/after
-— is there a real problem, and what changes? — and prefer a small change
+, is there a real problem, and what changes?, and prefer a small change
 to existing scripts over new machinery (new cron/service/tool). The user
 pushed back on a nag-watcher with "keep it efficient and modern"; the
 accepted fix was ~5 lines of age-carrying data, not a new watcher.
@@ -253,14 +253,14 @@ Schema details and diagnostic commands: `references/schema-and-diagnostics.md`.
 
 ## References
 
-- `references/embedding-provider-research.md` — provider research, DeepSeek dead end, three-layer lock, yaml shape, local server.
-- `references/gateway-cost-tuning.md` — cost event, env inventory, cadence, extraction provider selection, historical router slot notes.
-- `references/gateway-lifecycle-and-registration.md` — launchd, registration symlink warning, config nesting, port conflicts, key masking.
-- `references/profile-store-spawn-env.md` — profile gateway spawn env, silent zero vectors, split-billing process verification.
-- `references/hygiene-runbook-2026-08.md` — FTS rebuild, secret scrub, reindex, backups, vec0 queries, junk/session purges.
-- `references/v2-admin-api.md` — v2 endpoints, purge workflow, multi-profile dormancy, SQLite metadata fallback.
-- `references/version-and-update-verification.md` — npm/tarball version checks, in-place update, 1.0.x findings and verdicts.
-- `references/schema-and-diagnostics.md` — schema hooks and diagnostic commands.
-- `references/gateway-log-patterns.md` — correct vs broken startup/search log lines.
-- `references/temporal-facts-graphiti.md` — bi-temporal gap and Graphiti decision.
-- `references/memory-landscape-2026-08.md` — Hy-Memory / v2.0 / agentmemory landscape assessment.
+- `references/embedding-provider-research.md` provider research, DeepSeek dead end, three-layer lock, yaml shape, local server.
+- `references/gateway-cost-tuning.md` cost event, env inventory, cadence, extraction provider selection, historical router slot notes.
+- `references/gateway-lifecycle-and-registration.md` launchd, registration symlink warning, config nesting, port conflicts, key masking.
+- `references/profile-store-spawn-env.md` profile gateway spawn env, silent zero vectors, split-billing process verification.
+- `references/hygiene-runbook-2026-08.md` FTS rebuild, secret scrub, reindex, backups, vec0 queries, junk/session purges.
+- `references/v2-admin-api.md` v2 endpoints, purge workflow, multi-profile dormancy, SQLite metadata fallback.
+- `references/version-and-update-verification.md` npm/tarball version checks, in-place update, 1.0.x findings and verdicts.
+- `references/schema-and-diagnostics.md` schema hooks and diagnostic commands.
+- `references/gateway-log-patterns.md` correct vs broken startup/search log lines.
+- `references/temporal-facts-graphiti.md` bi-temporal gap and Graphiti decision.
+- `references/memory-landscape-2026-08.md` Hy-Memory / v2.0 / agentmemory landscape assessment.

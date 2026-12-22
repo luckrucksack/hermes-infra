@@ -10,13 +10,13 @@ metadata:
     related_skills: [kanban-orchestrator]
 ---
 
-# Kanban Worker — Pitfalls and Examples
+# Kanban Worker: Pitfalls and Examples
 
 ## When to Use
 
 Use for Kanban worker pitfalls and edge cases.
 
-> You're seeing this skill because the Hermes Kanban dispatcher spawned you as a worker with `--skills kanban-worker` — it's loaded automatically for every dispatched worker. The **lifecycle** (6 steps: orient → work → heartbeat → block/complete) also lives in the `KANBAN_GUIDANCE` block that's auto-injected into your system prompt. This skill is the deeper detail: good handoff shapes, retry diagnostics, edge cases.
+> You're seeing this skill because the Hermes Kanban dispatcher spawned you as a worker with `--skills kanban-worker` it's loaded automatically for every dispatched worker. The **lifecycle** (6 steps: orient → work → heartbeat → block/complete) also lives in the `KANBAN_GUIDANCE` block that's auto-injected into your system prompt. This skill is the deeper detail: good handoff shapes, retry diagnostics, edge cases.
 
 ## Workspace handling
 
@@ -39,7 +39,7 @@ If `$HERMES_TENANT` is set, the task belongs to a tenant namespace. When reading
 
 The `kanban_complete(summary=..., metadata=...)` handoff is how downstream workers read what you did. Patterns that work:
 
-**Coding task:**
+Coding task:
 ```python
 kanban_complete(
     summary="shipped rate limiter — token bucket, keys on user_id with IP fallback, 14 tests pass",
@@ -52,7 +52,7 @@ kanban_complete(
 )
 ```
 
-**Research task:**
+Research task:
 ```python
 kanban_complete(
     summary="3 competing libraries reviewed; vLLM wins on throughput, SGLang on latency, Tensorrt-LLM on memory efficiency",
@@ -64,7 +64,7 @@ kanban_complete(
 )
 ```
 
-**Review task:**
+Review task:
 ```python
 kanban_complete(
     summary="reviewed PR #123; 2 blocking issues found (SQL injection in /search, missing CSRF on /settings)",
@@ -83,7 +83,7 @@ Shape `metadata` so downstream parsers (reviewers, aggregators, schedulers) can 
 
 ## Block reasons that get answered fast
 
-Bad: `"stuck"` — the human has no context.
+Bad: `"stuck"` the human has no context.
 
 Good: one sentence naming the specific decision you need. Leave longer context as a comment instead.
 
@@ -107,24 +107,24 @@ Bad heartbeats: `"still working"`, empty notes, sub-second intervals. Every few 
 
 If you open the task and `kanban_show` returns `runs: [...]` with one or more closed runs, you're a retry. The prior runs' `outcome` / `summary` / `error` tell you what didn't work. Don't repeat that path. Typical retry diagnostics:
 
-- `outcome: "timed_out"` — the previous attempt hit `max_runtime_seconds`. You may need to chunk the work or shorten it.
-- `outcome: "crashed"` — OOM or segfault. Reduce memory footprint.
-- `outcome: "spawn_failed"` + `error: "..."` — usually a profile config issue (missing credential, bad PATH). Ask the human via `kanban_block` instead of retrying blindly.
-- `outcome: "reclaimed"` + `summary: "task archived..."` — operator archived the task out from under the previous run; you probably shouldn't be running at all, check status carefully.
-- `outcome: "blocked"` — a previous attempt blocked; the unblock comment should be in the thread by now.
+- `outcome: "timed_out"` the previous attempt hit `max_runtime_seconds`. You may need to chunk the work or shorten it.
+- `outcome: "crashed"` OOM or segfault. Reduce memory footprint.
+- `outcome: "spawn_failed"` + `error: "..."` usually a profile config issue (missing credential, bad PATH). Ask the human via `kanban_block` instead of retrying blindly.
+- `outcome: "reclaimed"` + `summary: "task archived..."` operator archived the task out from under the previous run; you probably shouldn't be running at all, check status carefully.
+- `outcome: "blocked"` a previous attempt blocked; the unblock comment should be in the thread by now.
 
 ## Do NOT
 
 - Call `delegate_task` as a substitute for `kanban_create`. `delegate_task` is for short reasoning subtasks inside YOUR run; `kanban_create` is for cross-agent handoffs that outlive one API loop.
 - Modify files outside `$HERMES_KANBAN_WORKSPACE` unless the task body says to.
-- Create follow-up tasks assigned to yourself — assign to the right specialist.
+- Create follow-up tasks assigned to yourself: assign to the right specialist.
 - Complete a task you didn't actually finish. Block it instead.
 
 ## Pitfalls
 
-**Task state can change between dispatch and your startup.** Between when the dispatcher claimed and when your process actually booted, the task may have been blocked, reassigned, or archived. Always `kanban_show` first. If it reports `blocked` or `archived`, stop — you shouldn't be running.
+**Task state can change between dispatch and your startup.** Between when the dispatcher claimed and when your process actually booted, the task may have been blocked, reassigned, or archived. Always `kanban_show` first. If it reports `blocked` or `archived`, stop, you shouldn't be running.
 
-**Workspace may have stale artifacts.** Especially `dir:` and `worktree` workspaces can have files from previous runs. Read the comment thread — it usually explains why you're running again and what state the workspace is in.
+**Workspace may have stale artifacts.** Especially `dir:` and `worktree` workspaces can have files from previous runs. Read the comment thread, it usually explains why you're running again and what state the workspace is in.
 
 **Don't rely on the CLI when the guidance is available.** The `kanban_*` tools work across all terminal backends (Docker, Modal, SSH). `hermes kanban <verb>` from your terminal tool will fail in containerized backends because the CLI isn't installed there. When in doubt, use the tool.
 

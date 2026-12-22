@@ -17,7 +17,7 @@ metadata:
 
 Use to observe or drive the Mac screen without taking it.
 
-The owner is sitting at that Mac while the game runs. The bot's hands are allowed on
+Chris is sitting at that Mac while the game runs. The bot's hands are allowed on
 the table. They are not allowed on his desk.
 
 Every rule below comes from one failure: a session that needed to move a scene,
@@ -93,7 +93,7 @@ Three facts about this seat, all verified on this machine:
   start and do not conclude failure before that.
 
 A hidden client is not a second GM at the table. It is the bot's own hands
-holding the same world. It costs the owner nothing and it makes every later canvas
+holding the same world. It costs Chris nothing and it makes every later canvas
 call an API call.
 
 Fallback, if the script cannot run on some machine: a named `browser_exec`

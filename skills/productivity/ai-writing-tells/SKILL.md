@@ -46,12 +46,12 @@ construction that carries real information is still allowed to stand. Read the c
 never mid-sentence (same rate discipline the `avoid-ai-writing` style guide applies to em dashes,
 Sept 2026 edition).
 
-**Preferred rewrite: state the positive claim directly.**
+Preferred rewrite: state the positive claim directly.
 
 - ✗ It's not about speed, it's about accuracy.
 - ✓ Accuracy matters more than speed.
 
-- ✗ This isn't just a config change — it's a governance decision.
+- ✗ This isn't just a config change: it's a governance decision.
 - ✓ This config change moves a decision to the governance layer.
 
 - ✗ The bottleneck was never the model. It was the prompt.
@@ -118,11 +118,11 @@ Structure and formatting:
 
 # Register: staccato and advert voice
 
-The tells above are lexical. The one the owner actually complains about is structural: prose that sounds like a product launch. It shows up as short chopped sentences stacked for rhythm ("Not one monster. Three landmines plus a long tail."), a bolded label leading every line, headline verbs, and noun stacks that punch rather than state.
+The tells above are lexical. The one Chris actually complains about is structural: prose that sounds like a product launch. It shows up as short chopped sentences stacked for rhythm ("Not one monster. Three landmines plus a long tail."), a bolded label leading every line, headline verbs, and noun stacks that punch rather than state.
 
 Rewrite by joining the fragments back into a sentence and letting the information carry the emphasis:
 
-- ✗ Disk is back — 12.73 GB reclaimed. Three landmines plus a long tail.
+- ✗ Disk is back: 12.73 GB reclaimed. Three landmines plus a long tail.
 - ✓ Free space is back up to 20.8 GB. The space went to three big items and a long tail of small writes.
 
 Rules of thumb:
@@ -137,11 +137,11 @@ count points at the run rather than forcing a rewrite of a sentence that works.
 
 ## The four advert tells, named
 
-The owner has asked three separate times, in plain words, for the advert register to stop everywhere, permanently. These four are the mechanical half of that ask, named with specimens from our own replies so the rule can be checked rather than re-described. Unlike the negative parallelism above, these four are not budgeted at one in a thousand: in a reply the target is zero, and they are worth fixing on sight. Fixing one is an edit to that
+Chris has asked three separate times, in plain words, for the advert register to stop everywhere, permanently. These four are the mechanical half of that ask, named with specimens from our own replies so the rule can be checked rather than re-described. Unlike the negative parallelism above, these four are not budgeted at one in a thousand: in a reply the target is zero, and they are worth fixing on sight. Fixing one is an edit to that
 sentence, never a licence to rewrite the piece around it.
 
 - **The headline title line.** A title that teases the finding instead of stating it.
-  - ✗ **The promised model isn't on your account — the leg works anyway, on a better one**
+  - ✗ **The promised model isn't on your account: the leg works anyway, on a better one**
   - ✓ **What the NVIDIA key gets you, and a defect in the probe**
   No em-dash reversal, no colon reveal, no tease. The line says what the reply holds.
 - **"Not X, it's Y."** The same family as the negative parallelism above, and the most recognisable advert rhythm there is.

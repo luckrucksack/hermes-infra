@@ -1,4 +1,4 @@
-# DeepSeek V4 Flash 0731 — capability profile (2026-08-06)
+# DeepSeek V4 Flash 0731: capability profile (2026-08-06)
 
 The user's default main model. Slug `deepseek-v4-flash` has served the
 0731 build since 2026-07-31 (official public-beta release, re-post-trained
@@ -6,7 +6,7 @@ from the preview). Native DeepSeek API key; no OpenRouter for this model.
 
 ## What the 0731 re-post-train changed
 
-Same architecture/size as the preview — the gains are agentic:
+Same architecture/size as the preview, the gains are agentic:
 
 - Terminal-Bench 2.1: 56.9 → **82.7** (+25.8)
 - Toolathlon (verified): 51.8 → **70.3** (+18.5)
@@ -16,7 +16,7 @@ Same architecture/size as the preview — the gains are agentic:
 
 Observable in practice: fewer failed/looped tool calls, better multi-step
 agent behavior, more extensive reasoning, better instruction following.
-This is the "agent tier" upgrade — the reason the slug was swapped.
+This is the "agent tier" upgrade, the reason the slug was swapped.
 
 ## Specs & pricing (native DeepSeek API)
 
@@ -35,10 +35,10 @@ This is the "agent tier" upgrade — the reason the slug was swapped.
 ## How to use it to advantage
 
 - **Cache-hit pricing is the strategic lever.** Hermes prompt caching
-  means long multi-turn sessions reuse a cached prefix every turn —
+  means long multi-turn sessions reuse a cached prefix every turn,
   those turns ride the $0.0028/M rate. Long, iterative investigation
   sessions are cheap by design; don't stint on thoroughness.
-- **Its strength is agentic tool-calling** — parallel tool batches,
+- Its strength is agentic tool-calling: parallel tool batches,
   long terminal sequences, multi-step builds. It is the right default
   for hands-on agent work.
 - **Text-only:** screenshots still route through `auxiliary.vision`
@@ -46,12 +46,12 @@ This is the "agent tier" upgrade — the reason the slug was swapped.
   screenshots where possible.
 - **Token-verbose:** more reasoning tokens per task than rivals;
   cost-per-task still wins. Skeptics note it "gets stuck in a reasoning
-  pit" on tight output-token limits — keep output budgets generous.
+  pit" on tight output-token limits, keep output budgets generous.
 
 ## Watch list
 
 - Benchmarks are self-reported on a custom harness; verify on real loads.
 - Some OpenRouter providers had DSML tool-call leaking; the official
-  API has the best caching (~99% hit rate per users) — prefer native.
+  API has the best caching (~99% hit rate per users), prefer native.
 - Regulatory noise about open-weight restrictions is speculation; the
   local-run crowd is buying hardware, but the API is unaffected.

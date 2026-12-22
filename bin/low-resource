@@ -79,7 +79,7 @@ FREE_GB_CRITICAL = 3.0
 
 PROTECTED = {
     "ai.hermes.gateway": "the fleet's brain: every bot's turn runs through it",
-    "ai.hermes.dashboard": "the owner's chat surface: live drafts live in its PTYs",
+    "ai.hermes.dashboard": "Chris's chat surface: live drafts live in its PTYs",
     "ai.hermes.webui": "Hermex, reachable from the phone over Tailscale",
     "com.hermes.tencentdb-gateway": "the memory store",
     "com.hermes.llm-router": "the memory-extraction fallback chain",

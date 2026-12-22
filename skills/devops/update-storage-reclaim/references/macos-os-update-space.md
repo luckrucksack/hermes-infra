@@ -3,7 +3,7 @@
 The macOS-specific half of `update-storage-reclaim`. Everything here was
 measured on this machine; the classes transfer, the sizes do not.
 
-## The 2.2x rule — compute the target BEFORE deleting anything
+## The 2.2x rule: compute the target BEFORE deleting anything
 
 A macOS point update's free-space gate is roughly **2.2x the download size**,
 not 1x: the payload plus staging plus working room.
@@ -27,7 +27,7 @@ df -k /System/Volumes/Data | awk 'NR==2{printf "%s KB = %.2f GiB = %.2f GB\n", $
   and will not move when you delete user files.
 - `df` speaks **GiB** (1024-based); `diskutil apfs list` and the
   `softwareupdate` error speak **decimal GB**. 69.0 GB == 64.2 GiB. A 1.4 GB
-  shortfall is a 1.4 decimal GB shortfall — convert before concluding the
+  shortfall is a 1.4 decimal GB shortfall, convert before concluding the
   measurement is wrong.
 - Record the start number. The delta you report is end minus start, in GiB.
 
@@ -73,7 +73,7 @@ holds the PENDING payload and must not be treated as junk.
 ## Never wrap `softwareupdate` in a timeout
 
 The `softwareupdate` CLI is a **client of `softwareupdated`**, a launchd daemon.
-Killing the client does not stop the download — the daemon keeps writing at
+Killing the client does not stop the download, the daemon keeps writing at
 Background priority. So a short shim does not bound a check; it *starts* the
 real work and then throws away the only process reporting on it:
 
@@ -114,22 +114,22 @@ log show --last 10m --predicate 'process == "softwareupdated"' --style compact \
 exact shortfall. Absent that line, compare `df -k /System/Volumes/Data` against
 the `Size:` field of `softwareupdate --list`.
 
-## Not freeable — do not burn time on these
+## Not freeable: do not burn time on these
 
-- **`/System/Volumes/Preboot`** — per-OS boot images and cryptexes, restricted.
+- `/System/Volumes/Preboot`: per-OS boot images and cryptexes, restricted.
   Measured here at **10.8 GB** by `diskutil apfs list` (while `du` reads 35 GB,
   because the images are clones). macOS reclaims it **only when the next OS
   update installs**, which is why a nearly-full disk can jump tens of GB free
   within hours of a point update landing. Never hand-delete it: boot risk.
-- **`/Library/Updates`** — holds the **pending** update's payload. Deleting it
+- `/Library/Updates`: holds the **pending** update's payload. Deleting it
   only forces a re-download, and on current macOS it is SIP-protected, so
   `sudo rm -rf` fails with `Operation not permitted` even as root.
-- **APFS metadata and firmlinks** — `du` totals far more than the volume holds
+- APFS metadata and firmlinks: `du` totals far more than the volume holds
   (135 GB counted against a 107.5 GiB volume here). That gap is not freeable
   space. **Never quote `du` as reclaimable.**
-- **Local snapshots** — usually none; check `tmutil listlocalsnapshots /` and
+- Local snapshots: usually none; check `tmutil listlocalsnapshots /` and
   `diskutil apfs listSnapshots /System/Volumes/Data` before blaming them. The
   single sealed snapshot on the system volume is the boot image, not waste.
-- **`/System/Volumes/VM`** — swap and sleepimage, ~5 GB here. `sleepimage`
+- `/System/Volumes/VM`: swap and sleepimage, ~5 GB here. `sleepimage`
   regenerates on the next sleep if you do remove it; the swap files do not
   shrink by deletion.

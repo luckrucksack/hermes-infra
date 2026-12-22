@@ -2,7 +2,7 @@
 name: tiktok-transcript
 description: "Use when a TikTok video link arrives and the words are wanted: a complete timestamped transcript, saved to disk."
 version: 1.0.0
-author: luckrucksack
+author: Chris Coon
 license: MIT
 tags: [tiktok, transcript, yt-dlp, whisper-cpp, local]
 metadata:

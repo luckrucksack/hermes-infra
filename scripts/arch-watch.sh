@@ -56,12 +56,14 @@ trap 'rm -rf "$LOCK" 2>/dev/null' EXIT
 # still fires.
 INPUTS=(
     "$H/config.yaml" "$H/.env" "$H/cron/jobs.json" "$H/fleet.yaml"
+    "$H/doctrine.md" "$H/BOT.md"
+    "$H/skills-canonical/mlops/hermes-model-routing/SKILL.md"
     "$H/plugins" "$H/scripts" "$H/skills" "$H/profiles" "$H/bin"
     "$HOME/ttrpg_gm/.git/hooks" "$HOME/hermes-webui/.git/hooks"
     "$HOME/Coding/dnd_dictator/.git/hooks"
 )
 for d in "$H"/profiles/*/; do
-    INPUTS+=("${d%/}/config.yaml" "${d%/}/cron/jobs.json")
+    INPUTS+=("${d%/}/config.yaml" "${d%/}/cron/jobs.json" "${d%/}/BOT.md")
 done
 
 sig() { for p in "${INPUTS[@]}"; do stat -f '%m:%z' "$p" 2>/dev/null; done | cksum; }

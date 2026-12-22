@@ -3,7 +3,7 @@
 
 The event stream can only watch a resource it was told about, so something has
 to notice a new pull request. Nothing here is a timer: launchd fires this job
-when a local git ref changes under one of the owner's clones, which is exactly when
+when a local git ref changes under one of Chris's clones, which is exactly when
 a pull request can appear or a branch can move.
 
 Two jobs per run:

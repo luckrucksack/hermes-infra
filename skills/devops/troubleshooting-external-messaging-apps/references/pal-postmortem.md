@@ -8,9 +8,9 @@
 
 - **PAL:** iPhone chat app acting as an OpenAI-compatible client
 - **Hermes API server:** Running on Mac at `http://0.0.0.0:8642` (port 8642)
-- **Mac LAN IP:** `192.168.86.82`
-- **API key:** `BMCN6OR2hAeKt_eT3NvstUyWQYGyIEi4LoOhj-1EcSg`
-- **Model name in PAL:** `hermes-agent`
+- Mac LAN IP: `192.168.86.82`
+- API key: `REDACTED`
+- Model name in PAL: `hermes-agent`
 
 ## Timeline of Failure
 
@@ -52,9 +52,9 @@
 
 The tunnel approach WAS eventually executed in a follow-up session. Key findings:
 
-- **trycloudflare.com hostnames expire.** The `cloudflared` process stays running indefinitely, but the `*.trycloudflare.com` hostname stops resolving after a period of inactivity. A `ps aux | grep cloudflared` shows the process alive — but `curl` on the URL fails with "Could not resolve host." This creates a false impression the tunnel is still working.
+- **trycloudflare.com hostnames expire.** The `cloudflared` process stays running indefinitely, but the `*.trycloudflare.com` hostname stops resolving after a period of inactivity. A `ps aux | grep cloudflared` shows the process alive, but `curl` on the URL fails with "Could not resolve host." This creates a false impression the tunnel is still working.
 - **The fix is a restart.** Kill the old `cloudflared` process, start a new one, extract the new URL from the output. The new URL is completely different.
-- **SSE mangling.** trycloudflare.com tunnels corrupt Server-Sent Events — `event:hermes.tool.progress` messages leak as raw text. Basic chat works but streaming tool progress is garbled. ngrok handles SSE correctly.
+- **SSE mangling.** trycloudflare.com tunnels corrupt Server-Sent Events: `event:hermes.tool.progress` messages leak as raw text. Basic chat works but streaming tool progress is garbled. ngrok handles SSE correctly.
 - **Verification requires two endpoints.** Test `/health` (confirms basic connectivity) AND `/v1/chat/completions` (confirms the full API chain and surfaces any SSE/middleware issues).
 
 The ideal "5 turns" is closer to 7 when you account for tunnel maintenance:
@@ -76,10 +76,10 @@ Turn 5: "Put this in PAL: https://xxx.trycloudflare.com. Try now." → Done.
 
 ## Meta-Lessons
 
-1. **User has hand tremor** — expect typos, repeated letters. Make educated guesses but ASK when something doesn't make sense. It's fine to ask them to do UI work; just don't make them repeat the same broken UI flow 10 times.
+1. User has hand tremor: expect typos, repeated letters. Make educated guesses but ASK when something doesn't make sense. It's fine to ask them to do UI work; just don't make them repeat the same broken UI flow 10 times.
 
-2. **Stop and step back** — if 50+ turns with no progress, something is fundamentally wrong with the approach. Say it out loud and pivot.
+2. Stop and step back: if 50+ turns with no progress, something is fundamentally wrong with the approach. Say it out loud and pivot.
 
-3. **Execute, don't propose** — a list of workarounds is dead air. Pick one and run it.
+3. Execute, don't propose: a list of workarounds is dead air. Pick one and run it.
 
-4. **User frustration is a signal** — when the user says "fucked up" or gets short, you're in a loop. Change approach immediately, don't double down.
+4. User frustration is a signal: when the user says "fucked up" or gets short, you're in a loop. Change approach immediately, don't double down.

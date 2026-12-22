@@ -9,7 +9,7 @@
 #                    anything under ~/.hermes/hermes-agent/. An edit here is reverted at
 #                    the next update — the fix is an upstream PR or a bespoke sibling.
 #   bespoke          ours to change: skills-canonical/, a profile's live skills, our own
-#                    plugins, ~/.hermes/scripts, ~/.hermes/bin, SOUL.md, fleet-rules.md.
+#                    plugins, ~/.hermes/scripts, ~/.hermes/bin, doctrine.md, BOT.md.
 #   unknown          matched neither; say so rather than guessing.
 #
 # Exit 0 either way (the answer is the output); exit 2 when the argument matches nothing.

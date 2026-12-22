@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """prose-lint — flag advertising-copy tells in a drafted reply.
 
-The owner has asked three times for the advert register to stop. Verbiage did not
-hold, so the rule in fleet-rules.md now names its mechanical half here.
+Chris has asked three times for the advert register to stop. Verbiage did not
+hold, so the rule in doctrine.md now names its mechanical half here.
 
 Usage:
     prose-lint reply.md            # lint a file
@@ -43,6 +43,10 @@ The announced-honesty check flags the hedge that prefaces a point with a claim a
 the speaker: "to be honest", "I'll be frank with you", "let me level with you". The
 claim carries nothing the sentence does not, and asking for credit for straight talk
 is the opposite of giving it.
+
+A line marked with the cross mark (✗) is a specimen inside the ai-writing-tells
+catalogue: the tell is the subject of the line, not the writer's own prose, so it is
+skipped the way quoted material is.
 """
 import re
 import sys
@@ -107,6 +111,8 @@ APHORISM = re.compile(r"\b(?:worth\s+(?:knowing|noticing|remembering)|the\s+less
                       r"the\s+thing\s+that\s)", re.I)
 APHORISM_MAX_WORDS = 12
 SKIP_LINE = re.compile(r"^[\s\-–—_*#>|`]*$")
+# A catalogue specimen: the tell is quoted as an example, not used as prose.
+SPECIMEN = re.compile(r"^\s*(?:[-*+]\s*)?✗")
 SHORT_WORDS = 4
 
 # Quoted spans are mentions, not instances: a reply that names a tell ("not X,
@@ -154,7 +160,8 @@ def prose_lines(text):
         if raw.strip().startswith("```"):
             in_fence = not in_fence
             continue
-        if in_fence or SKIP_LINE.match(raw) or raw.strip().startswith(("|", "#", "MEDIA:", "::")):
+        if (in_fence or SKIP_LINE.match(raw) or SPECIMEN.match(raw)
+                or raw.strip().startswith(("|", "#", "MEDIA:", "::"))):
             continue
         yield n, raw
 

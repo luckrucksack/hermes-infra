@@ -1,12 +1,12 @@
 # The ChatGPT account as an API path
 
-The owner has the ChatGPT desktop app installed on the Mac and signed in. It is the
+Chris has the ChatGPT desktop app installed on the Mac and signed in. It is the
 **Codex build**, and it ships a CLI that is already logged in.
 
 ## What that gives us
 
 - `~/.codex/auth.json` holds a bearer token that is accepted by
-  `https://chatgpt.com/backend-api` — proven by a `me` call returning HTTP 200.
+  `https://chatgpt.com/backend-api` proven by a `me` call returning HTTP 200.
   So the ChatGPT subscription can be reached programmatically without a separate
   OpenAI API key or a separate billing relationship.
 - The token is a session credential, not an API key: it can expire or be rotated
@@ -50,6 +50,6 @@ The owner has the ChatGPT desktop app installed on the Mac and signed in. It is 
 
 ## Cost
 
-Traffic on this token rides the ChatGPT subscription the owner already pays for. It
+Traffic on this token rides the ChatGPT subscription Chris already pays for. It
 is not free-tier metered the way the Gemini keys are, but it is also not
 unlimited, so it is not a bulk-work path.

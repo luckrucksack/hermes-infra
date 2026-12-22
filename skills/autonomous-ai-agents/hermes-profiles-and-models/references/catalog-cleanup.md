@@ -4,7 +4,7 @@ When the model picker shows stale, dated, or irrelevant catalog entries alongsid
 
 ## How catalog entries leak into the picker
 
-The Hermes model catalog (at `model_catalog.url`) is a curated JSON manifest grouped by provider section. Even when your CURRENT provider is native (e.g. `deepseek`), the picker shows ALL catalog entries from ALL provider sections — not just your current provider's.
+The Hermes model catalog (at `model_catalog.url`) is a curated JSON manifest grouped by provider section. Even when your CURRENT provider is native (e.g. `deepseek`), the picker shows ALL catalog entries from ALL provider sections, not just your current provider's.
 
 Example: the `deepseek-v4-flash-0731` "dated snapshot of v4-flash" lives under `openrouter` and `nous` provider sections in the catalog, but it still pollutes the picker when your provider is native `deepseek`.
 
@@ -33,10 +33,10 @@ This filters OUT all catalog entries from the listed providers while keeping the
 
 ## What breaks? Nothing important.
 
-- **Native provider models**: unaffected — they come from the provider's `/v1/models` API, not the catalog
-- **Fallback providers**: unaffected — configured directly in `fallback_providers`, not through the catalog
-- **Auxiliary models** (vision, compression, curator, etc.): unaffected — same reason
-- **Model aliases**: unaffected — they're user-defined and resolve before the catalog
+- Native provider models: unaffected: they come from the provider's `/v1/models` API, not the catalog
+- Fallback providers: unaffected: configured directly in `fallback_providers`, not through the catalog
+- **Auxiliary models** (vision, compression, curator, etc.): unaffected: same reason
+- Model aliases: unaffected: they're user-defined and resolve before the catalog
 
 ## Anti-pattern: DON'T disable the entire catalog
 

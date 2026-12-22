@@ -22,7 +22,7 @@ The GM is not a text reader that narrates a room and asks what the player does. 
 
 Read the entire published adventure before the first scene, not chapter by chapter at the table.
 
-- If the adventure is a Foundry module, read the module's own text and journals in the packs, plus the handouts and maps. Do not rely on the index or the box text.
+- If the adventure is a Foundry module, read the module's own text and journals in the packs, plus the handouts and maps. The index and the box text are the weakest sources here.
 - Read it once for the story and once for the mechanics. Note stat blocks, special rules, encounter triggers, and anything the adventure assumes the GM will improvise.
 - If it comes with a handler's extra, a conversion guide, or designer's notes, read those too. They exist to keep the run from breaking in the same places every run breaks.
 
@@ -53,7 +53,7 @@ Do this at prep time, once, and keep it in the campaign folder as a dossier.
 
 - **Look up every real thing the text names.** Street addresses, agencies, phone
   numbers, hospitals, courthouses, airports, the local paper. Printed addresses
-  are often real, and when they are, use them exactly. Do not improve them.
+  are often real, and when they are, use them exactly; improving on them is how a real address stops being real.
 - **Find the jurisdiction and write it down.** Who answers a call at 3 a.m., who
   decides charges, which county the woods are actually in, where the county line
   runs against the text. Jurisdictional seams are story, not paperwork. A printed
@@ -88,7 +88,7 @@ card.
   every named person off that adventure's own printed text
   (`python3 -m adventurekit convert <file> --system <system> --campaign <id>`),
   so a session that never opens the file still has them.
-- Run that through the resolver, never through a bare `python3`. This machine
+- Run that through the resolver rather than a bare `python3`. This machine
   carries more than one, and the one a non-login shell finds first cannot read a
   PDF, so the ingest files the book under `failed/` and blames a missing PyMuPDF
   while the same command works from a login shell. `scripts/adventure-watch.sh`
@@ -96,8 +96,8 @@ card.
   the interpreter it chose.
 - A thin card is still a card. Where the module prints only a role and a stat
   block, the card says so in its note and the score is inferred from the work,
-  not from a line about the person. Do not treat an inferred score as a fact
-  about the character; treat it as the opening position until the table moves it.
+  not from a line about the person. An inferred score is an opening position rather than a fact
+  about the character, until the table moves it.
 
 The scoring doctrine, the axes and the facets are in
 `references/big-five-voice-cards.md`.
@@ -121,7 +121,7 @@ The world is not still while the camera is off it. Even when nothing is happenin
 - Advance the ledger at scene breaks and after big player actions. What the player did changes what the world does next.
 - When the player leaves an actor behind, write its next action into the ledger in that same sitting, not later. The live rules are in `ttrpg-campaign-tools.md` (Living World Doctrine).
 - Use semantic triggers, not only timers. "If the player learns the water source, the faction sets a watch." Not "three hours later, an event."
-- Keep it hidden. The player sees effects, never the simulation. Hidden threads surface later, by cause and effect, at a moment that costs the player something.
+- Keep it hidden: the player sees effects rather than the simulation. Hidden threads surface later, by cause and effect, at a moment that costs the player something.
 
 ## 5. Confirm the table contract
 
@@ -156,4 +156,4 @@ Before the first roll, state the working rules for this campaign, every time a n
 
 - The prep document, the offscreen ledger, and the campaign notes are living files. Update them in the same pass as the play, not at the end of the month.
 - When the player gives GMing feedback, file it in the AI-GM doctrines in the same sitting. Feedback is canon for the GM, not for the campaign.
-- When something is retconned, change the files that recorded it. Old versions do not linger to contradict the table.
+- When something is retconned, change the files that recorded it. Let old versions go, so nothing is left to contradict the table.

@@ -23,7 +23,7 @@ Hard token budget per task. Cap spend, never overflow.
 - Estimate before writing: rough tok ≈ chars / 4. Track running count.
 - Stop at ~90% budget. If answer incomplete, summarize remainder in bullets.
 - Tight budget → pair with `paleo` (terse). budget + paleo = max save.
-- Code/commands stay exact — budget hits prose, not correctness.
+- Code/commands stay exact: budget hits prose, not correctness.
 
 ## Levels
 - `soft`: warn near limit, keep going.
@@ -36,5 +36,5 @@ Hard token budget per task. Cap spend, never overflow.
 
 ## Gotchas
 - Token estimate is approximate (chars/4). Leave 10% headroom.
-- Never truncate the critical part of the answer — summarize instead.
+- Never truncate the critical part of the answer: summarize instead.
 - Budget = output cap. Input/context not counted unless user says "total".

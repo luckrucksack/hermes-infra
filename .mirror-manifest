@@ -1,6 +1,7 @@
 ARCHITECTURE.md
 SOUL.md
 aux-rail-policy.json
+bin/agy-run
 bin/apply-local-patches
 bin/ask
 bin/canary
@@ -12,6 +13,8 @@ bin/code-guard-hook
 bin/code-guard-hook-install
 bin/code-guard-selftest
 bin/cost-check
+bin/daily-digest
+bin/doctrine-gate
 bin/drift-check
 bin/fleet-check
 bin/fleet-idle-gate-check
@@ -20,12 +23,14 @@ bin/gemini-door
 bin/gh-ci-triage
 bin/gh-ci-watch
 bin/gui-ready
+bin/hermes-cleanup
 bin/hermes-restart
 bin/hermes-voice-stt
 bin/key-form
 bin/leak-scan
 bin/low-resource
 bin/mac-banner
+bin/model-rail
 bin/no-chat-timeout-guard
 bin/post-update-check
 bin/prose-lint
@@ -66,7 +71,6 @@ scripts/daily-call-report.py
 scripts/discord_orphan_scan.py
 scripts/disk-guard.sh
 scripts/drift-check
-scripts/event-notify.sh
 scripts/fleet-idle.sh
 scripts/fleet_check.py
 scripts/fragment-sweep.py
@@ -431,6 +435,7 @@ skills/productivity/markitdown-automation/references/epub-to-pdf.md
 skills/productivity/nano-pdf/SKILL.md
 skills/productivity/ocr-and-documents/DESCRIPTION.md
 skills/productivity/ocr-and-documents/SKILL.md
+skills/productivity/ocr-and-documents/scripts/check_pdf.py
 skills/productivity/ocr-and-documents/scripts/extract_marker.py
 skills/productivity/ocr-and-documents/scripts/extract_pymupdf.py
 skills/productivity/petdex/SKILL.md
@@ -556,15 +561,12 @@ skills/ttrpg/foundry-vtt-gm-operations/references/vendored-patch.md
 skills/ttrpg/ttrpg-ai-gm/SKILL.md
 skills/ttrpg/ttrpg-campaign-tools/SKILL.md
 skills/ttrpg/ttrpg-cozyvtt-bridge/SKILL.md
-skills/ttrpg/ttrpg-dialogue-craft/SKILL.md
 skills/ttrpg/ttrpg-foundry-bridge/SKILL.md
-skills/ttrpg/ttrpg-narrator/SKILL.md
 skills/ttrpg/ttrpg-npc-dossiers/SKILL.md
 skills/ttrpg/ttrpg-owner-directives/SKILL.md
 skills/ttrpg/ttrpg-prep/SKILL.md
-skills/ttrpg/ttrpg-prohibitions/SKILL.md
 skills/ttrpg/ttrpg-screen-ops/SKILL.md
-skills/ttrpg/ttrpg-voice-directive/SKILL.md
+skills/ttrpg/ttrpg-voice/SKILL.md
 skills/ttrpg/ttrpg-vtt-table/SKILL.md
 skills/ttrpg/ttrpg-world-engine/SKILL.md
 skills/ttrpg/ttrpg-world-engine/references/engine-design.md

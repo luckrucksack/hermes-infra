@@ -1,4 +1,4 @@
-# Module catalog research — foundryvtt.com search, pricing pages, vetting
+# Module catalog research: foundryvtt.com search, pricing pages, vetting
 
 Depth behind the "Adventure content & module research" section of SKILL.md.
 Verified live against foundryvtt.com + the GitHub API.
@@ -18,13 +18,13 @@ curl -s "https://foundryvtt.com/search/?type=package&q=<query>" \
 Parse package slugs from the grep output; titles via
 `grep -oE '<h3[^>]*>...<a[^>]*>([^<]+)</a>'` if needed. Category tag pages
 (`/packages/tag/<tag>`, e.g. `ai-tools`) list slugs the same way. Noodlr is
-NOT in the catalog — installs via GitHub manifest URL only.
+NOT in the catalog, installs via GitHub manifest URL only.
 
-## Pricing — package pages show NO prices; use foundryvtt.store JSON-LD
+## Pricing: package pages show NO prices; use foundryvtt.store JSON-LD
 
 foundryvtt.com package pages (`/packages/<slug>`) never display prices; they
 link out to the store (`foundryvtt.store/products/<slug>`) or publisher
-sites. The store is a Next.js app (client-rendered — its `/search?q=` results
+sites. The store is a Next.js app (client-rendered, its `/search?q=` results
 do NOT appear in the browser AX snapshot; read them from the DOM instead), but
 each product page embeds a clean JSON-LD block with name + price:
 
@@ -33,20 +33,20 @@ curl -s "https://www.foundryvtt.store/products/<slug>" -H "User-Agent: Mozilla/5
   | python3 -c "import re,sys,json; t=sys.stdin.read(); m=re.search(r'<script type=\"application/ld\+json\">(.*?)</script>', t, re.S); d=json.loads(m.group(1)); print(d.get('name'), d.get('offers',{}).get('price'))"
 ```
 
-- **TRAP — RSC flight protocol false prices:** the store's raw HTML embeds
+- **TRAP: RSC flight protocol false prices:** the store's raw HTML embeds
   React Server Component payloads where `$30`, `$15`, `$2e` etc. are
   REFERENCE IDs, not dollar amounts. Grepping the raw page for `\$NN` produces
   plausible-looking fake prices everywhere. Always parse the JSON-LD block
-  instead — never raw-grep dollar signs on this site.
+  instead, never raw-grep dollar signs on this site.
 - **DriveThruRPG is Cloudflare-gated** (preview. + www. both; curl AND the
   stealth browser get the bot-check page). When a package links there for
   purchase, get prices from search snippets (e.g. DriveThruRPG's own
   "Adamantine Metal Products" listing page shows per-product prices in search
-  results) — do not burn turns fighting the challenge.
+  results), do not burn turns fighting the challenge.
 - Delta Green content pricing map (the worked example, incl. which item to
   buy first): `references/store-pricing-research.md`.
 
-## Vetting every candidate — the relic rule
+## Vetting every candidate: the relic rule
 
 Compatibility badges on the listing are not enough; verify maintenance via
 the GitHub API:
@@ -57,7 +57,7 @@ curl -s https://api.github.com/repos/<owner>/<repo> \
 ```
 
 - **pushed_at > ~2-3 months ago** = alive. **Months of silence = relic**
-  (study it, don't run it) — Foundry's API moves fast; a dormant module
+  (study it, don't run it), Foundry's API moves fast; a dormant module
   breaks on the next version.
 - **Check for community forks before rejecting a dormant classic.** The
   original Simple Calendar (vigoren/foundryvtt-simple-calendar) went dormant
@@ -65,9 +65,9 @@ curl -s https://api.github.com/repos/<owner>/<repo> \
   published as `foundryvtt-simple-calendar-reborn`). Search `<name> reborn` /
   check the package page's Source link.
 - Client-side modules (GM-browser sidebar, e.g. Simulacrum, FoundryAI,
-  Noodlr) are dead when no browser is logged in — fine for live table play,
+  Noodlr) are dead when no browser is logged in, fine for live table play,
   useless for autonomous prep (see the AI-DM bridge section of SKILL.md).
-- No-tables rule applies to review artifacts too — use lists.
+- No-tables rule applies to review artifacts too: use lists.
 
 Verified shortlist + AI-DM landscape as of 2026-08-06:
 `references/module-catalog-review-2026-08-06.md`.
@@ -78,4 +78,4 @@ Verified shortlist + AI-DM landscape as of 2026-08-06:
   14.365 with no errors (cosmetic "unverified" notice at most). Core
   min/max RANGE is what blocks an install, not the verified badge.
 - Activation in v14 is the `core.moduleConfiguration` world setting, never
-  `world.json` — see `references/troubleshooting.md`.
+  `world.json` see `references/troubleshooting.md`.

@@ -9,22 +9,22 @@ discipline are the same as the macOS side.
 Measured here; re-measure before acting, because versions move.
 
 - `~/.hermes` total **17 GB**, `~/Library` **16 GB**, `~/.local` 3.8 GB.
-- `~/.hermes/cache` **2.5 GB** — prunes itself, but the scratch subdirectory
+- `~/.hermes/cache` 2.5 GB: prunes itself, but the scratch subdirectory
   (24-hour retention) and the pruned-output store are the bulk.
-- `~/.hermes/installs` **3.6 GB** — interpreter environments. **Check
+- `~/.hermes/installs` 3.6 GB: interpreter environments. **Check
   `.leases`**: if a lease was touched today it is live, so leave it alone.
-- `~/.hermes/hermes-agent/node_modules` **1.2 GB** — **dev-only** deps. Confirm
+- `~/.hermes/hermes-agent/node_modules` 1.2 GB: **dev-only** deps. Confirm
   `lsof | grep -c node_modules` is 0 first, and restore with `pnpm install`.
 - `~/.hermes/hermes-agent/apps/desktop/{build,release}` **658 MB** of Electron
   build artifacts. A rebuild restores them, so they are fair game for an update
   that needs headroom.
-- `~/.hermes/hermes-agent/apps/desktop/dist-webapp` — the webapp bundle, **985 MB
+- `~/.hermes/hermes-agent/apps/desktop/dist-webapp` the webapp bundle, **985 MB
   on 2026-12-15**, deleted by the update itself when it ran out of room. It
   regenerates on demand.
-- `~/.hermes/tools/chromium-<n>` **330 MB** — Playwright Chromium for
+- `~/.hermes/tools/chromium-<n>` 330 MB: Playwright Chromium for
   `agent-browser`. Re-downloads on demand, but check that browser tools do not
   resolve to it first.
-- `~/.hermes/embedding-server` — a local FastAPI embed-server venv, ~845 MB.
+- `~/.hermes/embedding-server` a local FastAPI embed-server venv, ~845 MB.
   **Check whether anything is wired to it before keeping it.** All three
   TencentDB gateways (`~/.memory-tencentdb/*/tdai-gateway.yaml`) were configured
   `provider: openrouter` with a hosted embedding model, no process was
@@ -43,13 +43,13 @@ Measured here; re-measure before acting, because versions move.
 family and delete the rest; this is a security improvement as much as a space one.
 Same for `~/Library/LaunchAgents/*.plist.bak-*`.
 
-**The space argument is nearly nothing; the exposure argument is the whole thing.**
+The space argument is nearly nothing; the exposure argument is the whole thing.
 Measured 2026-12-16: 90 candidates across eleven families, 66 deleted, **1.08 MB**
-recovered. A pile like that is not bloat — it is a set of credential files sitting in
+recovered. A pile like that is not bloat, it is a set of credential files sitting in
 the home directory, some of them three months old, each one a copy of a live secret
 that no rotation reaches.
 
-**Keep one more than the rule says when a copy holds a key the live file dropped.**
+Keep one more than the rule says when a copy holds a key the live file dropped.
 The two newest of a family can both be missing a credential the live file no longer
 carries, and then the simple rule deletes its last copy. Measured the same day: the
 newest `.env` copies had dropped `HERMES_DASHBOARD_BASIC_AUTH_USERNAME` and
@@ -61,7 +61,7 @@ report, and let a human decide when to retire it.
 **Never prune a family whose live file is missing.** Then a copy may be the only copy,
 and the family is left alone with that reason in the log.
 
-**Never echo a secret** while doing this — not a token, not a password, not even to
+**Never echo a secret** while doing this, not a token, not a password, not even to
 compare two copies. Compare `sha256`. To find the dropped-key case without reading a
 value, compare the *key names* on the left of `=` (or the keys before `:` in a YAML
 copy) against the live file's names; that answers the question with no value in play.
@@ -74,7 +74,7 @@ prints the one summary line, and `--no-manifest` suppresses the manifest for a c
 that runs on a schedule and keeps its own record of the line.
 
 **A pile like this should not exist.** The fleet rule is that a backup taken for a
-specific event is deleted by the step that confirms the event succeeded — these were
+specific event is deleted by the step that confirms the event succeeded, these were
 event-scoped copies (`.pre-update`, `.bak-trafilatura-move`, `.bak-w7-fleet`) whose
 events were long confirmed. Fix the producer and the sweep becomes rare instead of
 routine, which is the point: a credential copy on a schedule is a credential copy
@@ -109,7 +109,7 @@ logs to `~/.hermes/logs/disk-guard.log`. Read the log to learn what the floor
 looked like, then fix the producer rather than relying on the guard.
 
 It runs in three gears on the existing 900 s launchd job. Every tick does
-age-based housekeeping and rung 0 — the orphaned-mount check and the
+age-based housekeeping and rung 0, the orphaned-mount check and the
 deleted-but-open report, the space no listing and no `du` can see. Below 15 GB
 it takes only the rungs that cost nothing to rebuild. Below 5 GB it walks the
 full Class A/B/C ladder and keeps walking until free space reaches the target
@@ -118,13 +118,13 @@ full Class A/B/C ladder and keeps walking until free space reaches the target
 The alert path reads the Conduit relay's answer: `delivered: false` is a failure
 line, and the macOS notification centre is the fallback. A critical alert is
 sent `time-sensitive`, repeats at most every 6 h, and clears only once free
-space is back over the target — an alert per tick is how thirty of them went
+space is back over the target, an alert per tick is how thirty of them went
 unnoticed. `--dry-run` lists every candidate with its size and deletes nothing;
 `--force` runs the whole ladder for a proof.
 
 Its existence is not permission to skip the first five rules of the parent
 skill. Prefer: the producer cleans up after itself, then a lifetime on the
-artifact, then an existing periodic job — a new timer for cleanup is the last
+artifact, then an existing periodic job, a new timer for cleanup is the last
 resort.
 
 ## Before an update, in order
@@ -135,4 +135,4 @@ resort.
 4. Stop as soon as free space is above the target. Do not over-collect.
 5. Run the update, then read the receipt at
    `~/.hermes/logs/update_receipts/latest.json` rather than trusting the exit
-   code — `hermes-maintenance` owns that rule and the restart order.
+   code: `hermes-maintenance` owns that rule and the restart order.

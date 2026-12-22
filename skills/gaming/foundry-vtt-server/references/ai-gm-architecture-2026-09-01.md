@@ -1,8 +1,8 @@
-# AI GM Architecture — Bot Mode + Foundry MCP (2026-09-01)
+# AI GM Architecture: Bot Mode + Foundry MCP (2026-09-01)
 
 A Hermes-native AI Game Master that runs published adventures via
 Foundry VTT. The bot reads imported adventure journals, manages
-combat, voices NPCs, and persists campaign memory — all without
+combat, voices NPCs, and persists campaign memory, all without
 recurring subscription costs.
 
 ## Architecture
@@ -37,9 +37,9 @@ Player surfaces: Discord (Hermex) / Foundry chat / Hermes webui
 ## How a session flows
 
 1. **GM Bot** receives player message via Discord
-2. **GM Bot** reads adventure journals via MCP tools — knows the
+2. **GM Bot** reads adventure journals via MCP tools: knows the
    current scene, NPCs, and plot from the published adventure
-3. **GM Bot** loads campaign memory from TencentDB — what the
+3. **GM Bot** loads campaign memory from TencentDB: what the
    party has done, key relationships, pending quests
 4. **GM Bot** narrates the scene, voices NPCs (direct response
    or via `delegate_task` to NPC bots)
@@ -90,7 +90,7 @@ via Configuration → User Management.
 the server is read-only. Start without write, test reads, then enable
 writes after confirming connectivity.
 
-### Missing tools (needed for full AI GM — may require extending MCP
+### Missing tools (needed for full AI GM: may require extending MCP
 server or adding a companion module)
 
 - Voice/TTS (Familiar has this; not yet in MCP server)
@@ -102,26 +102,26 @@ server or adding a companion module)
 
 ## Crib notes from Familiar
 
-Familiar ($6/mo SaaS — rejected on principle, but the architecture
+Familiar ($6/mo SaaS, rejected on principle, but the architecture
 is the reference model). 211 tools across 25 domains. Key categories
 to replicate:
 
-- **Combat & initiative** — start encounter, roll init, advance
+- Combat & initiative: start encounter, roll init, advance
   turn, apply damage/heal, rest, XP award, conditions, defeat
-- **Combat AI** — run monster turns automatically (D&D 5e 2024
+- Combat AI: run monster turns automatically (D&D 5e 2024
   rules engine), reactions fire automatically (Shield, Counterspell)
-- **Actor CRUD** — inspect, create, update, clone actors, import
+- Actor CRUD: inspect, create, update, clone actors, import
   from compendium, manage inventory/effects
-- **Journals** — read/search/create campaign notes, session
+- Journals: read/search/create campaign notes, session
   recaps, persistent memory banks
-- **Scenes** — tokens, walls, doors, lighting, weather, fog,
+- Scenes: tokens, walls, doors, lighting, weather, fog,
   trigger regions, battlemap generation
-- **Audio** — playlists, crossfade, individual track control,
+- Audio: playlists, crossfade, individual track control,
   sound effects
-- **Voice** — TTS per NPC, remembers voices, live transcription
-- **Published adventures** — reads imported adventure journals,
+- Voice: TTS per NPC, remembers voices, live transcription
+- Published adventures: reads imported adventure journals,
   never invents story, runs what you gave it
-- **Campaign memory** — stored as Foundry journal entries the
+- Campaign memory: stored as Foundry journal entries the
   AI maintains between sessions
 
 Familiar's key design principle: **the AI never invents the story.**
@@ -130,25 +130,25 @@ maps, and encounters come from the module, not the LLM. This is
 what makes it reliable for published adventures vs chatbots that
 drift.
 
-## Purchased adventures — format and workflow
+## Purchased adventures: format and workflow
 
 ### What you buy
 
-- **Foundry VTT Marketplace** (foundryvtt.store) — official store,
+- **Foundry VTT Marketplace** (foundryvtt.store): official store,
   one-time purchase, direct install. Wizards of the Coast, Paizo,
   Free League, Kobold Press content available.
-- **DriveThruRPG** — activation codes for Foundry content (Cloudflare
+- DriveThruRPG: activation codes for Foundry content (Cloudflare
   gated, use browser).
-- **The DM Lair** — Foundry-specific adventure packs.
+- The DM Lair: Foundry-specific adventure packs.
 
 ### What arrives (compendiums)
 
-- **Journal entries** — the adventure text, room descriptions, NPC
-  dialogue, plot hooks — the primary content the AI GM reads
-- **Actors** — NPCs, monsters, named characters with statblocks
-- **Scenes** — maps with walls, lighting, tokens, ambient sound
-- **Roll tables** — random encounters, loot, weather, NPC traits
-- **Items** — magic items, equipment specific to the adventure
+- Journal entries: the adventure text, room descriptions, NPC
+  dialogue, plot hooks, the primary content the AI GM reads
+- Actors: NPCs, monsters, named characters with statblocks
+- Scenes: maps with walls, lighting, tokens, ambient sound
+- Roll tables: random encounters, loot, weather, NPC traits
+- Items: magic items, equipment specific to the adventure
 
 ### How the AI GM uses the adventure
 
@@ -183,7 +183,7 @@ IDs, not dollar amounts). See `references/store-pricing-research.md`.
 
 - **MCP server needs its own Foundry user.** Create a dedicated
   `mcp-api` user with Assistant GM role. Don't reuse your admin/GM
-  account — the user's chat actions and document operations are
+  account, the user's chat actions and document operations are
   attributed separately, and revoking the MCP user doesn't affect
   your account.
 - **Write guard is OFF by default.** `FOUNDRY_WRITE_ENABLED` defaults
@@ -192,7 +192,7 @@ IDs, not dollar amounts). See `references/store-pricing-research.md`.
   `bunx foundryvtt-mcp` works if Bun is installed. Either works with
   Hermes MCP client.
 - **Familiar is a crib target, not a replacement.** Don't recommend
-  buying Familiar — it's $6/mo SaaS and this user doesn't rent. But
+  buying Familiar, it's $6/mo SaaS and this user doesn't rent. But
   its tool categories define the completeness target for our build.
 - **Adventure content costs money but is one-time.** Buying the
   Foundry version of an adventure is a permanent purchase, cheaper
@@ -204,13 +204,13 @@ IDs, not dollar amounts). See `references/store-pricing-research.md`.
 
 ## Related references
 
-- `references/ai-dm-bridge-landscape.md` — original 2026-08-06
+- `references/ai-dm-bridge-landscape.md` original 2026-08-06
   evaluation of bridge options (historical, custom-module direction
   now superseded)
-- `references/module-catalog-review-2026-08-06.md` — Foundry AI
+- `references/module-catalog-review-2026-08-06.md` Foundry AI
   module catalog (Simulacrum, Noodlr, Familiar, FoundryAI, etc.)
-- `references/store-pricing-research.md` — JSON-LD price extraction
+- `references/store-pricing-research.md` JSON-LD price extraction
   for foundryvtt.store
-- `$HOME/ttrpg_gm/docs/ttrpg-gm-architecture-2026-08-27.md`
-  — previous architecture document (Bot Mode + NPC bots + Foundry +
+- `/Users/chriscoon/ttrpg_gm/docs/ttrpg-gm-architecture-2026-08-27.md`
+ previous architecture document (Bot Mode + NPC bots + Foundry +
   TencentDB)

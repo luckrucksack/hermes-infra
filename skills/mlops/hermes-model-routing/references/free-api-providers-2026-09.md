@@ -10,7 +10,7 @@ Investigated during the v0.21.0 update session when the user asked about
   Not usable as a Hermes provider at the budget tier.
 - **OpenCode Go** ($10/month): Subscription to the OpenCode coding agent.
   Curated Chinese models (GLM-5.2, DeepSeek V4 Flash, Hy4). Not an API
-  router — no OpenAI-compatible endpoint for external agents.
+  router, no OpenAI-compatible endpoint for external agents.
 
 ## Newly added Hermes providers (v0.21.0 catalog)
 
@@ -18,9 +18,9 @@ Investigated during the v0.21.0 update session when the user asked about
   Together AI, Baseten, Crusoe. Free routing through end of 2026, $26 free
   credits for new users. Enterprise-oriented (Ramp = fintech). Worth testing
   as a fallback if OpenRouter gets expensive.
-- **Nebius Token Factory**: ~$1 trial credit for 60+ open-source models.
+- Nebius Token Factory: ~$1 trial credit for 60+ open-source models.
   OpenAI-compatible. DeepSeek V4 Flash runs on it. Needs card on file.
-- **CommandCode Provider API**: $15/mo pay-as-you-go plan. All models at
+- CommandCode Provider API: $15/mo pay-as-you-go plan. All models at
   list price (no markup). ZDR support. Not tested on this stack.
 
 ## Free providers (no API key, or free tier usable with Hermes)
@@ -28,16 +28,16 @@ Investigated during the v0.21.0 update session when the user asked about
 - **z.ai / GLM** (native Hermes `zai` provider): GLM-4.7-Flash and
   GLM-4.5-Flash are completely free via API, no credit card. Just set
   `GLM_API_KEY` in `.env`. Already a first-class Hermes provider.
-- **Groq**: Free forever, no credit card needed. 30 RPM / 14,400 requests/day.
+- Groq: Free forever, no credit card needed. 30 RPM / 14,400 requests/day.
   Llama and open models at very high speeds. OpenAI-compatible endpoint.
   Good auxiliary/fallback candidate.
 - **Google AI Studio** (via OPENAI-COMPATIBLE endpoint): Gemini models,
   generous free tier. Hermes supports Google via native provider or
   custom OpenAI-compatible endpoint.
-- **NVIDIA NIM**: Free tier, enterprise-grade models. Requires signup.
-- **BazaarLink**: Free AI API key with auto:free routing. Not independently
+- NVIDIA NIM: Free tier, enterprise-grade models. Requires signup.
+- BazaarLink: Free AI API key with auto:free routing. Not independently
   verified on this stack.
-- **AIMLAPI.com**: 1000+ models free tier, claims no credit card needed.
+- AIMLAPI.com: 1000+ models free tier, claims no credit card needed.
   Not independently verified.
 
 ## Free-tier API directory (2026-08-21)

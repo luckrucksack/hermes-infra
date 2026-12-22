@@ -16,7 +16,7 @@ a `realpath` seen-set against cycles, and cap the depth.
 
 A check that some aux slot still names `gemini` kept passing a configuration that
 was abandoned on purpose (the rail moved to `z-ai/glm-5.3-flash` for cost), and
-then warned on every run afterwards — a false alarm that trains the reader to
+then warned on every run afterwards, a false alarm that trains the reader to
 ignore warnings. Probe the configuration that exists (which providers the slots
 use) and flag only what is actually broken.
 
@@ -26,7 +26,7 @@ The generator runs on every config save, so it must not call a registry. Plugin
 currency therefore comes from the last **recorded** `hermes plugins check` receipt
 (`~/.hermes/logs/update_receipts/pm_*-plugin-check-*.json`, written by the update
 pipeline, not by the bare command) and is rendered with its timestamp. Without the
-timestamp, a stale `update-available` reads as current — which is how
+timestamp, a stale `update-available` reads as current, which is how
 `conduit_push update-available` outlived the update that landed it.
 
 ## A patch's marker is its applied-check
@@ -50,7 +50,7 @@ read the version from `Contents/Info.plist`.
 and it is written once per run. A verdict that predates an install therefore sits in
 the document contradicting the probe standing next to it: `installed v1.0.4 · latest
 v1.0.4 · update available`, rendered from a check taken three hours before the update
-landed. The document dated the inventory at the top, which is not enough — the reader
+landed. The document dated the inventory at the top, which is not enough, the reader
 scanning for "do I need to update anything" sees the verdict, not the date.
 
 Two rules, and they apply to every component, not just the one that bit:
@@ -64,7 +64,7 @@ Two rules, and they apply to every component, not just the one that bit:
   `v1.0.4 (2026.9.24)` while the verdict records `v1.0.4`, so exact-string equality
   never fires; normalize to the version token. Compare a dotted version against a
   dotted version, a git short-hash against a short-hash, and a summary string
-  (`7 outdated`, `11 installed`) against a summary of the same kind — a summary
+  (`7 outdated`, `11 installed`) against a summary of the same kind, a summary
   compared to a version, or to `current`, is noise. camofox probes as
   `v1.19.0 (31376c2)` while its verdict records `31376c2`; a version-to-hash compare
   reads as drift when nothing moved.

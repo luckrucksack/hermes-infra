@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""model-rail — prove the fleet runs exactly one DeepSeek model id.
+
+The fleet once drifted onto a dated snapshot (`...-flash-1017`) in every config
+and in the declared rail at the same time, so `fleet-check` stayed green while
+the wrong model served every turn: a declaration that agrees with the drift
+cannot catch the drift. This check holds the pin itself.
+
+Exit 0 = one id, everywhere. Exit 1 = a finding, printed with its file and key.
+Exit 2 = could not look (a config failed to parse, or no rail found).
+"""
+from __future__ import annotations
+
+import glob
+import os
+import re
+import sys
+
+CANON = "deepseek/deepseek-v4.1-flash"
+HOME = os.path.expanduser("~")
+HERMES = os.path.join(HOME, ".hermes")
+DATED = re.compile(r"^deepseek/(?!%s$).*deepseek.*-\d{4}$" % re.escape(CANON.split("/")[-1]))
+DEESEEKISH = re.compile(r"deepseek", re.I)
+
+
+def load_yaml(path):
+    try:
+        import yaml  # noqa: PLC0415
+    except ImportError:
+        print("model-rail: cannot check, pyyaml missing", file=sys.stderr)
+        sys.exit(2)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return yaml.safe_load(fh)
+    except Exception as exc:  # noqa: BLE001
+        print(f"model-rail: cannot check, {path} does not parse: {exc}", file=sys.stderr)
+        sys.exit(2)
+
+
+MODEL_KEYS = {"model", "main", "default", "fallbacks", "primary", "secondary",
+              "aux_model", "small", "large", "fast", "slow", "embedding",
+              "summarizer", "compressor", "vision", "stt", "tts"}
+
+
+def walk_models(node, path="", last_key=""):
+    """Yield (key_path, value) only for strings that sit under a model-bearing key."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield from walk_models(v, f"{path}.{k}" if path else str(k), str(k))
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from walk_models(v, f"{path}[{i}]", last_key)
+    elif isinstance(node, str) and DEESEEKISH.search(node):
+        key_hits = last_key in MODEL_KEYS or last_key.endswith("_model")
+        if key_hits and "/" in node:
+            yield path, node
+
+
+def main() -> int:
+    findings = []
+    seen = 0
+
+    rail = os.path.join(HERMES, "fleet.yaml")
+    if not os.path.exists(rail):
+        print("model-rail: cannot check, no fleet.yaml", file=sys.stderr)
+        return 2
+
+    targets = [rail]
+    targets += [os.path.join(HERMES, "config.yaml")]
+    targets += sorted(glob.glob(os.path.join(HERMES, "profiles", "*", "config.yaml")))
+    targets += sorted(glob.glob(os.path.join(HERMES, "profiles", "*", "profile.yaml")))
+
+    for path in targets:
+        if not os.path.exists(path):
+            continue
+        data = load_yaml(path)
+        for key, value in walk_models(data):
+            seen += 1
+            if value != CANON:
+                findings.append((path, key, value))
+
+    rel = lambda p: p.replace(HOME, "~")  # noqa: E731
+    if findings:
+        print(f"model-rail: {len(findings)} off-pin model id(s) — the pin is {CANON}")
+        for path, key, value in findings:
+            print(f"  {rel(path)}: {key} = {value}")
+        print("Fix the rail first (fleet.yaml), then the live configs, or the next sync re-applies it.")
+        return 1
+
+    print(f"model-rail: pin holds — {seen} model id(s) across {len(targets)} file(s), all {CANON}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

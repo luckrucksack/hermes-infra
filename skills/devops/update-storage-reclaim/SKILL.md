@@ -14,7 +14,7 @@ metadata:
 
 One procedure for both kinds of update on this machine: a macOS installer (point
 release or major version) and the Hermes stack (`hermes update`, `stack-update`,
-a Desktop/Electron rebuild). The instrument is the same either way — a `df`
+a Desktop/Electron rebuild). The instrument is the same either way, a `df`
 reading before and after, one measured delta, and nothing quoted from `du`.
 
 ## When to Use
@@ -24,21 +24,21 @@ reading before and after, one measured delta, and nothing quoted from `du`.
   required", the macOS installer saying "need N more GB", a `hermes update` or
   `stack-update` run, a Desktop rebuild.
 - The user says free up space, clear the disk, or that the machine is full.
-- A disk low-water warning fired — `disk-guard` in PANIC, or any surface
+- A disk low-water warning fired: `disk-guard` in PANIC, or any surface
   reporting the volume is nearly full.
 - Before a known-large operation (a major OS upgrade, a full reinstall) even
   when nothing has complained yet.
 
 This is the space playbook only. Removing a whole application, sweeping every
 stray support directory and verifying the removal, is `complete-removal`. The
-macOS upgrade runbook itself — catalog, GUI handoff, the prepare phase — is
+macOS upgrade runbook itself, catalog, GUI handoff, the prepare phase, is
 `macos-major-upgrade`, which hands its reclaim step to this skill.
 
 ## The rules that transfer
 
 1. **Compute the target before deleting anything.** "Free some space" is not a
    target; a number is.
-2. **Read the free-space number off either path — they agree.** On APFS both
+2. **Read the free-space number off either path: they agree.** On APFS both
    `/` and `/System/Volumes/Data` report the *container's* available space, so
    `df -k /` is not wrong about free space and reading the sealed system volume
    costs nothing. What differs per volume is *usage*: `/` reports the sealed
@@ -62,7 +62,7 @@ macOS upgrade runbook itself — catalog, GUI handoff, the prepare phase — is
 8. **Never bound an update, a download or an installer with a timeout.** They
    outlive their own CLI; a short wrapper starts the real work and throws away
    the only process reporting on it.
-9. **Close with the measured delta, what is still hidden, and the refill rate.**
+9. Close with the measured delta, what is still hidden, and the refill rate.
 10. **Write the number so it needs no lookup.** Every space figure names its
    instrument and its unit where it is used: a `df` pair reads "disk free X -> Y
    KB, change +Z MB"; a `du` figure reads "measured N MB on disk" and is never
@@ -105,7 +105,7 @@ rather than truncated, which hands the writer a dead inode it fills forever; a
 directory that grows with every run and is never pruned; and reasoning or process
 records kept past their usefulness.
 
-## Step 0 — the target, in the unit the gate speaks
+## Step 0: the target, in the unit the gate speaks
 
 **macOS point update.** The free-space gate is roughly **2.2x the download
 size**, not 1x: a 17.9 GB download was refused at a demand of 38.62 GB (2.16x).
@@ -120,7 +120,7 @@ need is ~28 GiB free *with* the ~17 GiB app on disk.
 **Hermes.** The gate is the volume itself. A `hermes update` plus the Desktop
 rebuild wants a few GiB of headroom, and the observed floor here is under 2 GiB
 free, at which point the update starts deleting its own build staging to finish.
-15 GiB was the old standing target and it is **unreachable on this container** —
+15 GiB was the old standing target and it is **unreachable on this container**,
 use the measured ceiling in "The ceiling" below instead of a wished-for number.
 
 ```bash
@@ -129,10 +129,10 @@ df -k /System/Volumes/Data | awk 'NR==2{printf "%.2f GiB free = %.2f GB (decimal
 
 Write the start number down; it is the baseline the delta is measured against.
 `df` speaks GiB, while `diskutil apfs list` and the `softwareupdate` error speak
-decimal GB — a 1.4 GB shortfall is a 1.4 **decimal** GB shortfall, so convert
+decimal GB, a 1.4 GB shortfall is a 1.4 **decimal** GB shortfall, so convert
 before concluding the measurement is wrong.
 
-## Step 1 — check for held space before deleting anything
+## Step 1: check for held space before deleting anything
 
 A deleted-but-still-mounted disk image, and a deleted-but-open file, both pin
 blocks that no amount of `rm` will return. This step beats every deletion and
@@ -148,9 +148,9 @@ Release a held image by detaching, not deleting: `hdiutil detach /dev/diskN`.
 Real case: a deleted macOS installer `.dmg` stayed mounted and pinned **17.1
 GiB** of an already-unlinked file; detaching freed 17 GB and deleted nothing.
 The same check finds an app holding its own deleted temp files, which free
-themselves when it quits — note those, but do not kill a live app for them.
+themselves when it quits, note those, but do not kill a live app for them.
 
-## Step 2 — find what is big right now
+## Step 2: find what is big right now
 
 ```bash
 sudo du -h -d 1 /System/Volumes/Data 2>/dev/null | sort -rh | head -15
@@ -163,32 +163,32 @@ sudo diskutil apfs list | grep -E 'APFS Volume|Capacity Consumed'
 The per-volume "Capacity Consumed" lines are the honest split when `du` totals
 more than the volume holds, which they usually do.
 
-## Step 3 — delete by class
+## Step 3: delete by class
 
 Full inventory in payoff order, with the sizes each class actually turned up at,
 is `references/reclaim-inventory.md`. The classes:
 
-- **Class A — always disposable, no discovery, no user impact.** Per-user temp,
+- **Class A: always disposable, no discovery, no user impact.** Per-user temp,
   code-sign clones, already-installed update payloads, logs, crash reports, the
   Trash. Just do it; never ask permission to delete a cache. **Check the owner
-  first, though** — a temp path can be a running process's working state rather
+  first, though**, a temp path can be a running process's working state rather
   than residue. The headless browser keeps its live profile at
   `$TMPDIR/playwright_firefoxdev_profile-*` (camoufox is launched with
   `-profile` pointing straight at it), so that directory regrows the moment it
   is deleted and belongs to a process that is still running.
-- **Class B — package and build caches.** Discover the current members, then
+- **Class B: package and build caches.** Discover the current members, then
   delete anything over ~100 MB. The cost is re-download time only; content
   addressed stores are hardlinked, so installed packages survive.
-- **Class C — re-downloadable artifacts under `~/Library/Caches` and inside app
+- **Class C: re-downloadable artifacts under `~/Library/Caches` and inside app
   profiles.** Browser bundles, updater payloads, Electron and font caches.
   Deleting one costs a re-download on next use, never data.
-- **Class D — real data or live services. Ask, or offload instead of delete.**
+- Class D: real data or live services. Ask, or offload instead of delete.
   Messages, Photos, Voice Memos, anything you cannot confidently classify.
 
-Hermes-side targets — the stack is usually the sleeper, not the browser — are
+Hermes-side targets, the stack is usually the sleeper, not the browser, are
 `references/hermes-stack-reclaim.md`.
 
-## Step 4 — verify, stop, and close with measurement
+## Step 4: verify, stop, and close with measurement
 
 ```bash
 df -k /System/Volumes/Data | tail -1 | awk '{printf "%.2f GiB free\n", $4/1048576}'
@@ -198,7 +198,7 @@ Stop as soon as the target from Step 0 is met. Then report:
 
 - **the exact GiB freed** (end minus start) and the decimal GB figure the gate
   speaks, both from the `df` pair;
-- **whether the gate now passes** — read it from the daemon rather than
+- whether the gate now passes: read it from the daemon rather than
   invoking a download to test it (`references/macos-os-update-space.md`);
 - **what is still hidden** behind TCC, which `du` undercounts, and which
   candidates you deliberately did not delete, with sizes, so the user can decide;
@@ -209,13 +209,13 @@ asks. He wants to trigger the update himself.
 
 ## What caused the bloat here, and what we did about it
 
-Measured on this machine, and the numbers are the point — every one of them
+Measured on this machine, and the numbers are the point, every one of them
 came from a `df` pair, not from `du`.
 
 **The single biggest apparent hog was a phantom.** Chrome's code-sign clone
 directory (`/private/var/folders/*/*/X/com.google.Chrome.code_sign_clone`) held
 46 clones of the same `Google Chrome.app`, each 1.5 GB, and `du` read **67 GB**.
-Deleting them returned **0.55 MiB per clone** — five clones read as 7.5 GB by
+Deleting them returned **0.55 MiB per clone**, five clones read as 7.5 GB by
 `du` freed 2.38 MiB. The blocks are APFS clones shared with the running
 `Chrome.app`, so they are counted at every name that holds them and freed only
 when the last one goes. The honest reading is that the directory *accounts for*
@@ -227,13 +227,13 @@ alone; the rest are Chrome's own residue and can go.
 container at 96% used: the Data volume 79.2 GB, the sealed System volume
 13.7 GB, **Preboot 10.8 GB**, swap 5.4 GB, Recovery 1.5 GB. Inside Data, the
 biggest real consumers were `~/.hermes` (17 GB), `~/Library` (16 GB) and
-`/private/var` — where the real content was **7.4 GB of per-user temp**, of which
+`/private/var` where the real content was **7.4 GB of per-user temp**, of which
 **6.1 GB was 341 leftover `pytest-of-chriscoon` session trees** and 905 MB a
 stale test `state.db` directory. That temp alone is a genuine **7.30 GiB**.
 
 **What produced it.** One `$TMPDIR/pytest-of-<user>/pytest-NNNN` directory per
 pytest *process*, left by runs that were killed before pytest could delete its
-own session directory — the retention pin only fires at exit, and the parallel
+own session directory, the retention pin only fires at exit, and the parallel
 runner spawns one process per test file. Upstream's own sweep comment records
 983 leaked roots / 3.4 GB in three days on one host. `TMPDIR` is the system temp
 dir in every Hermes child, so nothing prunes the residue. Reproduced on the real
@@ -245,7 +245,7 @@ next clean run sweeps it. The fixes and the backstop are in
 **What we did.** Deleted the 341 pytest trees, the stale test state directory,
 and the browser-profile temp (7.30 GiB measured by `df`: 4.28 GiB free → 11.59
 GiB), plus the 44 stale Chrome clones for cleanliness at no measurable gain.
-Preboot's 10.8 GB is not hand-freeable — macOS reclaims it only when the next OS
+Preboot's 10.8 GB is not hand-freeable, macOS reclaims it only when the next OS
 update installs, which is the whole reason "make room for the update" is the
 move rather than "delete the images".
 
@@ -253,10 +253,10 @@ move rather than "delete the images".
 alone returned to ~3 GB inside a month; `~/Library/Caches` came back to 4.5 GB
 and `~/.hermes/cache` to 1.6 GB within four days of heavy agent use, and free
 space fell from 37 GiB to 25.7 GiB in four days of ordinary use. A reclaim is a
-repeated chore, not a fix — say so, and prefer folding it into an existing
+repeated chore, not a fix, say so, and prefer folding it into an existing
 periodic job over a heroic one-off purge.
 
-## Automation — what the guard does on its own
+## Automation: what the guard does on its own
 
 `~/.hermes/scripts/disk-guard.sh` runs on the existing `com.hermes.disk-guard` launchd job
 (900 s, `RunAtLoad`). No new timer: a backstop sweep belongs on a job that already exists.
@@ -299,13 +299,13 @@ The script's header carries them too, so they travel with the code.
 ### The gears
 
 - **Every tick:** age-based housekeeping (logs, scratch, `$TMPDIR` residue from killed runs),
-  then rung 0 — the orphaned-mount check and the deleted-but-open report — because that is the
+then rung 0, the orphaned-mount check and the deleted-but-open report, because that is the
   space no directory listing shows and no `du` can see.
 - **Below 15 GB** (`DISK_GUARD_THRESHOLD_GB`): the free-to-reclaim rungs only.
-- **Below 5 GB** (`DISK_GUARD_PANIC_GB`): the full ladder — Class A, B, C — walking rungs until
+- **Below 5 GB** (`DISK_GUARD_PANIC_GB`): the full ladder, Class A, B, C, walking rungs until
   free space reaches `DISK_GUARD_TARGET_GB` (default **8 GB**, the measured ceiling on this
-  container — see "The ceiling" below) or the ladder is exhausted. The reading has to hold
-  across two samples (`DISK_GUARD_PANIC_CONFIRM_S`, default 20 s) before the ladder runs — see
+  container, see "The ceiling" below) or the ladder is exhausted. The reading has to hold
+  across two samples (`DISK_GUARD_PANIC_CONFIRM_S`, default 20 s) before the ladder runs, see
   "A panic trigger has to confirm before it acts".
 - **`--force`** runs the whole ladder regardless (proof runs); **`--dry-run`** lists every
   candidate with its size and deletes nothing; **`--test-notify`** exercises the alert path.
@@ -313,7 +313,7 @@ The script's header carries them too, so they travel with the code.
 ### Naming what ate it
 
 Free space can fall several GB and come back on its own between two ticks, and a guard that
-only reports "it is gone again" has answered nothing — measured 2026-12-15, an 8 GB fall that
+only reports "it is gone again" has answered nothing, measured 2026-12-15, an 8 GB fall that
 released by itself with no line explaining it. So the guard remembers the free-space reading
 from the end of the previous tick, and when the next tick sees a fall of `DISK_GUARD_DROP_REPORT_MB`
 (default 500 MB) or more it logs a `DROP` line and then walks `$HOME -xdev` for files over
@@ -326,7 +326,7 @@ which is far too slow to run every 900 s and entirely fine once an episode.
 
 `SKIP absent` does not mean the machine has no cache of that kind. It means the rung is
 looking somewhere the cache is not, and the rung is silently dead. Verify every rung's
-target against the live machine and find where that class of data actually lives — a rung
+target against the live machine and find where that class of data actually lives, a rung
 that has logged `SKIP absent` for weeks is not a rung with nothing to do.
 
 Measured 2026-12-17: three rungs had never fired while **3.13 GB** of exactly the cache
@@ -340,7 +340,7 @@ they name sat under different paths.
 
 The uv rung had the same defect before its own fix, so this is a recurring shape rather
 than three coincidences: **a vendor moves its cache root and the rung keeps naming the old
-one.** Add the real path beside the old one rather than replacing it — the old path is
+one.** Add the real path beside the old one rather than replacing it, the old path is
 correct on a machine that has the vendor's older layout.
 
 ### The treadmill: a warm cache is not free space
@@ -352,7 +352,7 @@ before the next run. **Deleting a cache that the machine's own work rebuilds is 
 reclaim**: it returns the blocks for ~20 minutes and charges a multi-gigabyte download each
 cycle. Repairing the three dead rungs above was what gave the ladder real dead weight to
 burn first. Before adding a model or package cache to a ladder, ask whether anything on the
-machine consumes it — if something does, its deletion is a loan, and the ladder should reach
+machine consumes it, if something does, its deletion is a loan, and the ladder should reach
 it only after every genuinely dead rung is exhausted.
 
 ### A rung's own df pair can read negative
@@ -367,7 +367,7 @@ pair**, when a rung's delta disagrees with its apparent size.
 Every rung logs a `df` pair, and a rung that freed nothing logs `PURGED-NOGAIN` rather than
 claiming a win. When the ladder stops short the log says `SHORT` with the honest number and the
 alert names what is still hidden. The alert path reads the relay's answer and treats
-`delivered: false` as a failure — see `references/reclaim-automation.md`.
+`delivered: false` as a failure, see `references/reclaim-automation.md`.
 
 Credential copies are the one class with no rung at all. A sweeper that deletes credentials can
 delete the only copy of a live key, and a stale copy may hold a key the live file no longer
@@ -376,7 +376,7 @@ the rule in `references/hermes-stack-reclaim.md`, never by this job.
 
 ## The ceiling: what this container can actually hold
 
-Free space has a hard maximum, and a target set above it is not an aspiration —
+Free space has a hard maximum, and a target set above it is not an aspiration,
 it is a bug, because the alert's clear condition and the ladder's stop condition
 are the same number.
 
@@ -404,24 +404,24 @@ is no hidden consumer**, and this is the check to run before hunting one: if
 `Capacity In Use By Volumes + Capacity Not Allocated = Capacity Ceiling`, the
 space is accounted for and the search is over. A container with no local
 snapshots and no Time Machine destination has no purgeable pool either, and the
-wobble that pool would explain did not appear when it was measured — see "A dip is
+wobble that pool would explain did not appear when it was measured, see "A dip is
 real bytes or it is accounting" above.
 
 **Neither Preboot nor VM holds a reclaimable slice.** Preboot's 10.8 GB is
 Cryptexes and a staging tree that only the next OS install reclaims, and the VM
-volume's 4.3 GB is four live swapfiles — `swapfile0`–`swapfile3`, one per GiB,
+volume's 4.3 GB is four live swapfiles: `swapfile0`–`swapfile3`, one per GiB,
 touched as memory pressure moves them. Trimming either by hand is not a thing the
 OS supports, and both grow back. The two paths that do move the ceiling are the
 ones no cleanup can take: a reboot releases the ~1.9 GiB of deleted-but-open files
 and clears swap, and Chrome's code-sign clones are removable only with Chrome
-closed for almost no gain. **Together they reach about 14 GiB, still short of 15 —
+closed for almost no gain. **Together they reach about 14 GiB, still short of 15,
 so 15 GB cannot be reached on this machine without deleting live data.**
 
 Inside Data the 69 GiB is: the user tree 41 (of which `~/.hermes` 17 and
 `~/Library` 14), `/private/var` 8.0, `/Applications` 5.4, the data-side
 `System/Library` 4.4, Homebrew `/opt` 2.8, `/Library` 2.3. Nearly all of it is
 live: the update-managed agent tree, installed applications, Homebrew, the
-CoreSpotlight index (written continuously — check it, do not assume it is
+CoreSpotlight index (written continuously, check it, do not assume it is
 stale), Messages, Voice Memos, browser profiles, and the user's project trees.
 **There is no remaining pool of several GiB of disposable cache.** The honest
 ceiling here is ~9.2 GiB free; the guard's target was re-scoped from 15 to 8.
@@ -429,7 +429,7 @@ ceiling here is ~9.2 GiB free; the guard's target was re-scoped from 15 to 8.
 The only paths past that ceiling are the two no cleanup can take: a reboot
 releases the ~1.9 GiB of deleted-but-open files, and Chrome's code-sign clones
 are removable only with Chrome closed and free almost nothing anyway. Both
-together reach ~14 GiB — still short of 15. Say that plainly rather than shaving
+together reach ~14 GiB, still short of 15. Say that plainly rather than shaving
 the number quietly.
 
 ## A target above the ceiling makes the alert permanently uncleaable
@@ -439,7 +439,7 @@ above what the machine can reach and the alert latches on forever, re-firing
 every `NOTIFY_REPEAT_S`. Measured 2026-12-18: the guard had been suppressing
 `reclaimed-short` at 1245s / 2312s / 3376s / 4562s past a 21600s repeat window,
 and had delivered `Disk guard freed space, still short` twice, ~46 h apart, with
-no path to clear — clearing needed 15 GiB and the container tops out at 9.2.
+no path to clear, clearing needed 15 GiB and the container tops out at 9.2.
 Dropping the target to 8 GiB cleared it on the next tick
 (`ALERT-CLEARED reclaimed-short`).
 
@@ -451,18 +451,18 @@ grep -E 'ALERT|NOTIFY' ~/.hermes/logs/disk-guard.log | tail -20
 cat ~/.hermes/state/disk-guard.state     # alert_active non-empty and stuck
 ```
 
-## A dip is real bytes or it is accounting — measure both series
+## A dip is real bytes or it is accounting: measure both series
 
 A fall in `df` has two possible sources needing opposite responses: bytes actually
 allocated, or a reading moving while the container's own accounting does not. Do
-not pick a mechanism that fits the direction — sample both series and read the
+not pick a mechanism that fits the direction, sample both series and read the
 share (`references/reclaim-automation.md` §8 carries the loop and the table).
 
 If `Capacity In Use By Volumes` stays flat while `df` falls, the fall is
 accounting. If it moves by the same amount, the bytes are real. Measured
 2026-12-18 over 180 s: `df` fell 187 MiB and the container's in-use figure rose
 the same 187 MiB, while the eleven WAL files the two gateways hold did not change
-by a byte — so the dip was real, and WAL growth explained none of it. A plausible
+by a byte, so the dip was real, and WAL growth explained none of it. A plausible
 mechanism with no measurement behind it is a story.
 
 Name the writer with `ps` and a timestamped `find`, not `fs_usage`: `fs_usage`
@@ -479,7 +479,7 @@ deleted. The wait is spent only when the first reading is already below the mark
 and `--dry-run` and `--force` short-circuit it.
 
 Confirmation is the right fix **only because the two-series test showed the dip
-was real bytes** — there was no purgeable pool to exclude, so a
+was real bytes**, there was no purgeable pool to exclude, so a
 "purgeable-excluding reading" would have fixed nothing. Run that test first; if
 the container's in-use figure really does hold flat while `df` swings, exclude the
 accounting instead. Keep the exit status on the raw reading: it is a report to
@@ -490,7 +490,7 @@ launchd, not an action.
 A model that nothing in the *code* loads can still be the file the *config*
 dispatches to. Measured 2026-12-18: a 547 MB whisper model was deleted as dead
 weight after tracing the STT code path to faster-whisper, but `config.yaml` had
-`stt.provider: metal` pointing at a wrapper whose `MODEL=` was that exact path —
+`stt.provider: metal` pointing at a wrapper whose `MODEL=` was that exact path,
 and the file came back over the network twelve minutes later. The check order is
 the dispatch config, then that provider's command or module, then `lsof`. The
 the guard now refuses `$HH/models` in `protected()`.
@@ -504,11 +504,11 @@ name it, and two named packages broke anyway, because `/usr/local/bin/python3`
 was that interpreter and a launchd job ran it (stdlib-only, which is why nothing
 looked broken).
 
-### Where the bytes land — and why a run's output is not the cost
+### Where the bytes land, and why a run's output is not the cost
 
 A process can be the pressure that moves the space without writing the bytes.
 Measured 2026-12-18: a `whisper-cli` run on 120 s of audio (734 MB peak RSS) wrote
-**1,691 bytes**, and its entire scratch directory held 12 KB — while free space
+**1,691 bytes**, and its entire scratch directory held 12 KB, while free space
 fell 5.37 GiB across the run and did not come back. Per-volume accounting named
 the landing places: the **VM volume grew 2.15 GB** (two new 1 GB swapfiles,
 created 17:28:49 and 17:29:06, both still there an hour later) and the **Data
@@ -518,7 +518,7 @@ index stores, Biome, Keychain, `agy` rewriting itself, and four Hermes profile
 
 **Probe the swap path correctly.** On this build `/private/var/vm` holds only
 `sleepimage`; the swapfiles are at `/System/Volumes/VM`. A probe that lists
-`/private/var/vm/swapfile*` finds nothing and reports a false zero — the same "a
+`/private/var/vm/swapfile*` finds nothing and reports a false zero, the same "a
 check run in the wrong place is a false verdict" failure as running a TCC-granted
 binary from the wrong session.
 
@@ -526,7 +526,7 @@ Causality is not established by one run. The identical command ran repeatedly fo
 85 minutes earlier the same evening (15:50–17:15, a `-mc` sweep) and created **no**
 swapfile; swapfile3 was four days old. Then two appeared inside a single run. The
 coherent reading is memory pressure tipping a threshold that the earlier runs had
-headroom above — the compressor was already holding 397,733 pages — which is a
+headroom above, the compressor was already holding 397,733 pages, which is a
 mechanism, not a measurement. What *is* measured is that the run's output accounts
 for none of the space and the machine's response to the load accounts for all of
 it. State it that way.
@@ -535,7 +535,7 @@ it. State it that way.
 
 `deleted_open_stats()` runs `lsof +L1` **without root** and counts only entries
 over 1 MiB, so root-owned holders are invisible to it and the sub-megabyte tail
-is excluded — the `HIDDEN` line understates the real figure. Measured
+is excluded, the `HIDDEN` line understates the real figure. Measured
 2026-12-18: the guard logged a steady `1475 MB, largest 25 MB held by
 Siri\x20A` while `sudo lsof +L1` showed **1.9 GiB across 938–984 files**, and
 rising. The largest single file really was 25 MB; the rest is a long tail held
@@ -544,21 +544,37 @@ by Apple daemons (`modelmanagerd`, `linkd` rebuilding its LaunchServices store,
 `DocumentRevisions` chunks. It fluctuates rather than draining, and only a
 reboot or killing a specific daemon returns it.
 
+## A live database is checkpointed, never vacuumed
+
+The gateway holds connections to `~/.hermes/state.db` and to every profile's own
+`state.db` while agents write. `PRAGMA wal_checkpoint(TRUNCATE)` is safe on a live store
+and returns the write-ahead log to the filesystem. `VACUUM` is not: it needs an exclusive
+lock and rewrites the whole file, so it blocks writers and can fail them outright.
+Measured 2026-12-21: vacuuming the live `state.db` during a workstream's turn made session
+storage unavailable and killed that turn (`No reply: session storage was busy`); the vacuum
+returned about 100 MB and cost the work. Checkpoint a live store; vacuum one nothing is
+using, or not at all.
+
+Checkpoint every store, not just the main one. The same run returned 86 MB across seven
+stores (64 MB of it the main store's log) with no row touched, measured as a `df` pair,
+9.8 to 9.9 GiB free. This is a free rung and it belongs in the ladder ahead of anything
+that deletes data, because it never does.
+
 ## Where the depth lives
 
-- `references/reclaim-automation.md` — the guard's design and the evidence under it: which
+- `references/reclaim-automation.md` the guard's design and the evidence under it: which
   free-space number is real on APFS, what each location costs to rebuild, rung 0, and how a
   background job alerts a phone without spamming.
-- `references/macos-os-update-space.md` — the `softwareupdate` and installer
+- `references/macos-os-update-space.md` the `softwareupdate` and installer
   specifics: the 2.2x rule, the daemon traps, the silent-success trap, how to
   read the gate from `softwareupdated`, and what is never freeable.
-- `references/reclaim-inventory.md` — the inventory in payoff order with the
+- `references/reclaim-inventory.md` the inventory in payoff order with the
   measured sizes, the safe-execution notes, and the never-delete list with the
   reason attached to each entry so it can be adapted rather than memorized.
-- `references/measurement-traps.md` — the traps that make a reclaim report
+- `references/measurement-traps.md` the traps that make a reclaim report
   wrong: TCC, iCloud and dataless files, APFS clones and firmlinks, snapshots,
   a git directory that looks guilty and is not, and a running daemon's
   container.
-- `references/hermes-stack-reclaim.md` — the Hermes-side targets: what regrows
+- `references/hermes-stack-reclaim.md` the Hermes-side targets: what regrows
   under `~/.hermes`, the secrets-bearing backup pile, and the `disk-guard`
   backstop.

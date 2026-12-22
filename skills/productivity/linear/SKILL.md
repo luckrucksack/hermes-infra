@@ -12,7 +12,7 @@ metadata:
     tags: [Linear, Project Management, Issues, GraphQL, API, Productivity]
 ---
 
-# Linear — Issue & Project Management
+# Linear: Issue & Project Management
 
 ## When to Use
 
@@ -53,7 +53,7 @@ Linear uses `WorkflowState` objects with a `type` field. **6 state types:**
 | `completed` | Done |
 | `canceled` | Won't do |
 
-Each team has its own named states (e.g., "In Progress" is type `started`). To change an issue's status, you need the `stateId` (UUID) of the target state — query workflow states first.
+Each team has its own named states (e.g., "In Progress" is type `started`). To change an issue's status, you need the `stateId` (UUID) of the target state, query workflow states first.
 
 **Priority values:** 0 = None, 1 = Urgent, 2 = High, 3 = Medium, 4 = Low
 
@@ -294,8 +294,8 @@ Combine filters with `or: [...]` for OR logic (default is AND within a filter ob
 
 ## Important Notes
 
-- Always use `terminal` tool with `curl` for API calls — do NOT use `web_extract` or `browser`
-- Always check the `errors` array in GraphQL responses — HTTP 200 can still contain errors
+- Always use `terminal` tool with `curl` for API calls: do NOT use `web_extract` or `browser`
+- Always check the `errors` array in GraphQL responses: HTTP 200 can still contain errors
 - If `stateId` is omitted when creating issues, Linear defaults to the first backlog state
 - The `description` field supports Markdown
 - Use `python3 -m json.tool` or `jq` to format JSON responses for readability

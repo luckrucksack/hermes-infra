@@ -9,7 +9,7 @@ A running Desktop process still executes the OLD bundle until quit-and-reopen. R
 `~/.hermes/hermes-agent/apps/desktop/release/mac-arm64/Hermes.app`. `/Applications/Hermes.app` is the
 0.0.1 `Hermes-Setup` stub, not the app.
 
-When you rebuild by hand, the pinned toolchain matters — pnpm 12.15.0 lives at
+When you rebuild by hand, the pinned toolchain matters, pnpm 12.15.0 lives at
 `~/.hermes/tools/pnpm-12.15.0-darwin-arm64` and must be on `PATH`:
 
 ```bash
@@ -24,7 +24,7 @@ macOS 26 layered icon is skipped and the app still packs.
 
 Every CLI call then warns. A later `hermes update --yes` retries the restart, but when it is invoked
 from inside the gateway it can report `Stopped 1 manual gateway process(es) ... Restart manually` and
-still leave the old PID serving. That leftover needs `hermes gateway restart` from a real shell — the
+still leave the old PID serving. That leftover needs `hermes gateway restart` from a real shell, the
 in-session guard blocks `restart`/`stop`/`launchctl kickstart` on the gateway label, and KeepAlive is
 `SuccessfulExit: false`, so never hand-roll a SIGUSR1/kill to force it.
 
@@ -39,8 +39,8 @@ inventory row `{"pid": <old>, "stopped_unmapped": true}` (the updater killing a 
 map to a profile) can never be proven discharged, so the marker stays armed and every CLI call prints
 the warning even after the fleet is current.
 
-Confirm the truth first — `hermes gateway list` must say `(current)`, and the gateway PID's start time
-must be after the HEAD commit — then discharge with the module's own function (this is what the
+Confirm the truth first: `hermes gateway list` must say `(current)`, and the gateway PID's start time
+must be after the HEAD commit, then discharge with the module's own function (this is what the
 restart phase calls; state cleanup, not a restart), from `~/.hermes/hermes-agent`:
 
 ```bash
@@ -53,7 +53,7 @@ gateway down.
 ## Storage optimisation refuses while writers hold the database
 
 `hermes sessions optimize-storage` refuses while the gateway (or the Desktop backend) holds
-`state.db` — correct, not a fault. Stop the writers first; `--force` under a live writer is the
+`state.db` correct, not a fault. Stop the writers first; `--force` under a live writer is the
 documented path to the retired `state.db-wal` error.
 
 ## Services need time to bind, and stale 409s are expected

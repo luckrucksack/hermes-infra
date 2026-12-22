@@ -208,7 +208,7 @@ DROP_ALERT_REPEAT_S=${DISK_GUARD_DROP_ALERT_REPEAT_S:-7200}
 LOG_TRUNCATE_MB=${DISK_GUARD_LOG_TRUNCATE_MB:-64}
 LOG_KEEP_KB=8192
 
-HH=$HOME/.hermes
+HH=/Users/chriscoon/.hermes
 LOGDIR=$HH/logs
 LOG=$LOGDIR/disk-guard.log
 SCRATCH=$HH/cache/scratch
@@ -221,12 +221,12 @@ STATE=$HH/state/disk-guard.state
 # biggest family of trash on this machine (measured 2026-12-21: 4.8 GB).
 INSTALLS=""
 for _d in "$HH"/installs/*/; do [ -d "$_d" ] && { INSTALLS="${_d%/}"; break; }; done
-PY=$HOME/.hermes/hermes-agent/venv/bin/python3
+PY=/Users/chriscoon/.hermes/hermes-agent/venv/bin/python3
 # Fallback: the tools interpreter. It imports conduit_push but lacks
 # `cryptography`, so the relay accepts the push with the content stripped —
 # a title with no body. Preferred interpreter first; this only covers a
 # missing venv.
-PY_FALLBACK=$HOME/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3
+PY_FALLBACK=/Users/chriscoon/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3
 # A rung that hangs must not hold the whole job: each external command gets a
 # ceiling. Absolute path — launchd gives this job a minimal PATH.
 TO=/opt/homebrew/bin/timeout
@@ -343,8 +343,8 @@ notify() {
     "$interp" - "$title" "$body" "$level" <<'PYEOF' >>"$LOG" 2>&1
 import json, sys
 title, body, level = sys.argv[1], sys.argv[2], (sys.argv[3] if len(sys.argv) > 3 else "active")
-sys.path.insert(0, "$HOME/.hermes/hermes-agent")
-sys.path.insert(0, "$HOME/.hermes/plugins")
+sys.path.insert(0, "/Users/chriscoon/.hermes/hermes-agent")
+sys.path.insert(0, "/Users/chriscoon/.hermes/plugins")
 try:
     from conduit_push import client, events, session_titles
     name = session_titles.bot_name() or "default"
@@ -1102,17 +1102,17 @@ class_b() {
     else
         reclaim "uv cache ($HH/cache/uv)" "$HH/cache/uv"
     fi
-    reclaim "pip cache" "$HOME/Library/Caches/pip"
-    reclaim "npm cache" "$HOME/.npm/_cacache"
-    reclaim "pnpm store" "$HOME/Library/pnpm/store"
+    reclaim "pip cache" "/Users/chriscoon/Library/Caches/pip"
+    reclaim "npm cache" "/Users/chriscoon/.npm/_cacache"
+    reclaim "pnpm store" "/Users/chriscoon/Library/pnpm/store"
     # The store this machine actually uses. Measured 2026-12-17: the Library
     # path above had been absent on every run, while this one held 1.7 GB that
     # no rung could reach — the same defect the uv rung had before its fix.
     reclaim "pnpm store ($HH/cache/pnpm)" "$HH/cache/pnpm"
     # Homebrew's download cache, 47 MB: brew refetches on demand.
-    reclaim "homebrew cache" "$HOME/Library/Caches/Homebrew"
+    reclaim "homebrew cache" "/Users/chriscoon/Library/Caches/Homebrew"
     # 23 MB of crate sources; cargo re-fetches.
-    reclaim "cargo registry cache" "$HOME/.cargo/registry/cache"
+    reclaim "cargo registry cache" "/Users/chriscoon/.cargo/registry/cache"
 }
 
 # Class C: browser, Electron and model caches. Held back to the escalation
@@ -1120,7 +1120,7 @@ class_b() {
 # gigabytes of it. ~/Library/Caches/camoufox is deliberately absent: it holds
 # the running browser bundle, not a cache, and deleting it breaks the fleet.
 class_c() {
-    reclaim "torch cache" "$HOME/.cache/torch"
+    reclaim "torch cache" "/Users/chriscoon/.cache/torch"
     # NOT swept. This is the faster-whisper speech-to-text model cache, and the
     # voice pipeline re-downloads it the moment it is gone. Measured
     # 2026-12-17: this rung freed +3074, +3000 and +1539 MB on three runs an
@@ -1132,59 +1132,59 @@ class_c() {
     # download, kept, beats a re-download every twenty minutes. Restore the line
     # only when the disk is genuinely at the wall and the model can be spared, and
     # expect the pipeline to fetch it again.
-    # reclaim "huggingface cache" "$HOME/.cache/huggingface"
-    reclaim "electron cache" "$HOME/Library/Caches/electron"
+    # reclaim "huggingface cache" "/Users/chriscoon/.cache/huggingface"
+    reclaim "electron cache" "/Users/chriscoon/Library/Caches/electron"
     # Brave's real cache root. The path above had been absent on every run;
     # org.sparkle-project.Sparkle under this one held 867 MB of downloaded
     # update payloads on 2026-12-19, which the ladder never reached.
-    reclaim "brave cache" "$HOME/Library/Caches/com.brave.Browser"
-    reclaim "chrome cache" "$HOME/Library/Caches/Google/Chrome"
-    reclaim "firefox cache" "$HOME/Library/Caches/Firefox"
+    reclaim "brave cache" "/Users/chriscoon/Library/Caches/com.brave.Browser"
+    reclaim "chrome cache" "/Users/chriscoon/Library/Caches/Google/Chrome"
+    reclaim "firefox cache" "/Users/chriscoon/Library/Caches/Firefox"
     # Firefox's real cache root. The path above had been absent on every run;
     # this one held 580 MB of downloaded update payloads on 2026-12-17.
-    reclaim "firefox update cache" "$HOME/Library/Caches/Mozilla"
-    reclaim "safari cache" "$HOME/Library/Caches/com.apple.Safari"
-    reclaim "vscode cache" "$HOME/Library/Caches/com.microsoft.VSCode"
-    reclaim "vscode cached data" "$HOME/Library/Application Support/Code/CachedData"
-    reclaim "cursor cache" "$HOME/Library/Caches/Cursor"
-    reclaim "slack cache" "$HOME/Library/Caches/com.tinyspeck.slackmacgap"
-    reclaim "discord cache" "$HOME/Library/Caches/com.hnc.Discord"
-    reclaim "zen cache" "$HOME/Library/Caches/zen"
-    reclaim "playwright browser cache" "$HOME/Library/Caches/ms-playwright"
+    reclaim "firefox update cache" "/Users/chriscoon/Library/Caches/Mozilla"
+    reclaim "safari cache" "/Users/chriscoon/Library/Caches/com.apple.Safari"
+    reclaim "vscode cache" "/Users/chriscoon/Library/Caches/com.microsoft.VSCode"
+    reclaim "vscode cached data" "/Users/chriscoon/Library/Application Support/Code/CachedData"
+    reclaim "cursor cache" "/Users/chriscoon/Library/Caches/Cursor"
+    reclaim "slack cache" "/Users/chriscoon/Library/Caches/com.tinyspeck.slackmacgap"
+    reclaim "discord cache" "/Users/chriscoon/Library/Caches/com.hnc.Discord"
+    reclaim "zen cache" "/Users/chriscoon/Library/Caches/zen"
+    reclaim "playwright browser cache" "/Users/chriscoon/Library/Caches/ms-playwright"
     # Component stores that keep every version they ever fetched. Brave's
     # certificate-revocation store measured 578 MB across 63 versions on
     # 2026-12-16 while Chrome's kept 3, so this is one component updater that
     # never prunes. Only the superseded copies go: the newest stays, so nothing
     # is re-downloaded and revocation checking keeps working.
     reclaim_superseded_versions "brave certificate-revocation (superseded)" \
-        "$HOME/Library/Application Support/BraveSoftware/Brave-Browser/CertificateRevocation" 1
+        "/Users/chriscoon/Library/Application Support/BraveSoftware/Brave-Browser/CertificateRevocation" 1
     reclaim_superseded_versions "chrome certificate-revocation (superseded)" \
-        "$HOME/Library/Application Support/Google/Chrome/CertificateRevocation" 1
+        "/Users/chriscoon/Library/Application Support/Google/Chrome/CertificateRevocation" 1
     # Downloaded component packages. Deleting one costs a refetch; the installed
     # copy lives elsewhere, so nothing stops working.
-    reclaim "brave component crx cache" "$HOME/Library/Application Support/BraveSoftware/Brave-Browser/component_crx_cache"
-    reclaim "brave extension crx cache" "$HOME/Library/Application Support/BraveSoftware/Brave-Browser/extensions_crx_cache"
-    reclaim "chrome component crx cache" "$HOME/Library/Application Support/Google/Chrome/component_crx_cache"
-    reclaim "chrome extension crx cache" "$HOME/Library/Application Support/Google/Chrome/extensions_crx_cache"
+    reclaim "brave component crx cache" "/Users/chriscoon/Library/Application Support/BraveSoftware/Brave-Browser/component_crx_cache"
+    reclaim "brave extension crx cache" "/Users/chriscoon/Library/Application Support/BraveSoftware/Brave-Browser/extensions_crx_cache"
+    reclaim "chrome component crx cache" "/Users/chriscoon/Library/Application Support/Google/Chrome/component_crx_cache"
+    reclaim "chrome extension crx cache" "/Users/chriscoon/Library/Application Support/Google/Chrome/extensions_crx_cache"
     # Google's own updater keeps the component packages it downloads here, not
     # under Chrome/. Measured 2026-12-17: 781 MB, one file of it 791,840,357
     # bytes — the guard's own growth probe caught that file being written.
-    reclaim "google updater crx cache" "$HOME/Library/Application Support/Google/GoogleUpdater/crx_cache"
+    reclaim "google updater crx cache" "/Users/chriscoon/Library/Application Support/Google/GoogleUpdater/crx_cache"
     # Photos' media analysis. The scene-taxonomy indexes are downloads; the
     # analysis cache is rebuilt by re-reading the library, so the cost is local
     # CPU rather than network and no original photo is touched. That cost is
     # exactly why it sits in the escalation and not in the light pass.
-    for idx in "$HOME"/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/PFScene*.index; do
+    for idx in /Users/chriscoon/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/PFScene*.index; do
         [ -e "$idx" ] && reclaim "photos scene index $(basename "$idx")" "$idx"
     done
     reclaim "media analysis cache" \
-        "$HOME/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/com.apple.mediaanalysisd"
+        "/Users/chriscoon/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/com.apple.mediaanalysisd"
     # The uv package cache, last on purpose. It is disposable — the installed
     # environment holds the packages — but every deletion costs a re-download of
     # whatever wheels the next install wants, so it is taken only after every
     # dead cache above. Measured 2026-12-17: it refilled to ~1 GB between two
     # runs eighteen minutes apart.
-    reclaim "uv cache (~/.cache/uv)" "$HOME/.cache/uv"
+    reclaim "uv cache (~/.cache/uv)" "/Users/chriscoon/.cache/uv"
 }
 
 # 4. superseded snapshot trees — only when a verified archive exists

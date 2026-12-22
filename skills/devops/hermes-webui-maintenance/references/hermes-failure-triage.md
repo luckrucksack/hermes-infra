@@ -4,7 +4,7 @@ Detail behind the "Diagnosing Hermex failures" section of SKILL.md.
 
 ## 0. Right after an agent update, check who owns :8787 BEFORE anything else
 
-The update regenerates the `ai.hermes.dashboard` launchd job (`hermes dashboard --port 8787`), which races the webui for the port and usually wins — Hermex then hits a dead webui and reports "offline" while every log looks clean (the webui failed to bind and exited).
+The update regenerates the `ai.hermes.dashboard` launchd job (`hermes dashboard --port 8787`), which races the webui for the port and usually wins, Hermex then hits a dead webui and reports "offline" while every log looks clean (the webui failed to bind and exited).
 
 `lsof -iTCP:8787 -sTCP:LISTEN`: the listener's command line names `webui` or `dashboard`. If dashboard:
 
@@ -19,7 +19,7 @@ then confirm the webui PID is the :8787 listener again. `bootout`/`bootstrap` ar
 ## 1-3. Log-first, lineage-second
 
 1. Believe the gateway log, not the surface error. Hermex renders HTTP-200-with-in-stream-error as cryptic text; the real error is in `agent.log`/`gateway.log` at the same minute as the user's attempt.
-2. Check disk/file-permissions only if logs show write errors — they are usually red herrings here.
+2. Check disk/file-permissions only if logs show write errors: they are usually red herrings here.
 3. Trace the lineage and find the live continuation (`ended_at IS NULL`): `scripts/trace-session-lineage.sh`.
 4. A client holding a stale snapshot id gets redirected only by the patched webui; unpatched versions fail with `session_persistence_failed` (see `session-store-architecture.md`).
 

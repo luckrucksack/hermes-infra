@@ -14,7 +14,7 @@ metadata:
 
 ## Overview
 
-Hermes slash commands span three layers — Python command registry, tui_gateway JSON-RPC bridge, and the Ink/TypeScript frontend. When a command misbehaves (missing from autocomplete, works in CLI but not TUI, config persists but UI doesn't update), the bug is almost always one layer being out of sync with another.
+Hermes slash commands span three layers, Python command registry, tui_gateway JSON-RPC bridge, and the Ink/TypeScript frontend. When a command misbehaves (missing from autocomplete, works in CLI but not TUI, config persists but UI doesn't update), the bug is almost always one layer being out of sync with another.
 
 Use this skill when you encounter issues with slash commands in the Hermes TUI, particularly when commands aren't showing in autocomplete, aren't working properly in the TUI, or need to be added/updated.
 
@@ -42,26 +42,26 @@ Command definitions must be registered consistently across Python and TypeScript
 
 ## Investigation Steps
 
-1. **Check if the command exists in the TUI frontend:**
+1. Check if the command exists in the TUI frontend:
    ```bash
    search_files --pattern "/commandname" --file_glob "*.ts" --path ui-tui/
    search_files --pattern "/commandname" --file_glob "*.tsx" --path ui-tui/
    ```
 
-2. **Examine the TUI command definition:**
+2. Examine the TUI command definition:
    ```bash
    read_file ui-tui/src/app/slash/commands/core.ts
    # If not there:
    search_files --pattern "commandname" --path ui-tui/src/app/slash/commands --target files
    ```
 
-3. **Check if the command exists in the Python backend:**
+3. Check if the command exists in the Python backend:
    ```bash
    search_files --pattern "CommandDef" --file_glob "*.py" --path hermes_cli/
    search_files --pattern "commandname" --path hermes_cli/commands.py --context 3
    ```
 
-4. **Examine the gateway implementation:**
+4. Examine the gateway implementation:
    ```bash
    search_files --pattern "complete.slash|slash.exec" --path tui_gateway/
    ```
@@ -79,10 +79,10 @@ If a command exists in the TUI but doesn't show in autocomplete:
    ```
 
 2. Pick `cli_only` vs gateway availability carefully:
-   - `cli_only=True` — only in the interactive CLI/TUI
-   - `gateway_only=True` — only in messaging platforms
-   - neither — available everywhere
-   - `gateway_config_gate="display.foo"` — config-gated availability in the gateway
+   - `cli_only=True` only in the interactive CLI/TUI
+   - `gateway_only=True` only in messaging platforms
+   - neither: available everywhere
+   - `gateway_config_gate="display.foo"` config-gated availability in the gateway
 
 3. Ensure `subcommands` matches the expected tab-completion options shown by the TUI.
 
@@ -106,7 +106,7 @@ If a command exists in the TUI but doesn't show in autocomplete:
 
 3. **Command behavior differs between CLI and TUI.** The command might have different implementations. Check both `cli.py::process_command` and the TUI's local handler. Local TUI handlers take precedence over gateway dispatch.
 
-4. **Command persists config but doesn't apply live.** For TUI-local commands, updating `config.set` is not enough. Also patch the relevant nanostore state immediately (usually `patchUiState(...)`) and pass any new state through rendering components. Example: `/details collapsed` must update live detail visibility, not just save `details_mode`; in-session global `/details <mode>` may need a separate command-override flag so live commands can override built-in section defaults while startup/config sync preserves default-expanded thinking/tools behavior.
+4. **Command persists config but doesn't apply live.** For TUI-local commands, updating `config.set` alone does not apply it. Also patch the relevant nanostore state immediately (usually `patchUiState(...)`) and pass any new state through rendering components. Example: `/details collapsed` must update live detail visibility rather than merely saving `details_mode`. In-session global `/details <mode>` may need a separate command-override flag so live commands can override built-in section defaults while startup/config sync preserves default-expanded thinking/tools behavior.
 
 5. **Gateway dispatch silently ignores the command.** The gateway only dispatches commands it knows about. Check `GATEWAY_KNOWN_COMMANDS` (derived from `COMMAND_REGISTRY` automatically) includes the canonical name. If the command is `cli_only` with a `gateway_config_gate`, verify the gated config value is truthy.
 
@@ -121,11 +121,11 @@ When surface-level inspection doesn't reveal the bug:
 ## Pitfalls
 
 - Don't forget to set the appropriate category for the command in `CommandDef` (e.g., "Session", "Configuration", "Tools & Skills", "Info", "Exit")
-- Make sure any aliases are properly registered in the `aliases` tuple — no other file changes are needed, everything downstream (Telegram menu, Slack mapping, autocomplete, help) derives from it
+- Make sure any aliases are properly registered in the `aliases` tuple: no other file changes are needed, everything downstream (Telegram menu, Slack mapping, autocomplete, help) derives from it
 - For commands with subcommands, ensure the `subcommands` tuple in `CommandDef` matches what's in the TUI code
-- `cli_only=True` commands won't work in gateway/messaging platforms — unless you add a `gateway_config_gate` and the gate is truthy
+- `cli_only=True` commands won't work in gateway/messaging platforms, unless you add a `gateway_config_gate` and the gate is truthy
 - After adding live UI state, search every consumer of the old prop/helper and thread the new state through all render paths, not just the active streaming path. TUI detail rendering has at least two important paths: live `StreamingAssistant`/`ToolTrail` and transcript/pending `MessageLine` rows. A `/clean` pass should explicitly check both.
-- Rebuild the TUI (`npm --prefix ui-tui run build`) before testing — tsx watch mode may lag on first launch
+- Rebuild the TUI (`npm --prefix ui-tui run build`) before testing: tsx watch mode may lag on first launch
 
 ## Verification
 

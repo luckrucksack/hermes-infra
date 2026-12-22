@@ -218,10 +218,10 @@ No `mcp_servers` key in `~/.hermes/config.yaml`, or it's empty. Add at least one
 ### "Failed to connect to MCP server 'X'"
 
 Common causes:
-- **Command not found**: The `command` binary isn't on PATH. Ensure `npx`, `uvx`, or the relevant command is installed.
-- **Package not found**: For npx servers, the npm package may not exist or may need `-y` in args to auto-install.
-- **Timeout**: The server took too long to start. Increase `connect_timeout`.
-- **Port conflict**: For HTTP servers, the URL may be unreachable.
+- Command not found: The `command` binary isn't on PATH. Ensure `npx`, `uvx`, or the relevant command is installed.
+- Package not found: For npx servers, the npm package may not exist or may need `-y` in args to auto-install.
+- Timeout: The server took too long to start. Increase `connect_timeout`.
+- Port conflict: For HTTP servers, the URL may be unreachable.
 
 ### "MCP server 'X' requires HTTP transport but mcp.client.streamable_http is not available"
 
@@ -323,7 +323,7 @@ All tools from all servers are registered and available simultaneously. Each ser
 
 ## Sampling (Server-Initiated LLM Requests)
 
-Hermes supports MCP's `sampling/createMessage` capability — MCP servers can request LLM completions through the agent during tool execution. This enables agent-in-the-loop workflows (data analysis, content generation, decision-making).
+Hermes supports MCP's `sampling/createMessage` capability, MCP servers can request LLM completions through the agent during tool execution. This enables agent-in-the-loop workflows (data analysis, content generation, decision-making).
 
 Sampling is **enabled by default**. Configure per server:
 
@@ -355,4 +355,4 @@ Disable sampling for untrusted servers with `sampling: { enabled: false }`.
 - Server connections are persistent and shared across all conversations in the same agent process
 - Adding or removing servers requires restarting the agent (no hot-reload currently)
 - **Composio-specific setup and user_id pitfall:** see `references/composio-google-drive.md`
-- **Skills served over MCP** (SEP-2640 / FastMCP 4.2 — what it is, why the symlink model already covers this fleet, and the symlinked-`SKILL.md` blocker): see `references/skills-over-mcp.md`
+- **Skills served over MCP** (SEP-2640 / FastMCP 4.2: what it is, why the symlink model already covers this fleet, and the symlinked-`SKILL.md` blocker): see `references/skills-over-mcp.md`

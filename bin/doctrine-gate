@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""doctrine-gate — fail when the doctrine files carry an AI tell.
+
+Runs ~/.hermes/bin/prose-lint --strict over every file a bot loads as doctrine:
+doctrine.md, the generated SOUL.md and BOT.md in the root profile and in each
+profile directory. Exit 0 clean, 1 on any tell, 2 when the gate could not look
+(prose-lint missing, doctrine.md or root SOUL.md unreadable).
+
+CALLED BY: com.hermes.doctrine-gate (launchd, hourly + RunAtLoad, replaced
+com.hermes.fleet-sync). Named in doctrine.md's Voice and reply shape check line.
+"""
+from __future__ import annotations
+
+import glob
+import os
+import subprocess
+import sys
+
+HERMES = os.path.expanduser("~/.hermes")
+LINT = os.path.join(HERMES, "bin", "prose-lint")
+
+
+def targets() -> list[str]:
+    paths = [os.path.join(HERMES, "doctrine.md"), os.path.join(HERMES, "SOUL.md"),
+             os.path.join(HERMES, "BOT.md")]
+    paths += sorted(glob.glob(os.path.join(HERMES, "profiles", "*", "SOUL.md")))
+    paths += sorted(glob.glob(os.path.join(HERMES, "profiles", "*", "BOT.md")))
+    return [p for p in paths if os.path.isfile(p)]
+
+
+def main() -> int:
+    if not os.access(LINT, os.X_OK):
+        print(f"doctrine-gate: cannot check — {LINT} is not executable")
+        return 2
+    files = targets()
+    required = {os.path.join(HERMES, "doctrine.md"), os.path.join(HERMES, "SOUL.md")}
+    missing = sorted(required - set(files))
+    if missing:
+        print("doctrine-gate: cannot check — missing " + ", ".join(missing))
+        return 2
+    hits = 0
+    for path in files:
+        r = subprocess.run([LINT, "--strict", path], capture_output=True, text=True)
+        if r.returncode == 0:
+            continue
+        if r.returncode != 1:
+            print(f"doctrine-gate: cannot check — prose-lint rc={r.returncode} on {path}")
+            return 2
+        hits += 1
+        print(f"== {os.path.relpath(path, HERMES)}")
+        print(r.stdout.rstrip())
+    if hits:
+        print(f"doctrine-gate: FAIL — tells in {hits} of {len(files)} doctrine file(s)")
+        return 1
+    print(f"doctrine-gate: clean ({len(files)} files)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -20,7 +20,7 @@ wheel-reinvention.
      `sqlite3 ~/.hermes/state.db "SELECT id||' ['||role||'] '||content FROM messages WHERE session_id='<id>' AND role IN ('user','assistant') AND length(content)>0 ORDER BY id;" > dump.txt`
    - Read-only — never write another profile's data.
 2. **The campaign repo** (`~/ttrpg_gm/`) — `AGENTS.md` (binding rules),
-   `STATUS.md` (current state), and the newest `docs/foundry-live-session-*.md`
+   `docs/status.md` (current state), and the newest `docs/foundry-live-session-*.md`
    (the read-this-first handoff: world state, seat/auth mechanics, world-bounce
    and DB-write recipes). `bot/skills/` carries the AI GM core
    (`ttrpg-ai-gm.md` — identity, doctrine index, owner feedback ledger; read

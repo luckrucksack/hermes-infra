@@ -16,11 +16,11 @@ metadata:
 
 Use for automatic token-saving on long sessions.
 
-Zero-touch token savings. Enable once, stay on — paleo-auto watches your session and activates the right skills at the right time.
+Zero-touch token savings. Enable once, stay on, paleo-auto watches your session and activates the right skills at the right time.
 
 ## What it does
 - **Automatic activation.** No manual triggers needed. Detects session conditions and enables skills.
-- **Picks the right combo.** Not all skills needed all the time — paleo-auto picks per-condition.
+- **Picks the right combo.** Not all skills needed all the time: paleo-auto picks per-condition.
 - **Safe defaults.** Never applies ultra or hard-strict modes unless asked. Always starts at `full` or `soft`.
 
 ## Auto-detection triggers
@@ -47,9 +47,9 @@ Zero-touch token savings. Enable once, stay on — paleo-auto watches your sessi
 
 ## Rules
 - Never override a user's explicit skill activation. If user says `paleo ultra`, keep it.
-- Never apply `ultra` or `hard`/`strict` modes automatically — only `lite`/`full`/`soft`.
+- Never apply `ultra` or `hard`/`strict` modes automatically: only `lite`/`full`/`soft`.
 - If user disables a skill (e.g. "stop paleo"), respect it for the rest of the session.
-- Report changes: "🦴 paleo-auto: enabled paleo + trim-context (session length 22 turns)" — one line, non-intrusive.
+- Report changes: "🦴 paleo-auto: enabled paleo + trim-context (session length 22 turns)" one line, non-intrusive.
 - Re-evaluate every 5 turns or on context-warning signal.
 
 ## Switch
@@ -58,7 +58,7 @@ Zero-touch token savings. Enable once, stay on — paleo-auto watches your sessi
 - Status check: `paleo-auto status` → list currently active skills + why
 
 ## Gotchas
-- paleo-auto is an ORCHESTRATOR, not a replacement. It delegates to the 6 sibling skills — don't re-implement their rules here.
+- paleo-auto is an ORCHESTRATOR, not a replacement. It delegates to the 6 sibling skills: don't re-implement their rules here.
 - Don't fight user overrides. Use explicitly set = respect it.
-- Detection is approximate (turn count, output size estimation) — false positive is fine, false negative is tolerable. Err on the side of activating.
+- Detection is approximate (turn count, output size estimation): false positive is fine, false negative is tolerable. Err on the side of activating.
 - Startup cost: loading paleo-auto adds ~300 tokens of context. Only keep active if the session will benefit from it (usually >10 turns).

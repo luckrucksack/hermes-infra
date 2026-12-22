@@ -54,8 +54,8 @@ The tool is `bridge/foundry/vtt.py`; the doctrine applies to any VTT.
 8. **Hand over the paper.** Anything the players would physically receive goes
    into a journal or a chat handout, not into the narration as a description of
    a document they cannot see.
-9. **Never move the player's piece for them.** Move NPCs, hazards, and the
-   scenery. The player's token moves when the player says it moves.
+9. **The player's piece moves when the player says it moves.** Move NPCs, hazards and
+   the scenery; leave their token alone.
 10. **Describe first, show second, by one breath.** The prose does the work; the
     canvas confirms it. Showing a map before the sentence that motivates it
     makes the map the subject.
@@ -140,7 +140,7 @@ before every scene.
   module loaded, every operation returns 503 with a plain message. That is
   correct behaviour: a faked scene is worse than a missing one. Open Foundry and
   log in as the GM.
-- **The module must be reloaded after its code changes.** A browser tab holds
+- **The module needs reloading after its code changes.** A browser tab holds
   the old module code until the page is refreshed.
 - **Foundry is the only writer.** Never edit world data files while Foundry is
   running. Read them for ground truth, write through Foundry.
@@ -149,7 +149,7 @@ before every scene.
   particular reports stale documents, so confirm against the LevelDB store before
   believing either a success or a failure.
 - **Drawings live on the scene, not the token.** Delete them by scene when the
-  beat ends, and never leave a scene annotated across a session break.
+  beat ends; annotations that outlive a session break read as clutter.
 - **Grid changes invalidate token scale.** If the grid must change, re-place the
   tokens rather than leaving mismatched sizes on the canvas.
 - **In Foundry v14 the map image lives on a Level, not on the Scene.** Setting
@@ -159,7 +159,7 @@ before every scene.
   over everything and players see nothing move. `vtt.py unpause` lifts it.
 - **Asset paths are relative to the Foundry data root.** A file copied into a world's
   assets folder is referenced with the world directory in front of it (the world name,
-  then `assets/maps/…`), never as a path starting at `assets` alone — the client
+  then `assets/maps/…`) rather than as a path starting at `assets` alone — the client
   resolves the world-relative form and silently finds nothing for the other.
 - **A user with no password field can still fail to log in.** Foundry compares a
   pbkdf2 hash, so an absent or empty `password` never matches what the client

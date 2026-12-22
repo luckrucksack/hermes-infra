@@ -11,7 +11,7 @@ Hermes launches the gateway with CWD at the node_modules dir, so place config
 in the data dir for reliability. Set `TDAI_GATEWAY_CONFIG` in `~/.hermes/.env`
 to guarantee it survives restarts.
 
-## YAML Structure — Nesting Matters
+## YAML Structure: Nesting Matters
 
 The gateway config type is `GatewayConfig { memory: MemoryTdaiConfig }`.
 Embedding config is a child of `memory`, NOT a top-level key.
@@ -45,16 +45,16 @@ ps eww <gateway_pid> | tr ' ' '\n' | grep VAR_NAME
 
 ## Provider Values (from config.ts source)
 
-- `"none"` — embedding disabled (default)
-- `"local"` — **blocked at user-config level**, treated as disabled. Internal
+- `"none"` embedding disabled (default)
+- `"local"` **blocked at user-config level**, treated as disabled. Internal
   code supports node-llama-cpp but config.ts makes it unreachable.
-- Any other string — treated as OpenAI-compatible remote. Requires all of:
+- Any other string: treated as OpenAI-compatible remote. Requires all of:
   `apiKey`, `baseUrl`, `model`, `dimensions`.
 
 ## OpenRouter Embedding Models (tested 2026-07)
 
 Only OpenAI embedding models route on OpenRouter. Test candidates by hitting
-`POST /v1/embeddings` directly — `/v1/models` does not list embedding models.
+`POST /v1/embeddings` directly: `/v1/models` does not list embedding models.
 
 | Model | Dims | Cost/1M | Verdict |
 |---|---|---|---|
@@ -71,7 +71,7 @@ via OpenRouter. For local/offline, see `scripts/local-embedding-server.py`.
 - Hermes manages the gateway via `MEMORY_TENCENTDB_GATEWAY_CMD` in `.env`
 - Hermes itself is launchd-managed (`ai.hermes.gateway.plist`)
 - `hermes gateway restart` and `launchctl stop` are **blocked from within
-  the gateway process tree** — must restart externally
+  the gateway process tree**, must restart externally
 - On reboot: launchd → Hermes → TencentDB gateway auto-starts
 
 ## Verification

@@ -1,4 +1,4 @@
-# Reclaim automation — the disk guard's design, and why
+# Reclaim automation: the disk guard's design, and why
 
 Decision doc for `~/.hermes/scripts/disk-guard.sh`, written 2026-12-16 after the guard was
 found firing every 900 s with its ladder exhausted, logging 262 `PURGED ... delta +0 MB` lines
@@ -21,24 +21,24 @@ What that says:
 
 - **`df`'s Avail and `diskutil`'s Container Free Space agree** (11.37 GB vs 11.36 GB at the same
   instant; the residue is the seconds between the two calls). The disagreement people report
-  between `df` and Finder is a units artefact — `df -H` prints 10^9 bytes as "G" — plus purgeable
+  between `df` and Finder is a units artefact: `df -H` prints 10^9 bytes as "G" plus purgeable
   space that Finder counts as available. On this build `diskutil info` has no purgeable field at
   all, so there is no purgeable gap to chase.
 - **Free space belongs to the container, not the volume.** `df /` and `df /System/Volumes/Data`
   report the same Avail because they are two volumes in one APFS container; only *used* differs
   (13.3 GB vs 69.7 GB). Watching either is equivalent for free space.
 - **Never compute free as total − used.** Measured: container 107.51 GiB, Data volume used
-  66.5 GiB, System volume used 12.7 GiB — arithmetic says 28 GiB free, the filesystem says 10.6.
+  66.5 GiB, System volume used 12.7 GiB, arithmetic says 28 GiB free, the filesystem says 10.6.
   The difference is the other volumes (Preboot, VM, Recovery) and the OS snapshot.
 - **`statvfs` traps.** `f_frsize` is 4096 on this volume, not 512: a probe that multiplies
   `f_bfree` by 512 reads the number eight times too small (measured: 1.32 GiB vs the true
-  10.35 GiB). And `f_bfree == f_bavail`, so APFS has no reserved-block reserve — the "root keeps
+  10.35 GiB). And `f_bfree == f_bavail`, so APFS has no reserved-block reserve, the "root keeps
   5%" arithmetic from UFS/ext4 does not apply.
 - **No local Time Machine snapshots** (`tmutil listlocalsnapshots /` → 0 today). The System
   volume is read-only, sealed, and mounted from an `com.apple.os.update-…` snapshot: it is not a
   reclaim target and cannot be written to at all.
 
-**Decision:** gate on `f_bavail` of `/System/Volumes/Data` — what `df -k` prints as Avail. Rejected:
+**Decision:** gate on `f_bavail` of `/System/Volumes/Data` what `df -k` prints as Avail. Rejected:
 `total − used` (ignores the container's other volumes), purgeable-space tooling (nothing to gain on
 this build), and `diskutil`-only accounting (no advantage over `df`, and `df` is already the
 instrument every other script here uses).
@@ -48,7 +48,7 @@ instrument every other script here uses).
 The axis that matters is not size, it is cost. A 700 MB cache that refills itself is cheaper than
 a 70 MB directory a person will have to re-create.
 
-**Free to reclaim — nothing to rebuild:**
+Free to reclaim, nothing to rebuild:
 
 - an orphaned mount (backing file already gone; see §3)
 - superseded snapshot trees, only when a verified archive exists beside them
@@ -62,7 +62,7 @@ model caches.
 
 **Never:** the live session store, `.env`, `config.yaml`, `~/.hermes/installs`,
 `~/.hermes/backups`, `~/.hermes/cache/pruned`, the newest snapshot, any snapshot without an
-archive — and `~/Library/Caches/camoufox`, which is *named* a cache but is the running browser
+archive, and `~/Library/Caches/camoufox`, which is *named* a cache but is the running browser
 bundle (2.4 GB). Names are not content.
 
 **Measured, and the reason `du` never appears in a reclaim claim:** `~/.hermes/cache/uv` measured
@@ -73,7 +73,7 @@ returned per clone.
 
 **Rejected:** emptying the Trash (that is his data, and it was empty anyway); `/Library/Logs`
 (11 MB, Apple rotates it); `~/Library/Application Support/CrashReporter` (0.08 MB); a blanket
-`~/Library/Caches/*` sweep — that is how an installer's working directory and a running app's
+`~/Library/Caches/*` sweep, that is how an installer's working directory and a running app's
 state get eaten.
 
 - **Component version stores are the best value in the browser caches.** Chromium's
@@ -83,27 +83,27 @@ state get eaten.
   keeps working and nothing is re-downloaded. The CRX caches returned 51 + 9 MB (Brave) and
   42 + 176 MB (Chrome).
 - **Two Apple stores look reclaimable and are not.** `~/Library/Biome/streams` (165 MB) and
-  `~/Library/DuetExpertCenter/streams` (143 MB) hold on-device behavioural event stores — Siri's
-  proactive context, the notification-ranking experts — as numbered blobs. They are re-accumulated
+  `~/Library/DuetExpertCenter/streams` (143 MB) hold on-device behavioural event stores, Siri's
+  proactive context, the notification-ranking experts, as numbered blobs. They are re-accumulated
   only by watching usage again, so deleting them is a slow invisible loss rather than a rebuild.
 - **A clone is not a deletion.** The 84.4 MB `PFSceneGeographyData.index` deleted for real and
   returned 0 MB, because the blocks were shared; the run logged `PURGED-NOGAIN … apparent was
   84.4 MB`. The media analysis cache beside it returned 134 MB of 323 MB apparent, same reason.
 
-## 3. Rung 0 — the space no directory listing shows
+## 3. Rung 0: the space no directory listing shows
 
 Checked before anything is deleted, every tick.
 
 **Orphaned mounts.** Measured live 2026-12-16: `~/.hermes/cache/scratch/conduit-desktop/Conduit-mac.dmg`
 was deleted by the scratch prune while still attached as `/dev/disk4`. An orphaned
 `diskimages-helper` (reparented to launchd, ppid 1) held 293,341,279 bytes open. It appears in no
-directory listing, `du` cannot see it, and deleting anything cannot free it — the kernel holds the
+directory listing, `du` cannot see it, and deleting anything cannot free it, the kernel holds the
 blocks until the image is detached. `diskutil eject /dev/disk4` returned **+281 MB**
 (`df` pair 11,392,308 → 11,680,688 KB, helper gone). The old ladder had no rung that could see
 this at all.
 
 **Deleted but still open.** 1,528 MB at that instant: largest 25 MB held by `Siri`, the bulk of the
-rest `linkd` rebuilding its LaunchServices store. Reported, never killed — the holder is not ours
+rest `linkd` rebuilding its LaunchServices store. Reported, never killed, the holder is not ours
 to kill, and it is the honest answer to "why is the disk still full".
 
 **Decision:** report both every tick; eject only an image under our own home whose backing file is
@@ -113,23 +113,23 @@ backing file still exists (that is a deliberate mount).
 ## 4. How a background job alerts a phone without spamming
 
 The failure this fixes: the guard called `client.send_now()` and threw the answer away, so it
-logged `NOTIFY ok` while the relay's actual verdict — `{"accepted": true, "delivered": true}`,
-reproduced independently — was never read. Thirty alerts, none seen.
+logged `NOTIFY ok` while the relay's actual verdict: `{"accepted": true, "delivered": true}`,
+reproduced independently, was never read. Thirty alerts, none seen.
 
 Rules adopted from Alertmanager's model (grouping, inhibition, `repeat_interval`, dedup by
 fingerprint):
 
-- one notification per condition per tick, never one per rung — the critical message carries what
+- one notification per condition per tick, never one per rung: the critical message carries what
   was freed, so a sweep cannot produce two pushes;
 - the severe condition inhibits the lesser one (critical suppresses "reclaimed, still short");
 - `repeat_interval`: an alert that is still true re-sends at most every 6 h;
-- a *failed* send retries on the next tick rather than waiting out the repeat window — a notifier
+- a *failed* send retries on the next tick rather than waiting out the repeat window: a notifier
   that failed must keep trying, loudly;
 - the alert clears only once free space is back over the recovery mark (`DISK_GUARD_RECOVER_GB`,
   default 8 GB), which is deliberately *not* the walk target. Tied to the target, a target the
-  machine cannot hold makes the alert un-clearable, and it re-fires every 6 h forever — that
+  machine cannot hold makes the alert un-clearable, and it re-fires every 6 h forever, that
   coupling is the only reason the walk target ever looked stuck at 8;
-- `level: time-sensitive` on the critical alert — the Conduit relay maps it to the iOS interruption
+- `level: time-sensitive` on the critical alert: the Conduit relay maps it to the iOS interruption
   level, so a Focus mode does not swallow it (relay 0.20+; an older relay ignores the field);
 - `delivered: false` is a failure line in the log, and the macOS notification centre is the
   fallback path when the relay refuses.
@@ -141,11 +141,11 @@ path (new credentials for no gain); pushing on every tick (that is what made 30 
 
 ## 5. Trigger, escalation, target
 
-- **Below 15 GB** — the light pass: the free-to-reclaim rungs only.
-- **Below 5 GB** — the full ladder: Class A, Class B, Class C, walking rungs until free space
+- Below 15 GB: the light pass: the free-to-reclaim rungs only.
+- Below 5 GB: the full ladder: Class A, Class B, Class C, walking rungs until free space
   reaches the target (default **8 GB**, `DISK_GUARD_TARGET_GB`) or the ladder is genuinely
   exhausted. The low reading must hold across two samples (`DISK_GUARD_PANIC_CONFIRM_S`,
-  default 20 s) before the ladder runs — see §8.
+  default 20 s) before the ladder runs, see §8.
 
   The 15 GB standing order is *not* the walk target, and this is the one number in the guard
   that was changed away from it. The original justification was wrong: a "~9.2 GB ceiling"
@@ -170,7 +170,7 @@ size and deletes nothing.
 
 A guard that reports "it is gone again" has answered nothing. Measured 2026-12-15: free space sat
 between 3.17 and 4.59 GB through the evening, and between the 23:41 tick (4.02 GB) and the 23:56
-tick (11.50 GB) about 7.5 GB came back — with no line in the log saying what had taken it or what
+tick (11.50 GB) about 7.5 GB came back, with no line in the log saying what had taken it or what
 released it. That episode turned out to be this project's own manual cleanup of 341 leaked pytest
 temp trees, which is the point: the log could not tell you, so the question stayed open until
 someone read the session history.
@@ -194,7 +194,7 @@ Three design points, each from a measurement:
   it is affordable once an episode and absurd every 900 s.
 - **It names files, not deltas.** The first real run named `state.db` (1,071 MB), the Spotlight
   knowledge index (514 MB) and `~/.local/bin/agy` (272 MB, a self-updating binary that rewrites
-  itself whole) — three different kinds of grower, each with a different answer to "can this be
+  itself whole), three different kinds of grower, each with a different answer to "can this be
   stopped".
 - **It runs before the ladder, not after.** The question is what took the space, and by the time the
   ladder has reclaimed, the answer is contaminated by the reclaim.
@@ -210,7 +210,7 @@ Three design points, each from a measurement:
 - When the ladder stops short, the log says `SHORT` with the honest number and the alert names
   what is still hidden. There is no green line over a nearly-full disk.
 
-## 8. A dip is real or it is accounting — the 2026-12-18 measurement
+## 8. A dip is real or it is accounting: the 2026-12-18 measurement
 
 A fall in `df` has two sources needing opposite responses. Sample both series:
 
@@ -235,19 +235,19 @@ Nineteen samples over 180 s, three series side by side:
 | 01:00:52 | 7,857,504 | 107,393,785,856 | 94,570,832 |
 | 01:01:03 | 7,857,152 | 107,394,105,344 | 94,570,832 |
 
-- **`df` fell 191,544 KB (187 MiB).**
+- `df` fell 191,544 KB (187 MiB).
 - **Container in-use rose 196,128,768 B (187 MiB).** The two series track each other, so the
   bytes are real allocation, not a reading artefact. If the in-use figure had held flat, the
   fall would have been accounting.
 - **The WAL total did not change by one byte across all nineteen samples** (94,570,832 B, 11
   files: `state.db-wal` plus one per profile plus the TencentDB `vectors.db-wal`). SQLite WAL
-  growth is not a disk-space story on this machine — the WALs sit in the tens of megabytes and
+  growth is not a disk-space story on this machine, the WALs sit in the tens of megabytes and
   hold steady. Blaming them was wrong, and so was calling the dip phantom: the mechanism was
   wrong in both directions at once.
 
 ### Naming the writer
 
-`fs_usage` is the wrong first instrument — nothing over 100 KB across 25 s of a 187 MiB fill,
+`fs_usage` is the wrong first instrument, nothing over 100 KB across 25 s of a 187 MiB fill,
 because the burst is over before it runs. `ps` plus a timestamped `find` is what names the
 process:
 
@@ -270,7 +270,7 @@ pool to exclude and a "stable figure" would have fixed nothing. `confirm_panic()
 and logs `PANIC-PHANTOM … ladder held` when it recovers. Verified against five cases: not low (no
 sleep, rc 1), low and holding (rc 0, confirmed), low then recovered (rc 1, `PANIC-PHANTOM`),
 `--dry-run` (no sleep, no action), `--force --dry-run` (no sleep, 2 s wall). The `exit 1` at the
-foot of the script stays on the raw `at_panic` reading — it is a report to launchd, not an
+foot of the script stays on the raw `at_panic` reading, it is a report to launchd, not an
 action, and exiting 0 over a genuinely low disk is the silent-wrongness failure the script
 exists to prevent.
 
@@ -279,7 +279,7 @@ exists to prevent.
 `~/.hermes/models/whisper/ggml-large-v3-turbo-q5_0.bin` (547 MB) was deleted as dead weight after
 tracing the STT implementation to faster-whisper. But `~/.hermes/config.yaml` carried
 `stt.provider: metal` with `stt.providers.metal.command: ~/.hermes/bin/hermes-voice-stt`, and that
-wrapper's `MODEL=` is exactly the deleted path — it refuses to run without it and prints the
+wrapper's `MODEL=` is exactly the deleted path, it refuses to run without it and prints the
 `curl` line to fetch it. The file came back at 574,041,195 bytes twelve minutes later (deleted
 00:26Z, re-created 00:37:59Z). The reclaim cost a 547 MB download and bought nothing.
 
@@ -308,18 +308,18 @@ audio, the same command the live `stt.providers.metal.command` wrapper issues.
 - **df fell 5,626,100 KB (5.37 GiB) and about 4.4 GiB of it stayed gone.** Roughly
   0.95 GiB returned by 01:31:47.
 - **The run's output: 1,691 bytes.** Its scratch directory: 12 KB.
-- **VM volume +2.15 GB**: `swapfile4` created 17:28:49 local (5 s into the run) and
-  `swapfile5` at 17:29:06. `swapfile3` was dated Dec 13 — four days of nothing, and
+- VM volume +2.15 GB: `swapfile4` created 17:28:49 local (5 s into the run) and
+  `swapfile5` at 17:29:06. `swapfile3` was dated Dec 13, four days of nothing, and
   85 minutes of identical runs that evening (15:50–17:15) had created none.
-- **Data volume +2.93 GB**: `mediaanalysisd` e5bundlecache bundle 172.7 MB,
+- Data volume +2.93 GB: `mediaanalysisd` e5bundlecache bundle 172.7 MB,
   `intelligenceflowd` bundle 48.0 MB, Biome `App.Intents.IndexedEntity/Set.db`
   152.5 MB, Spotlight `embedding_store.db` 88.2 MB (a clone pair with its dotted
   twin), Spotlight `.store.db`/`store.db` 50.3 MB, Keychain `keychain-2.db`
   44.8 MB, `~/.local/bin/agy` 297.8 MB, `Photos.sqlite` 28.6 MB,
   `ids-query.db` 23.7 MB, and `state.db` for the music (250.7 MB),
-  extremophilia-actual-play (40.1 MB), case-support (23.0 MB) and book-editor profiles.
+  extremophilia-actual-play (40.1 MB), ssdi (23.0 MB) and book-editor profiles.
 
-**The swap path on this build is `/System/Volumes/VM`, not `/private/var/vm`.**
+The swap path on this build is `/System/Volumes/VM`, not `/private/var/vm`.
 `/private/var/vm` contains only `sleepimage` (2 GiB); listing `swapfile*` there
 returns nothing. A probe written against the wrong path reports a false zero, and
 "no swapfiles" reads as "swap is not the cause".
@@ -327,10 +327,10 @@ returns nothing. A probe written against the wrong path reports a false zero, an
 **Ownable reclaim found in the same window:** `agy` self-updates by renaming its
 previous binary to `agy.<epoch>.old` beside it. The Dec 15 generation was still
 sitting there at 285,299,280 bytes; nothing held it open, and deleting it returned
-**+272 MiB** (df pair 2,577,228 → 2,855,644 KB). Worth a rung or a periodic sweep —
+**+272 MiB** (df pair 2,577,228 → 2,855,644 KB). Worth a rung or a periodic sweep,
 but check the owner first, as ever.
 
-## 10. A spent pool is not swept again — 2026-12-20
+## 10. A spent pool is not swept again: 2026-12-20
 
 The failure: `at_panic()` (free < 5 GB, held across two samples) was the whole escalation rule.
 It has no memory of what the last pass achieved, so it re-fires every tick and the ladder is
@@ -355,7 +355,7 @@ Three constraints, each from a measurement:
   below. `LADDER_FULL` guards the mark.
 - **`--force` neither skips nor marks.** The weekly maintenance pass runs `--force`; a look is not
   a state change, and a forced sweep that wins nothing must not latch the ladder shut.
-- **A dry run never marks** — it deletes nothing, so its gain is zero by construction.
+- A dry run never marks: it deletes nothing, so its gain is zero by construction.
 
 The floor sits between the treadmill passes (17–58 MB) and the passes doing real work the same
 night (431, 623 and 1,001 MB). The refill margin sits above tick-to-tick drift (under 100 MB while
@@ -390,11 +390,11 @@ the OS gates speak decimal GB, which is ~7% larger, so 15 GB is about 14 GiB.
 ## Sources
 
 - eclecticlight.co, "Aren't snapshots purgeable?" (2026-08-24) and "Explainer: snapshots"
-  (2021-07-31) — APFS snapshots, purgeable space, and why `df` and Finder disagree.
-- cindori.com and mole.fit purgeable-space explainers — the Finder/`df` gap and what purgeable
+  (2021-07-31), APFS snapshots, purgeable space, and why `df` and Finder disagree.
+- cindori.com and mole.fit purgeable-space explainers: the Finder/`df` gap and what purgeable
   space actually is.
-- Apple, "Free up storage space on Mac" — the locations Apple itself treats as safe to clear.
-- prometheus.io Alertmanager documentation — grouping, inhibition, `repeat_interval`, dedup by
+- Apple, "Free up storage space on Mac" the locations Apple itself treats as safe to clear.
+- prometheus.io Alertmanager documentation: grouping, inhibition, `repeat_interval`, dedup by
   fingerprint.
 - Everything numeric above: measured on this machine 2026-12-16, in the session that wrote this
   file. The commands are `df`, `diskutil info`, `statvfs`, `tmutil listlocalsnapshots`,

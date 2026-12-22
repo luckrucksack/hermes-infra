@@ -32,7 +32,7 @@ defaults export com.apple.dock /tmp/dock.plist
 defaults import com.apple.dock /tmp/dock.plist && killall Dock
 ```
 
-## Plist file edits never survive — cfprefsd owns the preferences
+## Plist file edits never survive: cfprefsd owns the preferences
 
 `PlistBuddy` on the user's Dock plist file is reverted the moment the Dock
 restarts, because the Dock flushes its cached copy from `cfprefsd` over your edit. Two ways
@@ -41,7 +41,7 @@ through it, both correct:
 - `defaults export` → edit → `defaults import` (goes through cfprefsd), or
 - `defaults write` directly.
 
-Verify with `defaults read`, which reads the daemon's live view — **not** with `PlistBuddy` on
+Verify with `defaults read`, which reads the daemon's live view, **not** with `PlistBuddy` on
 the file, which reads a stale copy and will happily confirm a value that is not in force.
 
 ## Verify a launcher by launching the way the Dock does
@@ -49,7 +49,7 @@ the file, which reads a stale copy and will happily confirm a value that is not 
 `open -a /path/To.app` exercises the same LaunchServices path a Dock click uses. Then prove the
 child process exists (`pgrep -f -- '--app=http://host:port'`); a bundle that "opens" with no
 process is a dead tile. Never run a GUI launcher under a timeout or a wrapper that kills the
-process group — the wrapper's kill takes the spawned app down with it.
+process group, the wrapper's kill takes the spawned app down with it.
 
 ## Chromeless web apps as desktop windows
 

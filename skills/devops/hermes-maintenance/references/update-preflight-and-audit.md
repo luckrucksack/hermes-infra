@@ -18,7 +18,7 @@ Check: model aliases valid? config version unchanged? memory deps ok?
 
 Before updating, diff the current tagged release against HEAD to assess breakage risk across every service this install runs.
 
-**1. Count commits and scope**
+1. Count commits and scope
 ```bash
 cd ~/.hermes/hermes-agent
 
@@ -75,7 +75,7 @@ Key questions per subsystem:
 - Agent loop: any empty-response handling changes, retry logic, interrupt handling?
 - Desktop: mainly Electron UI changes -- safe for CLI/gateway sessions
 
-**3. Inspect actual diff content for disruptive patterns**
+3. Inspect actual diff content for disruptive patterns
 ```bash
 cd ~/.hermes/hermes-agent
 
@@ -87,23 +87,23 @@ git diff HEAD..origin/main -- agent/system_prompt.py | head -100
 git diff HEAD..origin/main -- hermes_cli/config_defaults.py | head -150
 ```
 
-**4. Check running service inventory against engine changes**
+4. Check running service inventory against engine changes
 Capture running processes (gateway, api server, webui, camofox, searxng, memory-tencentdb, desktop app). Cross-reference against the diffstat results -- any service whose directory shows zero changes is unaffected.
 
-**5. Verify update safety config**
+5. Verify update safety config
 ```bash
 hermes config get updates.pre_update_backup
 hermes config get updates.non_interactive_local_changes
 hermes config get updates.backup_keep
 ```
 
-**6. Check for known breakage patterns in git history**
+6. Check for known breakage patterns in git history
 ```bash
 cd ~/.hermes/hermes-agent
 git log HEAD..origin/main --oneline --no-decorate | grep -iE "breaking|deprecat|migrat|remov|delete|config_version"
 ```
 
-**Decision rules:**
+Decision rules:
 - Config version unchanged: no migration needed, config loads as-is
 - Gateway + cron directories empty diff: service unaffected
 - Agent core changes to empty-response handling, interruptibility, bot-mode: net-positive improvements, no regression risk

@@ -24,13 +24,13 @@ lists, links, and table layout where the source carries them as markup.
 **It does not invent structure the source keeps implicit, and an EPUB is where
 that bites.** Measured on one 300-page rulebook: MarkItDown returned 232,647
 words, one heading and no page markers, because a reflowed book has no heading
-markup to read — chapter titles and page numbers arrive smeared into the running
+markup to read, chapter titles and page numbers arrive smeared into the running
 prose, mid-sentence. Building the same text from the source's own structure gave
 197 headings and 295 page markers over the same word count. Its strength is
 coverage rather than fidelity: it sniffs content instead of trusting extensions,
 so it opens formats nothing else here will, and it is the wrong tool the moment
 the consumer has to cite a page or navigate a chapter. When structure is the
-point, build the text from the spine or the page breaks instead — for a book
+point, build the text from the spine or the page breaks instead, for a book
 that must become a PDF, see `references/epub-to-pdf.md`.
 
 It lives outside the Hermes Python environment on purpose: Hermes updates
@@ -42,7 +42,7 @@ Convert when the document's content or structure is what the task needs. A
 scanned receipt whose only useful fact is the total still qualifies. A PDF whose
 text already exists in a cleaner form does not.
 
-**Convert when**
+Convert when
 
 - A document must be read, summarized, compared, or mined for facts.
 - Structure matters: sections, clauses, tables, figure captions, form fields.
@@ -50,7 +50,7 @@ text already exists in a cleaner form does not.
 - `read_file` returned cramped or garbled text and layout is the reason.
 - A contract, paper, manual, filing, or report must be quoted accurately.
 
-**Read directly instead when**
+Read directly instead when
 
 - The same content already exists as text or Markdown: a repo file, a web page,
   a journal, a database. Read the better copy.

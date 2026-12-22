@@ -10,21 +10,21 @@ complete, then **never exits** while still holding `gateway.pid`. launchd's repl
 success.
 
 Recovery: `hermes gateway stop` (it escalates to SIGKILL), then `hermes gateway start`.
-`start` is also what regenerates a stale plist — a `stop` alone leaves the old one in place.
+`start` is also what regenerates a stale plist, a `stop` alone leaves the old one in place.
 
 Why it matters: the failure is a *drain* bug, not a launchd bug, so `launchctl kickstart` looks
 like it is failing when the real problem is the old process refusing to die.
 
 ## 2. The dashboard needs restarting after an update too
 
-After an agent update, restart **three** things: webui, **dashboard**, gateway — in that order,
+After an agent update, restart **three** things: webui, **dashboard**, gateway, in that order,
 gateway last. Restarting only webui + gateway leaves the dashboard running the previous release's
 code. It looks healthy because it still serves 9119; the drift-check is what catches it.
 
 Detection: compare the dashboard PID's start time against the new HEAD commit time. If the PID
 predates the commit, it is stale.
 
-## 3. `hermes pm doctor` hashes the tools runtime tree — never pip into it
+## 3. `hermes pm doctor` hashes the tools runtime tree: never pip into it
 
 `~/.hermes/tools/python-3.x.y+<date>-darwin-arm64` is digest-tracked. Any raw `pip install` into it
 flips `python` to `✗ realized bytes do not match recorded digest`, and the failure surfaces much
@@ -37,7 +37,7 @@ the tools runtime, `pip uninstall` each package you added and re-run `hermes pm 
 
 ## 4. A truncated update receipt is not a failed update
 
-When the update restarts the gateway, the receipt can be cut off mid-write — it may list only
+When the update restarts the gateway, the receipt can be cut off mid-write, it may list only
 `pre_update_backup` and `sibling_profile_snapshots` and nothing else, with `from: None -> to: None`.
 That is cosmetic. Verify substance independently instead of reading the step list:
 

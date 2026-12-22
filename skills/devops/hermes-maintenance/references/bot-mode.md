@@ -1,4 +1,4 @@
-# Bot Mode — Hermes Desktop Multi-Agent Teams
+# Bot Mode: Hermes Desktop Multi-Agent Teams
 
 ## What it is
 
@@ -10,11 +10,11 @@ Bot Mode replaces the single-agent session list with a roster of named bots. Eac
 - **v0.20.5 (2026.8.19):** Group-room threads, foldable summaries, blob-face avatars, paint-first hydration.
 - **Before v0.20.3:** Standalone plugin (one-day public beta by Teknium).
 
-This install is on v0.20.2 — Bot Mode is available via `hermes update` (v0.20.3+).
+This install is on v0.20.2, Bot Mode is available via `hermes update` (v0.20.3+).
 
 ## Architecture
 
-- A bot IS a profile under ~/.hermes/profiles/<name>/ — isolated config, memory, skills, credentials, and chat history
+- A bot IS a profile under ~/.hermes/profiles/<name>/: isolated config, memory, skills, credentials, and chat history
 - Bot creation/editing uses the profiles.* gateway RPCs: list, create, describe, configure
 - Avatar generation uses the image.generate RPC over local and remote gateways
 - Routines are ordinary Hermes cron jobs, namespaced `[bot:<name>] <routine>`, visible in `hermes cron list`
@@ -22,11 +22,11 @@ This install is on v0.20.2 — Bot Mode is available via `hermes update` (v0.20.
 
 ## Key features
 
-- **Per-bot configuration**: name, title, description. Advanced dialog exposes provider+model pin, custom SOUL.md, skill/toolset enablement, clone from existing profile
-- **Avatars**: 7 geometric shapes x 10 colors, uploaded images, generated portraits, or pixel pets (eyes animate while bot works)
-- **Group chats**: 2-6 bots, up to 3 serial rounds. Mentioned bot responds; no mention = everyone responds
-- **Multi-source roster**: bots from every connection registered under Settings → Connections
-- **Groups**: organize roster into labeled sections that sync across machines
+- Per-bot configuration: name, title, description. Advanced dialog exposes provider+model pin, custom SOUL.md, skill/toolset enablement, clone from existing profile
+- Avatars: 7 geometric shapes x 10 colors, uploaded images, generated portraits, or pixel pets (eyes animate while bot works)
+- Group chats: 2-6 bots, up to 3 serial rounds. Mentioned bot responds; no mention = everyone responds
+- Multi-source roster: bots from every connection registered under Settings → Connections
+- Groups: organize roster into labeled sections that sync across machines
 
 ## What it means for CLI/gateway-only users
 
@@ -52,4 +52,4 @@ The restore path detects capability changes (skills/toolsets/MCP/SOUL/roster) vi
 `hermes peer dm` delivers into a remote agent's Bot Chat over an API server. Once registered, bot protocols automatically include the peer roster for @mention handoffs across machines.
 ## Pointer from SKILL.md
 
-- **Bot Mode** (Desktop multi-agent teams, bundled since v0.20.3): version history, architecture, per-bot config, group chats, cross-machine peers, teammate protocol — `references/bot-mode.md`. Profile-side wiring (the `ui_meta['hermes-bots']` gate, canonical `Bot Chat`, surfaces-as-views): `hermes-profiles-and-models`.
+- **Bot Mode** (Desktop multi-agent teams, bundled since v0.20.3): version history, architecture, per-bot config, group chats, cross-machine peers, teammate protocol: `references/bot-mode.md`. Profile-side wiring (the `ui_meta['hermes-bots']` gate, canonical `Bot Chat`, surfaces-as-views): `hermes-profiles-and-models`.
