@@ -164,7 +164,7 @@ if [ -n "$TAILNET_FQDN" ] && [ -s "$AGH_TLS_DIR/$TAILNET_FQDN.crt" ]; then
 else
     TAILNET_FQDN="${TAILNET_FQDN:-hermina.invalid}"
     printf '   no certificate yet: AdGuard Home will serve plain DNS only.\n'
-    printf '   After the tailnet login, run: sudo %s/tailscale-node.sh cert && sudo %s\n' "$REPO_DIR" "$0"
+    printf '   After the tailnet login, run: sudo %s/tailscale-node.sh cert && sudo %s\n' "$REPO_DIR" "$REPO_DIR/install-privacy-stack.sh"
 fi
 
 AGH_PASSWORD="${AGH_PASSWORD:-$(openssl rand -base64 18)}"
@@ -258,7 +258,7 @@ fi
 
 # ---------------------------------------------------------------------------------
 log "6 · firewall"
-[ -f /etc/nftables.conf ] && cp -n /etc/nftables.conf "/etc/nftables.conf.before-hermina"
+[ -f /etc/nftables.conf ] && cp --update=none /etc/nftables.conf "/etc/nftables.conf.before-hermina"
 sed "s#^define LAN      = .*#define LAN      = ${LAN_CIDR}#" \
     "$REPO_DIR/hermina-firewall.nft" >/etc/nftables.conf
 nft -c -f /etc/nftables.conf || die "the firewall ruleset does not parse; nothing was loaded"
