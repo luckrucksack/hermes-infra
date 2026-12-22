@@ -105,7 +105,18 @@ fi
 if grep -qE '^[0-9]' <<<"$(dig +short +time=5 +tries=1 @127.0.0.1 -p 5335 example.com)"; then
     ok "unbound resolves (recursively, from the root servers)"
 else
-    die "unbound does not resolve; check: journalctl -u unbound -n 50"
+    # First query after a restart is the slow one: the resolver primes the root zone and
+    # validates the trust anchor before it answers. Retry before calling it broken.
+    resolved=no
+    for _ in $(seq 1 6); do
+        sleep 5
+        if grep -qE '^[0-9]' <<<"$(dig +short +time=5 +tries=1 @127.0.0.1 -p 5335 example.com)"; then
+            resolved=yes
+            break
+        fi
+    done
+    [ "$resolved" = yes ] && ok "unbound resolves (slow first answer after a restart)" \
+        || die "unbound does not resolve; check: journalctl -u unbound -n 50"
 fi
 if [ "$(dig +time=5 +tries=1 @127.0.0.1 -p 5335 dnssec-failed.org A | grep -c SERVFAIL)" = 1 ]; then
     ok "DNSSEC validation is on (dnssec-failed.org is rejected)"
@@ -117,15 +128,18 @@ fi
 log "3 · AdGuard Home $AGH_VERSION"
 if [ ! -x "$AGH_DIR/AdGuardHome" ]; then
     tmp=$(mktemp -d)
-    curl -fsSL -o "$tmp/agh.tar.gz" \
-        "https://github.com/AdguardTeam/AdGuardHome/releases/download/$AGH_VERSION/AdGuardHome_linux_amd64.tar.gz"
+    # Download under the exact name the release's checksums.txt uses, because sha256sum -c
+    # checks the filenames it finds in that file ("./AdGuardHome_linux_amd64.tar.gz").
+    tarball=AdGuardHome_linux_amd64.tar.gz
+    curl -fsSL -o "$tmp/$tarball" \
+        "https://github.com/AdguardTeam/AdGuardHome/releases/download/$AGH_VERSION/$tarball"
     curl -fsSL -o "$tmp/checksums.txt" \
         "https://github.com/AdguardTeam/AdGuardHome/releases/download/$AGH_VERSION/checksums.txt"
-    ( cd "$tmp" && grep 'linux_amd64.tar.gz' checksums.txt > want.txt \
-        && sha256sum -c want.txt >/dev/null ) || die "AdGuard Home download does not match the published checksum"
+    ( cd "$tmp" && grep "$tarball" checksums.txt >want.txt && sha256sum -c want.txt >/dev/null ) \
+        || die "AdGuard Home download does not match the published checksum"
     ok "downloaded, sha256 matches the release checksums.txt"
     install -d -m 0755 "$AGH_DIR"
-    tar -xzf "$tmp/agh.tar.gz" -C "$tmp"
+    tar -xzf "$tmp/$tarball" -C "$tmp"
     install -m 0755 "$tmp/AdGuardHome/AdGuardHome" "$AGH_DIR/AdGuardHome"
     rm -rf "$tmp"
 else
@@ -153,15 +167,31 @@ fi
 AGH_PASSWORD="${AGH_PASSWORD:-$(openssl rand -base64 18)}"
 AGH_HASH=$(htpasswd -bnBC 10 "" "$AGH_PASSWORD" | tr -d ':\n')
 [ -n "$AGH_HASH" ] || die "could not make a bcrypt hash (apache2-utils)"
+# Keep it where root can find it later: the YAML holds only the bcrypt hash, so a password
+# that scrolls off the terminal is otherwise unrecoverable, and the only fix would be to
+# rewrite the config and restart the filter.
+printf '%s\n' "$AGH_PASSWORD" >/root/hermina-adguard-password
+chmod 600 /root/hermina-adguard-password
 
 sed -e "s#__ADMIN_PASSWORD_HASH__#${AGH_HASH}#" \
     -e "s#__TAILNET_FQDN__#${TAILNET_FQDN}#g" \
     -e "s#__BOX_LAN_IP__#${BOX_IP}#g" \
+    -e "s#__TLS_ENABLED__#${TLS_STATE}#" \
     "$REPO_DIR/AdGuardHome.yaml" >"$AGH_DIR/AdGuardHome.yaml"
-if [ "$TLS_STATE" != true ]; then
-    sed -i 's#^  enabled: true$#  enabled: false#' "$AGH_DIR/AdGuardHome.yaml"
-fi
 grep -q '__' "$AGH_DIR/AdGuardHome.yaml" && die "a placeholder is still in $AGH_DIR/AdGuardHome.yaml"
+# The TLS flag is the one substitution that changes behaviour rather than an address, so
+# assert it landed, and assert it landed only where it was meant to. A top-level block runs
+# until the next unindented line, which is a precise way to ask "what is in tls:". The
+# patterns are anchored to the exact indented line, because a comment in the tls block quotes
+# the string this is looking for.
+yaml_block() { awk -v k="$1:" '$0 == k { f = 1; next } f && /^[^ ]/ { exit } f' "$2"; }
+tls_block=$(yaml_block tls "$AGH_DIR/AdGuardHome.yaml")
+stats_block=$(yaml_block statistics "$AGH_DIR/AdGuardHome.yaml")
+qlog_block=$(yaml_block querylog "$AGH_DIR/AdGuardHome.yaml")
+grep -q "^  enabled: ${TLS_STATE}\$" <<<"$tls_block" \
+    || die "the TLS flag did not take in the tls: block of $AGH_DIR/AdGuardHome.yaml"
+grep -q '^  enabled: true$' <<<"$stats_block" || die "statistics are disabled in the generated config"
+grep -q '^  enabled: true$' <<<"$qlog_block" || die "the query log is disabled in the generated config"
 chmod 600 "$AGH_DIR/AdGuardHome.yaml"
 
 install -m 0644 "$REPO_DIR/AdGuardHome.service" /etc/systemd/system/AdGuardHome.service
@@ -238,9 +268,25 @@ else
 fi
 
 # ---------------------------------------------------------------------------------
-log "7 · verification"
+log "7 · waiting for the blocklists, then verifying"
+# AdGuard Home downloads its lists in the background right after it starts. Verifying
+# before they land would report a working filter as broken, so wait for them, bounded.
+for i in $(seq 1 24); do
+    rules=$(curl -sS -u "chris:$AGH_PASSWORD" http://127.0.0.1:3000/control/filtering/status 2>/dev/null |
+            jq -r '[.filters[]? | select(.enabled) | .rules_count] | add // 0' 2>/dev/null)
+    case "${rules:-0}" in
+        ''|*[!0-9]*) rules=0 ;;
+    esac
+    if [ "$rules" -gt 100000 ]; then
+        ok "$rules blocking rules loaded after $((i * 10))s"
+        break
+    fi
+    [ "$i" = 24 ] && die "the blocklists did not download in four minutes (got ${rules} rules)"
+    sleep 10
+done
+
 if [ -x "$REPO_DIR/verify-stack.sh" ]; then
-    "$REPO_DIR/verify-stack.sh" || die "verification failed; see above"
+    AGH_PASS="$AGH_PASSWORD" AGH_API=http://127.0.0.1:3000 "$REPO_DIR/verify-stack.sh" || die "verification failed; see above"
 else
     printf '   verify-stack.sh is missing\n'
 fi
@@ -286,4 +332,6 @@ cat <<EOF
 
 AdGuard Home admin UI:  http://$BOX_IP:3000   (user chris)
 Password:               $AGH_PASSWORD
+                        (the same password is in /root/hermina-adguard-password on the box,
+                        readable only by root; change it in the UI whenever you like)
 EOF

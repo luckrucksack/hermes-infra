@@ -64,7 +64,10 @@ fi
 printf '\n2 · the ports that matter\n'
 if command -v ss >/dev/null; then
     listeners=$( { ss -lnup 2>/dev/null; ss -lntp 2>/dev/null; } )
-    for p in "$DNS_PORT" "$UNBOUND_PORT" "$DOT_PORT" "$DOH_PORT"; do
+    # Only the two DNS ports here. The encrypted ports are checked in section 7, where it is
+    # known whether encrypted DNS is even meant to be on: a certificate that has not been
+    # issued yet is a pending step, not a failure.
+    for p in "$DNS_PORT" "$UNBOUND_PORT"; do
         if grep -q ":$p \|:$p$" <<<"$listeners"; then
             ok "something is listening on $p"
         else
@@ -77,6 +80,14 @@ fi
 
 # ------------------------------------------------------------------ resolver
 printf '\n3 · the resolver behind the filter (unbound, recursive)\n'
+# Warm it first. A recursive resolver that has just started answers its first query slowly:
+# it has to prime the root zone and validate the trust anchor before it can answer anything.
+# Judging it on that first query reports a working resolver as broken, which is what happened
+# on the box's first install run.
+for _ in $(seq 1 6); do
+    grep -qE '^[0-9]' <<<"$(digq "$UNBOUND_HOST" "$UNBOUND_PORT" example.com A +short 2>/dev/null)" && break
+    sleep 5
+done
 if grep -qE '^[0-9]' <<<"$(digq "$UNBOUND_HOST" "$UNBOUND_PORT" example.com A +short 2>/dev/null)"; then
     ok "unbound on $UNBOUND_HOST:$UNBOUND_PORT resolves example.com from the root servers"
 else
@@ -128,6 +139,16 @@ else
     stats=$(api /control/stats)
     q=$(printf '%s' "$stats" | jq -r '.num_dns_queries // 0')
     b=$(printf '%s' "$stats" | jq -r '.num_blocked_filtering // 0')
+    # AdGuard Home aggregates its counters on a timer, so a filter that has just started can
+    # honestly report zero for up to a minute after answering its first query. Wait for the
+    # first tick rather than calling a working filter broken.
+    for _ in $(seq 1 12); do
+        [ "${q:-0}" -gt 0 ] && break
+        sleep 5
+        stats=$(api /control/stats)
+        q=$(printf '%s' "$stats" | jq -r '.num_dns_queries // 0')
+        b=$(printf '%s' "$stats" | jq -r '.num_blocked_filtering // 0')
+    done
     if [ "${q:-0}" -gt 0 ]; then
         ok "$q queries counted, $b blocked"
     else
@@ -156,7 +177,29 @@ fi
 
 # ------------------------------------------------------------------ encrypted DNS
 printf '\n7 · encrypted DNS\n'
-if command -v openssl >/dev/null; then
+# Whether encrypted DNS should be up at all is a question about the config, not a guess: ask
+# AdGuard Home. With no certificate issued yet it is deliberately off, and reporting that as
+# a failure would be reporting a pending step as a broken one.
+tls_on=unknown
+if [ -n "$AGH_PASS" ]; then
+    tls_on=$(api /control/tls/status 2>/dev/null | jq -r '.enabled // false' 2>/dev/null)
+    [ -z "$tls_on" ] && tls_on=unknown
+fi
+if [ "$tls_on" = "false" ]; then
+    skip "encrypted DNS is off, deliberately: no certificate yet. Run tailscale-node.sh cert, then re-run install-privacy-stack.sh"
+elif ! command -v openssl >/dev/null; then
+    skip "TLS checks (no openssl)"
+else
+    if command -v ss >/dev/null; then
+        listeners=$( { ss -lnup 2>/dev/null; ss -lntp 2>/dev/null; } )
+        for p in "$DOT_PORT" "$DOH_PORT"; do
+            if grep -q ":$p \|:$p$" <<<"$listeners"; then
+                ok "listening on $p"
+            else
+                bad "nothing is listening on $p, but encrypted DNS is enabled"
+            fi
+        done
+    fi
     sni=()
     ca=()
     # Off-box runs point this at the test instance's self-signed name and CA.
@@ -183,8 +226,6 @@ if command -v openssl >/dev/null; then
     else
         skip "DoH check (set TLS_CA to the certificate's path)"
     fi
-else
-    skip "TLS checks (no openssl)"
 fi
 
 # ------------------------------------------------------------------ tailnet
@@ -196,7 +237,7 @@ if command -v tailscale >/dev/null; then
             ok "advertising routes: $(tailscale debug prefs 2>/dev/null | jq -c '.AdvertiseRoutes')"
         fi
     else
-        bad "tailscale is installed but this box is not logged in"
+        skip "tailscale is installed but this box is not logged in yet: sudo tailscale up --hostname=hermina --advertise-exit-node --advertise-routes=192.168.86.0/24 --accept-dns=false --ssh"
     fi
 else
     skip "tailscale is not installed"
