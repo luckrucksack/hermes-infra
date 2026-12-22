@@ -56,8 +56,15 @@ BOX_IP=$(head -1 <<<"$BOX_IPS")
 [ -n "$BOX_IP" ] || die "$IFACE has no address"
 # The box answers on more than one LAN address, and which is which decides what Chris types
 # into the app: an address the mesh hands out over DHCP needs a reservation to stay put, an
-# address declared in netplan is fixed on the box already.
-NETPLAN_IPS=$(grep -hoE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' /etc/netplan/*.yaml 2>/dev/null | sort -u)
+# address declared in netplan is fixed on the box already. Only the addresses: lists count.
+# A comment in that netplan file mentions the other address, which is exactly what fooled the
+# first version of this check: it read the comments too and called both addresses static.
+NETPLAN_IPS=$(awk '
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*addresses:/ { inlist = 1; next }
+    inlist && /^[[:space:]]*-[[:space:]]*[0-9]/ { gsub(/^[[:space:]]*-[[:space:]]*/, ""); sub(/\/.*/, ""); print; next }
+    inlist { inlist = 0 }
+' /etc/netplan/*.yaml 2>/dev/null | sort -u)
 BOX_IP_DHCP=""; BOX_IP_STATIC=""
 for a in $BOX_IPS; do
     if grep -qx "$a" <<<"$NETPLAN_IPS"; then
@@ -204,7 +211,7 @@ chmod 600 /root/hermina-adguard-password
 
 sed -e "s#__ADMIN_PASSWORD_HASH__#${AGH_HASH}#" \
     -e "s#__TAILNET_FQDN__#${TAILNET_FQDN}#g" \
-    -e "s#__BOX_LAN_IP__#${BOX_IP}#g" \
+    -e "s#__BOX_LAN_IP__#${BOX_IP_STATIC}#g" \
     -e "s#__TLS_ENABLED__#${TLS_STATE}#" \
     "$REPO_DIR/AdGuardHome.yaml" >"$AGH_DIR/AdGuardHome.yaml.tmp"
 # Splice in the extra parent-domain rules where the template has an empty list. They live in
