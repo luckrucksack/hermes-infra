@@ -113,6 +113,11 @@ CONFIG_PATHS=(
   "$HOME/.hermes/bin"
   "$HOME/.hermes/conduit"
   "$HOME/.hermes/secret-vault"
+  # The B100's only way in: its ssh is key-only by design, so losing this file
+  # locks us out of the box. It lives outside ~/.hermes, which means nothing else
+  # in this script would ever pick it up.
+  "$HOME/.ssh/hermes_b100_ed25519"
+  "$HOME/.ssh/hermes_b100_ed25519.pub"
   "$HOME/.hermes/profiles"
   "$HOME/ssdi_case"
   "$HOME/.config"
@@ -232,6 +237,16 @@ run_backup() {
     tail -20 "$out" | tee -a "$LOG"
     rm -f "$out"
     [ "$rc" -eq 0 ] && break
+    # restic's 3 means "the snapshot was written, some source files could not be
+    # read" — a transient file being rewritten mid-scan, in practice. Retrying
+    # three times for that costs three full scans and changes nothing, and
+    # treating it as failure also skipped the mirror, which is the one part that
+    # matters: the off-machine copy then silently stopped updating while every
+    # run reported a saved snapshot. Snapshot exists, so carry on to bound+mirror.
+    if [ "$rc" -eq 3 ]; then
+      log "attempt $attempt: snapshot saved with unreadable files (rc=3); not retrying"
+      break
+    fi
     log "attempt $attempt failed rc=$rc; backing off before retry"
     sleep $(( attempt * 60 ))
     attempt=$(( attempt + 1 ))
@@ -239,7 +254,9 @@ run_backup() {
 
   after=$(free_gb)
   log "END tier=$tier rc=$rc free_before=${before}GiB free_after=${after}GiB"
-  [ "$rc" -eq 0 ] && { bound_repo; mirror; }
+  case "$rc" in
+    0|3) bound_repo; mirror ;;
+  esac
   return "$rc"
 }
 

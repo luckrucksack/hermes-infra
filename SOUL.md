@@ -115,5 +115,5 @@ A send with no exception is not evidence of arrival. Anything leaving this machi
 check: ~/.hermes/bin/push-delivery-check
 
 <!-- ARCH-POINTER:START -->
-Fleet facts: `~/.hermes/ARCHITECTURE.md` (generated 2026-12-21 21:57 PST). Read it for services, ports, bots, models, cron, plugins.
+Fleet facts: `~/.hermes/ARCHITECTURE.md` (generated 2026-12-21 22:10 PST). Read it for services, ports, bots, models, cron, plugins.
 <!-- ARCH-POINTER:END -->

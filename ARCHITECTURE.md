@@ -8,7 +8,7 @@
 > database. Not the design of the system (an architecture document) and not the
 > record of why a choice was made (an ADR, architecture decision record): the live
 > inventory of what exists, where it runs, what version it is, and who updates it.
-> Generated 2026-12-21 21:57 PST on MacBookAir.
+> Generated 2026-12-21 22:10 PST on MacBookAir.
 > Every fact below was read from the running machine, not from memory.
 > Hand-maintained content is limited to what a probe cannot know: the one-line
 > purpose under each bot, and each component's source/updater line.
@@ -18,7 +18,7 @@
 - macOS 27.0.1 on arm64, host `MacBookAir`, user `chriscoon`
 - Hermes Agent **v1.0.8** · git · local `2f14eb4916`
 - Install: `/Users/chriscoon/.hermes/hermes-agent` (git)
-- Disk: 69Gi used of 108Gi, 10Gi available (87%) — read 21:57 PST; free space moves on its own (purgeable), so this is a reading, not a budget
+- Disk: 69Gi used of 108Gi, 9.9Gi available (88%) — read 22:10 PST; free space moves on its own (purgeable), so this is a reading, not a budget
 - **11 bot profiles** (see the roster below)
 
 ## Bot roster
@@ -60,7 +60,7 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 105 · .env keys: 41 · SOUL.md: yes
-- Session store: 14M
+- Session store: 16M
 - Plugins on: `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
 
 ### `daily-briefing`
@@ -152,8 +152,8 @@ Launchd jobs matching the stack (running pid, or last exit status):
 
 - `ai.hermes.dashboard` — running (pid 52136)
 - `ai.hermes.gateway` — running (pid 90086)
-- `ai.hermes.webui` — running (pid 40007)
-- `com.hermes.arch-watch` — running (pid 84268)
+- `ai.hermes.webui` — running (pid 85278)
+- `com.hermes.arch-watch` — running (pid 8285)
 - `com.hermes.bedit-view` — running (pid 98149)
 - `com.hermes.camofox` — running (pid 2180)
 - `com.hermes.daily-digest` — loaded, last exit 0
@@ -167,7 +167,7 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `com.hermes.llm-router` — running (pid 13813)
 - `com.hermes.memory-dream` — loaded, last exit 0
 - `com.hermes.searxng` — running (pid 73803)
-- `com.hermes.skills-links` — loaded, last exit 1
+- `com.hermes.skills-links` — running (pid 8695)
 - `com.hermes.stack-update` — loaded, last exit 1
 - `com.hermes.tencentdb-gateway` — running (pid 2183)
 - `com.hermes.ttrpg-events` — running (pid 48147)

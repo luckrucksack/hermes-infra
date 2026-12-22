@@ -269,6 +269,19 @@ Cost trade-off:
 - More subagent invocations (implementer + 2 reviewers per task)
 - But catches issues early (cheaper than debugging compounded problems later)
 
+## One writer per repository
+
+Two workstreams working in the same repo collide, and the collision is silent: one runs
+`git add -A` and sweeps the other's half-finished working tree into its own commit, so each
+workstream's report describes work that is partly in someone else's commit and the history
+stops matching the story. Measured 2026-12-21: two workstreams committing into `~/ttrpg_gm`
+at once, and one workstream's edits landed inside the other's commit `08b1c7d`.
+
+Serialize them, or give each its own `git worktree` on its own branch with a rebase or merge
+before it reports. Never let a workstream use `git add -A` in a repo another workstream is
+touching; name the paths instead. When two are unavoidable, say in each brief which files
+are whose.
+
 ## Integration with Other Skills
 
 ### With writing-plans

@@ -21,7 +21,16 @@ bad()  { printf '  \033[31m✗ %s\033[0m\n' "$*"; FAIL=$((FAIL+1)); }
 warn() { printf '  \033[33m! %s\033[0m\n' "$*"; WARN=$((WARN+1)); }
 sect() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 # Any HTTP answer proves the listener is alive; 401/404/302 are all "up".
-http_up() { c=$(curl -s -o /dev/null -m 3 -w '%{http_code}' "http://127.0.0.1:$1/" 2>/dev/null); [ -n "$c" ] && [ "$c" != "000" ]; }
+# Probe where the service actually binds: the API server honours API_SERVER_HOST (the
+# Tailscale address on this machine since 2026-12-21), so a fixed 127.0.0.1 probe reports
+# a healthy gateway as down. Read it from the env file, defaulting to loopback.
+api_host() {
+  local h="${API_SERVER_HOST:-}"
+  if [ -z "$h" ]; then h=$(sed -n 's/^API_SERVER_HOST=//p' "$HOME/.hermes/.env" 2>/dev/null | tail -1); fi
+  case "$h" in ""|0.0.0.0) h=127.0.0.1;; esac
+  printf '%s' "$h"
+}
+http_up() { local host=127.0.0.1; [ "$1" = "8642" ] && host=$(api_host); c=$(curl -s -o /dev/null -m 3 -w '%{http_code}' "http://$host:$1/" 2>/dev/null); [ -n "$c" ] && [ "$c" != "000" ]; }
 
 # Run a command under a wall-clock bound WITHOUT gtimeout. A Homebrew `timeout`
 # becomes the macOS "responsible process" for everything it launches, and TCC then

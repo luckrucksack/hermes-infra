@@ -467,7 +467,7 @@ dashboard:
     username: admin
     password_hash: REDACTED-in-mirror
     secret: REDACTED-in-mirror
-    session_ttl_seconds: 2592000
+    session_ttl_seconds: 34560000
   public_url: ''
   sessions: legacy
   ws_orphan_reap_grace_s: 0

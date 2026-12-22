@@ -129,10 +129,16 @@ esac
 "$H/scripts/gateway-restart-deferred.sh" >>"$LOG" 2>&1
 
 # 3. Wait for the new process to answer.
+# Probe where the API server actually binds. Since 2026-12-21 it binds API_SERVER_HOST,
+# which is the Tailscale address on this machine, so a probe of 127.0.0.1 answers 000 and
+# reads a healthy gateway as dead. Read the host from the env file, and treat the
+# wildcard as loopback because that is what the wildcard covers.
+api_host=$(sed -n 's/^API_SERVER_HOST=//p' "$H/.env" 2>/dev/null | tail -1)
+if [ -z "$api_host" ] || [ "$api_host" = "0.0.0.0" ]; then api_host=127.0.0.1; fi
 up=no; i=0
 while [ $i -lt 60 ]; do
     sleep 2
-    code=$(curl -s -o /dev/null -m 3 -w '%{http_code}' http://127.0.0.1:8642/ 2>/dev/null)
+    code=$(curl -s -o /dev/null -m 3 -w '%{http_code}' "http://$api_host:8642/" 2>/dev/null)
     [ -n "$code" ] && [ "$code" != "000" ] && { up=yes; break; }
     i=$((i + 1))
 done
