@@ -46,8 +46,31 @@ pathlib.Path(out).write_bytes(text.replace("\n", "\r\n").encode())
 print(f"wrote {out} ({len(text)} bytes, CRLF line endings)")
 PY
 
+# The repair script runs in the live installer rather than on Windows, but it needs the
+# same baked address: the box fetches it with one line at subiquity's error shell, and
+# it then fetches the corrected seed from here. The SSH key comes out of the rendered
+# seed, so the live environment and the installed system trust the same one.
+REPAIR="${REPAIR_OUT:-$SEED/repair.sh}"
+grep -q 'grub_device: true' "$SEED/autoinstall.yaml" || { echo "refusing: the rendered seed has no grub_device: true, so this repair would fix nothing" >&2; exit 1; }
+SSH_KEY="$(grep -oE '(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256) [A-Za-z0-9+/=]+( [^"'"'"']*)?' "$SEED/user-data" | head -1 || true)"
+python3 - "$HERE/../repair-autoinstall.sh.tmpl" "$REPAIR" "$SEED_URL" "$SSH_KEY" <<'PY'
+import pathlib, sys
+tmpl, out, seed_url, key = sys.argv[1:5]
+text = pathlib.Path(tmpl).read_text().replace("@@SEED_URL@@", seed_url).replace("@@SSH_KEY@@", key)
+if "@@" in text:
+    sys.exit("refusing: a placeholder was left unsubstituted")
+# This one runs in Linux, so LF endings are what it wants.
+pathlib.Path(out).write_bytes(text.encode())
+print(f"wrote {out} ({len(text)} bytes)" + (f", ssh key {key.split()[1][:20]}..." if key else ", WARNING no ssh key found in the seed"))
+PY
+chmod +x "$REPAIR"
+
 grep -q 'SEEDURL=http://' "$BOOTSTRAP" || { echo "refusing: the seed URL is not in the bootstrap" >&2; exit 1; }
-echo "checked: the seed URL is baked in"
+grep -q "SEED_URL='http://" "$REPAIR" || { echo "refusing: the seed URL is not in the repair script" >&2; exit 1; }
+echo "checked: the seed URL is baked in, and the seed carries the grub_device fix"
 echo
 echo "On the box, one line in an Administrator command prompt:"
 printf '  curl.exe -o C:\\boot.cmd %sbootstrap-pwsh7.cmd && C:\\boot.cmd\n' "$SEED_URL"
+echo
+echo "And if subiquity stops at 'press enter to start a shell', one line there:"
+printf '  curl -fsSL %srepair.sh | sh\n' "$SEED_URL"

@@ -104,6 +104,23 @@ assert d.get("preserve") is not True, "preserve is set: the disk would be reused
 m = d.get("match") or {}
 assert m.get("size") == "largest", "disk match does not pin the largest disk"
 assert m.get("ssd") is True, "disk match does not exclude rotating media"
+
+# Subiquity refuses an install whose config has no bootloader partition, and its check
+# wants this key on a partition, not flag: boot. Measured on the B100 2026-12-22: the
+# install stopped at subiquity/Filesystem/apply_autoinstall_config with an ESP that was
+# fat32, flagged boot and mounted at /boot/efi, because grub_device was missing.
+parts = [a for a in cfg if a.get("type") == "partition"]
+grub_parts = [a for a in parts if a.get("grub_device") is True]
+assert len(grub_parts) == 1, (
+    f"expected exactly one partition with grub_device: true, found {len(grub_parts)}. "
+    "Without it subiquity fails with 'autoinstall config did not create needed "
+    "bootloader partition' before it touches the disk")
+gid = grub_parts[0].get("id")
+gfmts = [a for a in cfg if a.get("type") == "format" and a.get("volume") == gid]
+assert gfmts and gfmts[0].get("fstype") == "fat32", f"{gid} has no fat32 format"
+gmnts = [a for a in cfg if a.get("type") == "mount" and a.get("device") == gfmts[0].get("id")]
+assert any(a.get("path") == "/boot/efi" for a in gmnts), f"{gid} is not mounted at /boot/efi"
+print("seed validated: bootloader partition (grub_device: true, fat32, mounted /boot/efi)")
 mounts = {a.get("path") for a in cfg if a.get("type") == "mount"}
 assert {"/", "/boot/efi"} <= mounts, f"missing mounts: {sorted(mounts)}"
 

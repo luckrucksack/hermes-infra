@@ -69,6 +69,13 @@ autoinstall:
         device: target
         size: 1G
         flag: boot
+        # Subiquity refuses an install whose config has no bootloader partition:
+        # "autoinstall config did not create needed bootloader partition", raised from
+        # subiquity/Filesystem/apply_autoinstall_config. It looks for this key on a
+        # partition, not for flag: boot, which is why the first attempt on the B100
+        # (2026-12-22) stopped at that check with an ESP that was otherwise correct:
+        # fat32, flag boot, mounted at /boot/efi. The check runs before any disk work.
+        grub_device: true
       - type: format
         id: esp-fs
         volume: esp

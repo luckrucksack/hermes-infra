@@ -1,0 +1,97 @@
+#!/bin/sh
+# repair-autoinstall.sh — repair the answer file from inside the live installer.
+#
+# Run at subiquity's "An error occurred. Press enter to start a shell" prompt, which
+# is where an autoinstall that fails validation drops you. This changes nothing on the
+# internal disk: it repairs the medium, and says what it saw at every step.
+#
+#   1. prints the disks, so it is visible whether the failed attempt touched anything
+#   2. mounts the CIDATA medium and fetches the corrected answer files onto it
+#   3. proves the fix is in what it fetched, rather than trusting the fetch
+#   4. puts the SSH key in the live environment and starts sshd, so it can be driven
+#   5. waits, then reboots, which re-runs the installer against the corrected config
+#
+# The one thing it needs is the Mac serving the seed, which is where it came from.
+
+set -e
+
+SEED_URL='@@SEED_URL@@'
+SSH_KEY='@@SSH_KEY@@'
+
+echo '=== 1. the disks, as they are right now ==='
+lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINT 2>/dev/null || true
+echo
+echo '=== 2. the CIDATA medium ==='
+MEDIUM=''
+for candidate in /dev/disk/by-label/CIDATA /dev/disk/by-label/cidata; do
+  if [ -e "$candidate" ]; then MEDIUM="$candidate"; break; fi
+done
+if [ -z "$MEDIUM" ]; then
+  echo 'FAIL  no volume labelled CIDATA is present. Report this before doing anything else.'
+  exit 1
+fi
+echo "      found $MEDIUM"
+mkdir -p /mnt/cidata
+mount "$MEDIUM" /mnt/cidata 2>/dev/null || true
+if ! grep -q ' /mnt/cidata ' /proc/mounts; then
+  echo 'FAIL  could not mount the CIDATA volume'
+  exit 1
+fi
+echo '      mounted at /mnt/cidata'
+
+echo
+echo '=== 3. fetching the corrected answer files ==='
+for f in user-data meta-data autoinstall.yaml; do
+  curl -fsS --max-time 30 -o "/mnt/cidata/$f" "$SEED_URL$f"
+  echo "      $f: $(wc -c < "/mnt/cidata/$f") bytes"
+done
+
+echo
+echo '=== 4. is the fix really in what we fetched? ==='
+for f in user-data autoinstall.yaml; do
+  if grep -q 'grub_device: true' "/mnt/cidata/$f"; then
+    echo "      $f carries grub_device: true"
+  else
+    echo "FAIL  $f still has no grub_device: true. Stop and report this."
+    exit 1
+  fi
+done
+sync
+
+echo
+echo '=== 5. ssh into this live environment ==='
+if [ -n "$SSH_KEY" ] && [ -d /etc/ssh ]; then
+  # root is locked in the live environment, and sshd refuses a locked account even
+  # with a key, so give it a password nobody needs to know.
+  echo "root:$(head -c 12 /dev/urandom | base64)" | chpasswd 2>/dev/null || true
+  for home in /root /home/ubuntu; do
+    [ -d "$home" ] || continue
+    mkdir -p "$home/.ssh"
+    touch "$home/.ssh/authorized_keys"
+    grep -qxF "$SSH_KEY" "$home/.ssh/authorized_keys" || echo "$SSH_KEY" >> "$home/.ssh/authorized_keys"
+    chmod 700 "$home/.ssh"
+    chmod 600 "$home/.ssh/authorized_keys"
+  done
+  sed -i 's/^#*PermitRootLogin.*/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config 2>/dev/null || true
+  if command -v sshd >/dev/null 2>&1; then
+    systemctl start ssh 2>/dev/null || systemctl start sshd 2>/dev/null || /usr/sbin/sshd 2>/dev/null || true
+    if pgrep -x sshd >/dev/null 2>&1; then
+      echo '      sshd is running, at:'
+      ip -4 -o addr show scope global | awk '{print "        " $2 " " $4}'
+    else
+      echo 'WARN  sshd is installed but did not start; the config fix still stands'
+    fi
+  else
+    echo 'WARN  this live environment has no sshd; the config fix still stands'
+  fi
+else
+  echo 'WARN  no key or no ssh here; the config fix still stands'
+fi
+
+echo
+echo '=== 6. rebooting into the installer again ==='
+echo '      The installer re-reads the corrected config. Nothing else to type.'
+echo '      Rebooting in 60 seconds: Ctrl-C now to stay at this shell instead.'
+sleep 60
+sync
+reboot || echo b > /proc/sysrq-trigger
