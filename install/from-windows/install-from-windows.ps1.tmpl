@@ -182,7 +182,40 @@ bcdedit /set '{fwbootmgr}' displayorder "$new" /addfirst | Out-Null
 bcdedit /set '{fwbootmgr}' default "$new" | Out-Null
 Ok "entry $new points at $drive\EFI\boot\bootx64.efi and is first in the firmware order"
 
-Step 7 'verify, before trusting any of it'
+Step 7 'a second door, inside the Windows Boot Manager menu'
+# The firmware may ignore a new firmware entry entirely, and it demonstrably boots
+# Windows. So this door lives inside Windows' own menu, which the firmware reaches
+# by itself. Two application types, because which one works depends on the firmware:
+# bootapp is the type that loads another EFI application, and bootsector is the
+# real-mode type that may do nothing under UEFI. Both cost nothing to create.
+$guidBootapp  = '{a7b3c1d2-4e5f-4a6b-9c8d-1e2f3a4b5c6d}'
+$guidBootsect = '{b8c4d2e3-5f60-4b7c-8d9e-2f3a4b5c6d7e}'
+bcdedit /create "$guidBootapp" /d 'Ubuntu installer (bootapp)' /application bootapp | Out-Null
+bcdedit /enum "$guidBootapp" | Out-Null
+if ($LASTEXITCODE -ne 0) { Fail 'could not create the bootapp entry' }
+bcdedit /set "$guidBootapp" device partition="$drive" | Out-Null
+bcdedit /set "$guidBootapp" path '\EFI\boot\bootx64.efi' | Out-Null
+bcdedit /displayorder "$guidBootapp" /addfirst | Out-Null
+Ok '"Ubuntu installer (bootapp)" is first in the Windows boot menu'
+
+bcdedit /create "$guidBootsect" /d 'Ubuntu installer (bootsector)' /application bootsector | Out-Null
+if ($LASTEXITCODE -eq 0) {
+  bcdedit /set "$guidBootsect" device partition="$drive" | Out-Null
+  bcdedit /set "$guidBootsect" path '\EFI\boot\bootx64.efi' | Out-Null
+  bcdedit /displayorder "$guidBootsect" /addlast | Out-Null
+  Ok '"Ubuntu installer (bootsector)" is in the menu too, last'
+} else {
+  Warn 'the bootsector entry could not be created; the bootapp one stands alone'
+}
+
+# Without this the menu never appears: Windows boots straight through and the
+# entries are never seen. The default stays Windows, so nothing installs unless it
+# is chosen.
+bcdedit /set '{bootmgr}' displaybootmenu yes | Out-Null
+bcdedit /set '{bootmgr}' timeout 5 | Out-Null
+Ok 'the Windows boot menu will be shown for 5 seconds, Windows still the default'
+
+Step 8 'verify, before trusting any of it'
 $enum = bcdedit /enum firmware
 if ($enum -notmatch [regex]::Escape($BootDesc)) { Warn "the entry is not showing in 'bcdedit /enum firmware'. The firmware boot menu (usually F12 or F7) should still list it; if not, re-run this step." }
 else { Ok "the firmware list contains '$BootDesc'" }

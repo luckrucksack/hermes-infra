@@ -264,8 +264,58 @@ if errorlevel 1 ( echo     FAIL could not put the entry first & goto :end )
 bcdedit /set "{fwbootmgr}" default !NEWGUID! >nul
 echo     OK   entry !NEWGUID! points at %LETTER%:\EFI\boot\bootx64.efi and is first
 
+REM ---- 8. a second door, inside Windows Boot Manager itself ---------------
+REM The firmware may ignore a new firmware entry entirely, and it demonstrably
+REM boots Windows. So this door lives inside Windows' own menu, which the
+REM firmware reaches by itself. Two application types, because the right one
+REM depends on how this firmware behaves:
+REM   bootapp     a Windows Boot Application. This is the type that can load
+REM               another EFI application; the project that exists purely to
+REM               chain-load EFI apps from Windows Boot Manager uses exactly it.
+REM   bootsector  the real-mode boot sector type, for BIOS-style chainloading.
+REM               Under UEFI it may do nothing at all. Created because it costs
+REM               nothing and might work on this firmware.
+REM displaybootmenu makes the menu visible at all: without it Windows boots
+REM straight through and the entries are never seen.
 echo.
-echo === 8. verify
+echo === 8. a second door inside the Windows Boot Manager menu
+set "GUID_BOOTAPP={a7b3c1d2-4e5f-4a6b-9c8d-1e2f3a4b5c6d}"
+set "GUID_BOOTSECT={b8c4d2e3-5f60-4b7c-8d9e-2f3a4b5c6d7e}"
+bcdedit /create %GUID_BOOTAPP% /d "Ubuntu installer (bootapp)" /application bootapp >nul 2>&1
+bcdedit /enum %GUID_BOOTAPP% >nul 2>&1
+if errorlevel 1 (
+  echo     FAIL could not create the bootapp entry
+  goto :end
+)
+bcdedit /set %GUID_BOOTAPP% device partition=%LETTER%: >nul
+bcdedit /set %GUID_BOOTAPP% path \EFI\boot\bootx64.efi >nul
+bcdedit /displayorder %GUID_BOOTAPP% /addfirst >nul
+if errorlevel 1 ( echo     FAIL could not put the bootapp entry in the menu & goto :end )
+echo     OK   "Ubuntu installer (bootapp)" is first in the Windows boot menu
+
+bcdedit /create %GUID_BOOTSECT% /d "Ubuntu installer (bootsector)" /application bootsector >nul 2>&1
+if not errorlevel 1 (
+  bcdedit /set %GUID_BOOTSECT% device partition=%LETTER%: >nul
+  bcdedit /set %GUID_BOOTSECT% path \EFI\boot\bootx64.efi >nul
+  bcdedit /displayorder %GUID_BOOTSECT% /addlast >nul
+  echo     OK   "Ubuntu installer (bootsector)" is in the menu too, last
+) else (
+  bcdedit /enum %GUID_BOOTSECT% >nul 2>&1
+  if errorlevel 1 ( echo     WARN the bootsector entry could not be created; the bootapp one stands alone ) else ( echo     OK   the bootsector entry was already there )
+)
+
+bcdedit /set {bootmgr} displaybootmenu yes >nul
+bcdedit /set {bootmgr} timeout 5 >nul
+bcdedit /enum {bootmgr} | findstr /i "displaybootmenu" >nul
+if errorlevel 1 (
+  echo     WARN could not confirm displaybootmenu; check with:  bcdedit /enum {bootmgr}
+) else (
+  echo     OK   the Windows boot menu will be shown for 5 seconds
+)
+echo     The default stays Windows: nothing installs unless you choose it.
+
+echo.
+echo === 9. verify
 bcdedit /enum firmware | findstr /i "%BOOTDESC%" >nul
 if errorlevel 1 (
   echo     WARN the entry is not in "bcdedit /enum firmware". The firmware boot
