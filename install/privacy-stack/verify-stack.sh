@@ -191,6 +191,21 @@ elif [ -n "$BOX_IP_ALT" ] && [ "$(answer_of hermina.lan)" = "$BOX_IP_ALT" ] 2>/d
 else
     skip "hermina.lan does not resolve to ${BOX_IP:-the box} (harmless, but the name is broken)"
 fi
+# The IPv6 assumption the whole stack rests on: this LAN has no global IPv6 prefix, so no
+# client can reach a resolver off this LAN over IPv6, and the mesh hands out no IPv6 resolver
+# either (measured: the Mac's DHCPv6 is inactive and no RDNSS nameserver reaches its resolver
+# list). A ULA is not a path to the internet, so the IPv6 DNS bypass the usual advice warns
+# about does not exist here. If a global address ever appears on this interface, that
+# assumption is gone and the IPv6 path has to be re-checked before this stack is complete, so
+# it is a failure rather than a note: the point of a tripwire is to be loud.
+if command -v ip >/dev/null; then
+    global6=$(ip -6 -o addr show scope global 2>/dev/null | awk '$4 !~ /^f[cd]/ {print $4}' | head -1)
+    if [ -n "$global6" ]; then
+        bad "a global IPv6 address appeared on this LAN ($global6): the IPv6 DNS path needs re-checking, see coverage.md"
+    else
+        ok "no global IPv6 address on this LAN, so there is no IPv6 path for a resolver to leak down"
+    fi
+fi
 
 # ------------------------------------------------------------------ encrypted DNS
 printf '\n7 · encrypted DNS\n'
@@ -252,6 +267,15 @@ if command -v tailscale >/dev/null; then
         ok "on the tailnet as $(tailscale ip -4 2>/dev/null | head -1)"
         if tailscale debug prefs 2>/dev/null | jq -e '.AdvertiseRoutes != null' >/dev/null 2>&1; then
             ok "advertising routes: $(tailscale debug prefs 2>/dev/null | jq -c '.AdvertiseRoutes')"
+        fi
+        # The address the tailnet-wide nameserver setting will point at. If this does not
+        # answer, that setting would break DNS for every device in the tailnet, so it is
+        # worth proving before anyone types the address into the admin console.
+        ts_ip=$(tailscale ip -4 2>/dev/null | head -1)
+        if [ -n "$ts_ip" ] && grep -qE '^[0-9]' <<<"$(digq "$ts_ip" "$DNS_PORT" example.com A +short 2>/dev/null)"; then
+            ok "AdGuard Home answers on the tailnet address $ts_ip, which is what the tailnet nameserver setting needs"
+        else
+            bad "nothing answers DNS on the tailnet address ${ts_ip:-unknown}: a tailnet-wide nameserver would break DNS"
         fi
     else
         skip "tailscale is installed but this box is not logged in yet: sudo tailscale up --hostname=hermina --advertise-exit-node --advertise-routes=192.168.86.0/24 --accept-dns=false --ssh"

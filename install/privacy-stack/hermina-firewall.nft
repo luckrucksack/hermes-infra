@@ -50,6 +50,15 @@ table inet hermina {
         udp dport 53 iifname $TAILIF accept
         tcp dport 53 iifname $TAILIF accept
 
+        # IPv6 DNS is deliberately not opened, and that is a decision rather than an
+        # oversight. This LAN has a ULA prefix only (fd93:38df:e5b2:d202::/64) and no global
+        # IPv6 address, so there is no IPv6 path to any resolver off this LAN, and the mesh
+        # hands out no IPv6 resolver either: the Mac's DHCPv6 reads inactive and no RDNSS
+        # nameserver appears in its resolver list. A client that does find this box over
+        # IPv6 gets a timeout and falls back to IPv4, which is still this filter. If the ISP
+        # ever delegates a prefix, section 6 of verify-stack.sh says so loudly, and
+        # coverage.md says what has to be re-checked.
+
         # Encrypted DNS served by this box: DoT and DoQ on 853, DoH on 443.
         tcp dport { 853, 443 } ip saddr $LAN accept
         udp dport { 853, 443 } ip saddr $LAN accept

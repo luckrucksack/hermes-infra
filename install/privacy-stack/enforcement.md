@@ -30,7 +30,7 @@ is slow or down, and those queries go straight past the filter. The failure mode
 empty secondary is "no DNS while the box is down", and the recovery is thirty seconds in
 the same app from a phone on cellular. That is the better trade for this house.
 
-## The five ways a client can leave the filtered path
+## The six ways a client can leave the filtered path
 
 | # | the bypass | who does it here | can the box stop it? | what to do |
 |---|---|---|---|---|
@@ -39,19 +39,51 @@ the same app from a phone on cellular. That is the better trade for this house.
 | 3 | **DNS-over-HTTPS on port 443** | Chrome and Firefox DoH, some apps, Cloudflare's 1.1.1.1 app | **No**, and not even the gateway can do it reliably: DoH is indistinguishable from ordinary HTTPS except by the provider's address | On the Mac, Chrome's "Secure DNS" is off by default unless the ISP opts in; if he ever sees it switch on, the answer is to leave it off. Firefox's DoH is off by default in the US |
 | 4 | **iCloud Private Relay** (Safari on iPhone, iPad, Mac) | his Apple devices, if iCloud+ is on | **No.** It resolves DNS in Apple's cloud | Apple's own escape hatch: Settings → Wi-Fi → the network → **Limit IP Address Tracking** off (support.apple.com/102022). Blocking `mask.icloud.com` / `mask-h2.icloud.com` also disables it, but that needs router-side DNS rules the mesh does not have |
 | 5 | **a VPN app on the client** | nothing here today | **No** | by design; nothing to do |
+| 6 | **IPv6 DNS** (the one the usual advice warns about) | nothing here, and it cannot work on this LAN | **yes, structurally** | nothing to do today. Measured 2026-12-22: the box and the Mac hold only `fd93:38df:e5b2:d202::/64`, a ULA, plus a link-local; there is no IPv6 default route on either; the Mac's DHCPv6 reads `Mode: None, State: Inactive` and no RDNSS nameserver reaches its resolver list; and the box drops IPv6 DNS anyway, because its firewall allows port 53 over IPv4 only, so a v6 query to its ULA times out and the client falls back to IPv4, which is still this filter. A ULA is not a path to the internet, so there is no off-LAN resolver to reach. If the ISP ever delegates a prefix, section 6 of `verify-stack.sh` fails loudly, and this row has to be redone: confirm the Home app's custom DNS covers IPv6, or turn IPv6 off there, or do the v6 half of `gateway-dns-redirect.nft` |
 
 Everything else, the iPhone's Safari and apps, the iPad, the Watch, Vanessa's phone, the
 car, the Mac, the IoT, asks the mesh and is filtered.
 
 ## The tailnet path: filtering away from home
 
-Two ways, and they are not the same thing:
+What is true on the Mac today, measured with `tailscale dns status` on 2026-12-22:
 
-- **Tailnet-wide nameserver.** In the Tailscale admin console, add the box's tailnet
-  address (`100.x.y.z`) as a global nameserver and turn on "Override local DNS". Every
-  device in the tailnet then resolves through this house's filter wherever it is, over
-  WireGuard. **This includes the Mac**, which is why it is a decision rather than a default,
-  and it is the one item here that would touch the Mac's configuration, so it is not done.
+- MagicDNS is on and it is the Mac's first resolver: `100.100.100.100` and
+  `fd7a:115c:a1e0::53` on `utun4`.
+- The tailnet has **no nameservers configured** and "Override DNS servers" is off. Tailscale
+  says so itself: "Resolvers (in preference order): (no resolvers configured, system default
+  will be used)".
+- So MagicDNS answers `*.ts.net` itself, through its own `ts.net` split route, and hands every
+  other name to the system default, which is the mesh (`192.168.86.1`).
+
+The Mac's queries therefore **do** reach this house's filter once the mesh points here, and
+MagicDNS is not a bypass. What is missing is the case where the Mac or the phone is on another
+network: then the system default is that network's resolver and nothing is filtered.
+
+Two ways to close that, and they are not the same thing:
+
+- **Tailnet-wide nameserver.** Admin console, DNS, Nameservers, Add nameserver, Custom, this
+  box's tailnet address (`100.x.y.z`), then turn on **Override DNS servers**. Every device in
+  the tailnet then resolves through this house's filter wherever it is, over WireGuard, and
+  Tailscale's documentation says a Tailscale IP needs no subnet routing. Four details worth
+  having before he does it:
+  - **Use the box alone.** Tailscale queries multiple global nameservers in parallel and takes
+    the quickest answer, so a public secondary would sometimes answer unfiltered. Tailscale's
+    own guidance is that a resolver with different answers than the others should be the only
+    one configured.
+  - **The exit node overrides the nameserver.** "When you configure a device to use an exit
+    node, the device also uses the exit node as a DNS resolver for all domains, regardless of
+    configuration of global and restricted nameservers." So the day a Mullvad exit node is
+    switched on for the Mac, DNS goes to Mullvad and not here, unless the box's nameserver is
+    marked **Use with exit node** in the admin console. That is a switch to remember when the
+    egress layer is turned on, and it is why this box as the exit node is the only
+    combination that filters and encrypts with no extra switches.
+  - **If the box is down, the tailnet has no DNS.** That is the same fail-loud choice as the
+    mesh's secondary, and the recovery is two taps in the Tailscale app (turn "Use Tailscale
+    DNS" off) or removing the nameserver in the admin console. It is deliberately not a
+    silent fallback to a public resolver.
+  - **It changes the Mac's DNS too**, which is why it is a decision rather than a default and
+    why it is not done yet.
 - **Per-device, without touching anything else.** iOS and iPadOS accept a DNS
   configuration profile (Apple's `DNSSettings` payload, developer.apple.com/documentation/devicemanagement/dnssettings)
   pointing at this box's DoH endpoint. It applies to the whole device, all apps. The same

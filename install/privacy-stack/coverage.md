@@ -13,7 +13,7 @@ the network's own view of itself rather than a guess.
 | myChevrolet (the car) | `.123` (`mychevrolet.lan`) | asks the mesh | **yes** for its Wi-Fi traffic; it also has its own cellular, which nothing here touches | plain on the LAN | no |
 | Roku Ultra | on the mesh | **hardcoded to a public resolver**, ignores the router's DNS | **no, for its DNS**, but the home-screen ads are still blocked, because the Roku does ask DNS for those names before its own resolver answers | plain | no |
 | Google Nest Wifi mesh | `.1`, the router, DHCP and DNS | *is* the DNS server for everything above; forwards to this box | it is the middleman | plain | n/a |
-| the Mac | `.82` (Ethernet), `.221` (`macbookair.lan`, Wi-Fi) | asks the mesh; Tailscale's MagicDNS is in front of it | **yes**, when MagicDNS defers to the system resolver | plain on the LAN, WireGuard for tailnet names | no |
+| the Mac | `.82` (Ethernet), `.221` (`macbookair.lan`, Wi-Fi) | asks the mesh; Tailscale's MagicDNS sits in front of it and defers to the mesh | **yes**, and measured: the tailnet has no nameservers configured, so MagicDNS hands non-tailnet names to the system default, which is the mesh | plain on the LAN, WireGuard for tailnet names | no |
 | assorted IoT | various | asks the mesh | **yes**, unless the device hardcodes a resolver | plain | no |
 | Hermina itself | the box | asks itself (AdGuard Home → Unbound) | **yes**, and it is the filter | plain on loopback, encrypted upstream | yes (it is the only client that is) |
 
@@ -25,6 +25,11 @@ Two things this table shows that are easy to miss:
   fixed); identifying a phone by address in the filter's log is not.
 - **The Watch is not a client.** It has no DNS of its own worth speaking of; it rides the
   iPhone. Blocking on the iPhone is blocking on the Watch.
+- **No device here has an IPv6 path to the internet.** The LAN carries a ULA prefix
+  (`fd93:38df:e5b2:d202::/64`) and nothing global, the mesh hands out no IPv6 resolver, and
+  the box answers IPv6 DNS not at all, so the IPv6 half of DNS filtering has nothing to do
+  here. The evidence and the tripwire are in `enforcement.md`, row 6, and in section 6 of
+  `verify-stack.sh`.
 
 ## What network-level blocking cannot fix
 
