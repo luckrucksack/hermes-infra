@@ -69,10 +69,13 @@ dns.update({
     # mesh, which is the only thing that knows them.
     "upstream_dns": ["127.0.0.1:5335", f"[/lan/]{MESH_IP}"],
     "upstream_mode": "load_balance",
-    "bootstrap_dns": ["9.9.9.9", "149.112.112.112"],
-    # Fallback is consulted only when unbound itself is unreachable. A house with no DNS at
-    # all is worse than one whose queries go to Quad9 while the resolver is down.
-    "fallback_dns": ["9.9.9.9", "149.112.112.112"],
+    # Unbound, not a public resolver, and never empty: an empty bootstrap_dns is not "none",
+    # AdGuard Home substitutes Cloudflare's 1.1.1.1/1.0.0.1 for it. Only consulted to resolve
+    # upstream hostnames, which are IPs here, so it is inert.
+    "bootstrap_dns": ["127.0.0.1:5335"],
+    # Empty on purpose: a fallback resolver leaks the house's lookups to a public resolver
+    # exactly when the local one is down, which is when nobody is watching. SERVFAIL instead.
+    "fallback_dns": [],
     # 200/s per /24, not the default 20: the mesh is ONE client to this server, so the
     # default bucket throttles the whole household together and starts answering REFUSED.
     "ratelimit": 200,
@@ -83,9 +86,12 @@ dns.update({
     "cache_size": 4194304,
     "cache_ttl_min": 60,
     "cache_optimistic": True,
-    # Unbound validates DNSSEC. Two validators that can disagree turn working lookups into
-    # SERVFAIL for no gain, so this stays off.
-    "dnssec_enabled": False,
+    # ON, to match AdGuardHome.yaml's `enable_dnssec: true` and verify-stack.sh, which fails
+    # the run when this reads false. It is not a second validator: it asks the upstream with
+    # the DNSSEC OK bit set and lets unbound, which holds the trust anchor, be the judge.
+    # This line said False and would have turned the DO bit off on the next use of this tool,
+    # breaking the stack's own verification.
+    "dnssec_enabled": True,
     "edns_cs_enabled": False,
     "disable_ipv6": False,
     "protection_enabled": True,

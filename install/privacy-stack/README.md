@@ -317,4 +317,4 @@ waiting on a certificate and a one-time browser login). The interesting ones:
 | `extra-rules.txt` | the 37 parent domains those lists leave alone, one per line, adblock syntax |
 | `user-rules.yaml` | the same rules as the `user_rules:` block the installer splices into the config |
 | `enforcement.md` | how every client ends up on this resolver, and the bypasses |
-| `provenance-audit.md` | who makes each piece, what it phones home to, the off switches, and the Home app address plan |
+| `provenance-audit.md` | index: who makes each piece, what it phones home to, the off switches, the Home app address plan, and what changed on the box (modules in `audit/`) |

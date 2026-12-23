@@ -51,13 +51,19 @@ dns:
     - id.server
     - hostname.bind
   bogus_nxdomain: []
+  # Unbound on loopback, not a public resolver. An EMPTY list is not "none" here: AdGuard
+  # Home then substitutes its built-in default, Cloudflare's 1.1.1.1 and 1.0.0.1, which is
+  # how the first attempt at this change ended up pointing at a public resolver nobody chose.
+  # The bootstrap is only consulted to resolve upstream *hostnames*, and both upstreams here
+  # are IPs, so this is inert today; it is unbound so that it stays third-party-free if a
+  # DoH/DoT hostname is ever added.
   bootstrap_dns:
-    - 9.9.9.9
-    - 149.112.112.112
+    - 127.0.0.1:5335
   disallowed_clients: []
-  fallback_dns:
-    - 9.9.9.9
-    - 149.112.112.112
+  # Empty on purpose. A fallback resolver hands the whole house's lookups to a public
+  # resolver at exactly the moment the local one is broken, which is when a leak is hardest
+  # to notice. Empty means SERVFAIL instead, which is loud.
+  fallback_dns: []
   ipset: []
   local_ptr_upstreams: []
   upstream_dns:
