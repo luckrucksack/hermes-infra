@@ -8,6 +8,21 @@ erases its own disk.
     ./fetch-assets.sh      # once: pull the seven files the boot needs
     ./serve.sh             # the install session; Ctrl-C ends it
 
+## Retired: 2026-12-23
+
+The install finished and the server is out of service. Measured on 2026-12-23:
+`hermina` has been up since 2026-12-22 03:55 booting from `sda3` (475.9 GB), with
+no dnsmasq and nothing listening on port 8000; the last client request this
+server answered was the box's own, at 03:28 on 22 December; dnsmasq exited on
+SIGTERM at 14:26 PST on 23 December. The served payload (`assets/`, 95 MB) and
+the run state (`run/`) are removed, and the removal returned 94.7 MB as measured
+by `df` before and after.
+
+What stays is the rebuild path: `./fetch-assets.sh` pulls the same seven files
+from Ubuntu and Canonical again, and `./serve.sh` brings the session back. The
+Windows-side helpers in `../seed/` still name `http://192.168.86.82:8000/`, an
+address that no longer answers.
+
 ## What each piece is
 
 | Piece | Served by | Why |
