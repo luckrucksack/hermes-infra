@@ -43,6 +43,7 @@ DST = pathlib.Path(__file__).resolve().parent
 # (source path relative to ~/.hermes, destination path in this repo).
 FLAT = [
     ("SOUL.md", "SOUL.md"),
+    ("doctrine.md", "doctrine.md"),
     ("fleet-rules.md", "fleet-rules.md"),
     ("ARCHITECTURE.md", "ARCHITECTURE.md"),
     ("fleet.yaml", "fleet.yaml"),

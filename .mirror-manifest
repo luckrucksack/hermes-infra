@@ -58,6 +58,8 @@ bin/skill-layer
 bin/stack-update
 bin/timeout
 config/config.yaml
+doctrine.md
+fleet-rules.md
 fleet.yaml
 runbooks/bosgame-b100-provisioning.md
 runbooks/recovery-baseline.md

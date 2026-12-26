@@ -99,7 +99,7 @@ fi
 # Flat files the mirror produces. config.yaml is merged, not overwritten: the
 # installer has just written one, and it carries this machine's paths.
 step "flat files"
-for f in SOUL.md fleet-rules.md fleet.yaml aux-rail-policy.json ARCHITECTURE.md; do
+for f in SOUL.md doctrine.md fleet-rules.md fleet.yaml aux-rail-policy.json ARCHITECTURE.md; do
   run cp -v "$REPO/$f" "$H/$f"
 done
 say "  config/config.yaml -> $H/config.yaml : left for you to diff by hand"

@@ -8,7 +8,7 @@
 > database. Not the design of the system (an architecture document) and not the
 > record of why a choice was made (an ADR, architecture decision record): the live
 > inventory of what exists, where it runs, what version it is, and who updates it.
-> Generated 2026-12-25 16:39 PST on Chriss-MacBook-Air.
+> Generated 2026-12-25 16:40 PST on Chriss-MacBook-Air.
 > Every fact below was read from the running machine, not from memory.
 > Hand-maintained content is limited to what a probe cannot know: the one-line
 > purpose under each bot, and each component's source/updater line.
@@ -18,7 +18,7 @@
 - macOS 27.0.1 on arm64, host `Chriss-MacBook-Air`, user `chriscoon`
 - Hermes Agent **v1.1.1 (2026.9.24)** · stable · local `4f19896848cf`
 - Install: `/Users/chriscoon/.hermes/hermes-agent` (git)
-- Disk: 71Gi used of 108Gi, 8.4Gi available (90%) — read 16:39 PST; free space moves on its own (purgeable), so this is a reading, not a budget
+- Disk: 71Gi used of 108Gi, 8.2Gi available (90%) — read 16:40 PST; free space moves on its own (purgeable), so this is a reading, not a budget
 - **11 bot profiles** (see the roster below)
 
 ## Bot roster
@@ -59,7 +59,7 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 111 · .env keys: 40 · SOUL.md: yes
+- Skills: 112 · .env keys: 40 · SOUL.md: yes
 - Session store: 74M
 - Plugins on: `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
 
@@ -173,7 +173,7 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `ai.hermes.gateway` — running (pid 74663) · last exit 75 (EX_TEMPFAIL by design: the gateway's own restart request, not a fault)
 - `ai.hermes.inline-comments` — running (pid 8785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `ai.hermes.webui` — running (pid 84716)
-- `com.hermes.arch-watch` — running (pid 82499)
+- `com.hermes.arch-watch` — running (pid 83329)
 - `com.hermes.bedit-view` — running (pid 98149)
 - `com.hermes.camofox` — running (pid 9843)
 - `com.hermes.daily-digest` — loaded, last exit 0
@@ -454,7 +454,7 @@ Helpers in `~/.hermes/bin`:
 - Root skills: 114
 - `ai-study-research-and-tutoring`: 107
 - `book-editor`: 108
-- `bosgame-b1`: 111
+- `bosgame-b1`: 112
 - `daily-briefing`: 98
 - `eberron-campaign`: 120
 - `extremophilia-actual-play`: 118
