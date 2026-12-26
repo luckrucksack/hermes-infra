@@ -105,6 +105,33 @@ Full provider research, config shape, Matryoshka pitfall, local server:
   `session_key`, and confirm search returns `strategy: "hybrid"`. Old records stay FTS-only
   by design.
 
+### `strategy: fts` in a response means the embedding call produced no vector
+
+The response cannot say why; the gateway's log can, so read it before touching config:
+
+```bash
+grep -E '\[hybrid-vec\] Embedding search failed|\[embed-failover\]' ~/.hermes/logs/tencentdb-gateway.error.log | tail -5
+grep -c 'Skipping vec write' ~/.hermes/logs/tencentdb-gateway.log   # writes that lost their vector
+~/.hermes/scripts/memory-store-tool.ts coverage                     # exact holes per layer
+```
+
+- `HTTP 429 ... embed_content_free_tier_requests, limit: 1000` is quota, not config:
+  1000 embedding requests per Google project per day, and this fleet runs about
+  1900/day, so recall falls back to keyword-only late in most days. Nothing in the
+  config is wrong when that line appears, and `strategy` is derived from the result
+  sets, so a 429 shows up only as `fts`.
+- The key-failover guard (`scripts/tencentdb-embed-failover.mjs`, loaded via
+  `NODE_OPTIONS=--import` from `start-tencentdb-gateway.sh`) retries on
+  `GEMINI_API_KEY_2` and writes a pid marker into `~/.hermes/run/embed-failover/`; no
+  marker for the live pid means the guard silently failed to load. `canary` probe b
+  checks this and reports the cause instead of "the embedding path did not run".
+- A skipped vector write is permanent: 225 of 1741 L1 records and 944 of 7952 L0
+  conversations carried no vector on 2026-12-24. `memory-store-tool.ts reindex`
+  re-embeds them, but only once embeddings work again.
+- `/health`'s `stores.vectorStore` is `!!getVectorStore()`: it reports that the object
+  was constructed, so it reads true through a total quota outage. Never use it as the
+  health signal for the embedding path.
+
 ## LLM Extraction Provider & Failover
 
 ### LLM failover router (live state 2026-11-10)
@@ -144,7 +171,7 @@ When switching Hermes from one provider to another (e.g., DeepSeek native → Op
 3. `~/.hermes/profiles/ssdi/.env` same
 4. `~/hermes-webui/.env` the WebUI backend spawns profile gateways too and sources ONLY its own repo `.env`, NOT `~/.hermes/.env`; a webui-hosted ttrpg/ssdi session inherits stale provider env from here alone.
 
-Miss any one file and that spawn path keeps billing the old key. Each set has six vars to flip: `TDAI_LLM_{BASE_URL,API_KEY,MODEL}` + `MEMORY_TENCENTDB_LLM_{BASE_URL,API_KEY,MODEL}`. Update `.env` via `patch` in the terminal, the `patch`/`write_file` tools refuse credential stores.
+Miss any one file and that spawn path keeps billing the old key. Each set has six vars to flip: `TDAI_LLM_{BASE_URL,API_KEY,MODEL}` + `MEMORY_TENCENTDB_LLM_{BASE_URL,API_KEY,MODEL}`. The agent's `patch`/`write_file` cannot write any `.env` under a Hermes home: every home is a credential-store directory and `HOME_ENV_FILES=('.env','.op.env')` is in the deny list (`agent/file_safety.py`; message "Write denied: '<path>' is a protected system/credential file."). That deny is core and update-managed, with no approval override (unlike `~/.ssh/config` and the shell rc files). The CLI's own writer is a separate layer: `hermes_cli.config.save_env_value`, gated only by `env_write_refusal` (managed install, managed scope), can write a key such as `MEMORY_TENCENTDB_GATEWAY_PORT` on a non-managed install. Prefer a derivation over a per-profile literal either way: `hermes profile create` clones `.env` verbatim.
 
 **Belt-and-suspenders:** add an explicit `llm:` block to every `tdai-gateway.yaml` precedence is env > yaml > built-in default, so it never beats a stale env, but it stops a spawner with wiped/cached env from falling back to the built-in OpenAI default. Payload + rationale: `references/profile-store-spawn-env.md`.
 
@@ -160,7 +187,19 @@ The gateway bills LLM calls outside the main loop (extraction + embeddings). Ver
 - **Extraction model:** `TDAI_LLM_MODEL` in `.env` current: `openai/gpt-oss-120b`, served by the local router (:8430) which picks the real provider from its live chain (`openrouter/free` → `deepseek-flash`). The model string is a label; the router decides who answers. Keep extraction on the cheapest permanently-free capable tier, never a premium model. Full provider selection: `references/gateway-cost-tuning.md`.
 - **Extraction cadence (defaults):** L1 extraction every 5 turns, L2 persona synthesis every 50 new memories. Stretching L1 cadence (every 10 turns) cuts extraction calls ~half; L0 raw is always retained for exact recall, so freshness loss is bounded. Keep the persona cadence (narrative quality).
 - **Recall caps:** retrieval is capped by item count + char budget; tighten the budget rather than lowering k to preserve precision.
-- **BM25/retrieval language:** default is Chinese (`zh`, jieba): English conversations recall worse and waste repeat searches. Set `en` in the gateway config.
+- **Retrieval language: there is nothing to set on this store, and an earlier
+  note here saying "set `en`" was wrong.** `memory.bm25.language` (default `zh`)
+  is read only to build the encoder the **Tencent Cloud VectorDB** backend uses
+  for its stored sparse vectors. The local `backend=sqlite` store never receives
+  it: `factory.ts` builds the encoder, and only `tcvdb.ts` consumes it, so on
+  this machine the key is inert (verified 2026-12-24 by grepping every
+  `bm25Encoder` use in the package, and by the gateway log reading
+  `Store created: backend=sqlite`). The local keyword half is SQLite FTS5's own
+  `bm25()` over `unicode61` tokens of jieba-pre-segmented text, and jieba's
+  `cutForSearch` passes English through intact, so English recall is not
+  degraded by it. Check the backend before touching this key: on `tcvdb` a
+  switch to `en` also needs every stored sparse vector re-encoded (they are
+  built at upsert).
 - **L0 retention:** `capture.l0l1RetentionDays` disk, not tokens; leave 0 unless disk matters.
 - **Embeddings:** free-tier OpenRouter models (`nvidia/llama-nemotron-embed-vl-1b-v2:free`) or the local server: see Embedding Configuration.
 
@@ -170,8 +209,10 @@ Full detail + 2026-08 price-hike context: `references/gateway-cost-tuning.md`.
 
 - **"Provider configured but not installed" at startup** = missing per-home registration symlink, not an outage; re-link for every home, never inside the hermes-agent checkout.
 - **Config nesting:** `memory.embedding`, never top-level. **EADDRINUSE after full init:** kill the old process first. **Key masking:** use `${ENV_VAR}` expansion.
-- Dormant profile port (:8421/:8422) is normal: profile gateways spawn on demand; never report it as breakage.
+- Dormant profile port is normal: every profile gateway spawns on demand, so between uses its port refuses connections; never report it as breakage.
 - **Profile spawn env** is the parent's, not the profile's: a missing key means silent zero vectors; diagnose with `memory-store-tool coverage`, fix per `references/profile-store-spawn-env.md`.
+- **Offload ingest needs the Gateway bearer token; a missing one is a 401, not an empty result.** The Gateway enforces `server.apiKey` (`tdai-gateway.yaml`), and `_resolve_gateway_api_key()` reads only `os.environ`, which the supervisor exports into the agent it starts. A standalone script, or a shell someone types a command into, has no token: `POST /v2/offload/ingest` answers 401, `grep` finds no session id in `~/.hermes/logs/tencentdb-gateway.log` (the body is never parsed, so nothing session-scoped is logged), and `offload/<session>/` holds `ledger.jsonl` with no `refs/`. Resolve the token from `~/.hermes/.env` as well, and report a refusal as `cannot check` with the HTTP status, never as a failed result. At runtime this is not silent: `on_pre_compress` wraps the ingest in `except Exception` and logs `memory-tencentdb pre-compress digest skipped: <err>` at warning, and the ledger in the summary is written locally regardless, so a 401 costs the digest index and never the recovery guarantee.
+- **The L1 digest is debounced ~30s after the ingest, not synchronous.** The ref appears on `[local-timer] Timer fired: offload-l1:default:<session>` roughly 30s after `pending.jsonl` is appended, writing `offload/<session>/refs/<id>.md` then `entries.jsonl`. A check that waits under ~35s reports a false negative. The context ledger itself is written locally into the summary and needs no Gateway.
 
 Details and transcripts: `references/gateway-lifecycle-and-registration.md`,
 `references/profile-store-spawn-env.md`, `references/gateway-log-patterns.md`.
@@ -200,7 +241,7 @@ Key facts that bite:
 - `POST /v2/conversation/delete` removes L0 + vectors but does **NOT** scrub the append-only `conversations/<date>.jsonl` mirrors: rewrite those files manually.
 - `POST /v2/scenario/write` needs an existing path (no upsert) and content WITHOUT the `-----META-START-----` block; the handler rebuilds META preserving `created`/`heat` (pass `summary` to update it).
 - `POST /v2/core/write` strips the Scene Navigation footer server-side: send the persona body without it.
-- Multi-profile: each profile has its own port + `TDAI_DATA_DIR` (8420 default, ttrpg 8421); a stopped gateway is dormant and its cron never fires (empty `profiles/<name>/cron/executions.db`).
+- Multi-profile: the plugin derives each profile's store and port from the profile itself (`default` keeps `~/.memory-tencentdb/memory-tdai` on 8420; a named profile gets `<root>/<profile>-memory` and the next free port from 8430, recorded in `<store>/.gateway-port`). A port another profile already holds in its record or declares in its `.env` is refused, so a profile cloned from another cannot inherit its way into that profile's memories. `MEMORY_TENCENTDB_GATEWAY_PORT` still wins when it is free. The gateway binds on `TDAI_GATEWAY_PORT` and stores on `TDAI_DATA_DIR` (both in `config.ts`), and the plugin's supervisor exports both, so those beat any config file or launch-command shell. A stopped gateway is dormant and its cron never fires (empty `profiles/<name>/cron/executions.db`).
 - **A dormant port is NOT a fault: never report it as breakage.** Verify by exercising the profile, not by probing its port from another session.
 
 Full endpoint + payload reference, purge workflow, dormant-port rule, and the
@@ -218,15 +259,32 @@ request" sessions plus approval asks; it is redundant because consolidation happ
   discard via `write_approval.discard_pending`.
 - The fork's delete gate is unconditional by design: **never patch it**.
 
-## Maintenance Gap
+## Maintenance: two layers, and the write-time one carries most of it
 
-The gateway's L0→L1→L2→L3 pipeline **extracts** structured memories from
-conversation. It does NOT **maintain** them. There is no recurring sweep for
-deduplication, merging repeated facts, decay of stale entries, or contradiction
-resolution beyond write-time dedup (`enableDedup: true`, `conflictRecallTopK: 5`).
+The gateway's L0→L1→L2→L3 pipeline extracts structured memories from
+conversation and it **does** maintain them at capture: `enableDedup: true` runs a
+batch conflict check on every extraction, recalling the nearest existing records
+(`conflictRecallTopK`, default 5) and asking one LLM call for a decision per new
+memory (store / update / merge / skip). An earlier version of this note called
+that "write-time dedup only" and implied a gap. Measured 2026-12-24, it is the
+primary layer and it works, not a stopgap.
 
-Over months, the same fact gets re-captured in slightly different forms with
-no merge pass.
+- Measured across the gateway log (8 batches, 23 memories judged): 14 merges, 4
+  skips, 5 stores. **78% of what it judged was a duplicate**, so the call earns
+  its keep rather than spinning.
+- Cost, all in the background (`mode=async-bg`, never on the turn path):
+  6.5-36 s per batch (median 19 s), 2.5-5.7k input and up to 1k output tokens,
+  about 11 s of LLM time per hour of running. Negligible.
+- Candidate recall has **no similarity floor**: the store returns the top-K
+  nearest whatever their distance, so the "no candidates, store all" fast path
+  has never fired and the judgment runs on every batch. A floor would skip only
+  the batches where nothing is close, measured at 2 of 8 (25%), and it needs a
+  patch to a vendor package that the Sunday `npm update` rewrites. Not worth it.
+- The retrospective layer is the `memory-dream` pass (merge, supersede,
+  contradiction scan). The gateway's own `memoryCleanup` timer is
+  **deletion**-based (retention on L0/L1 shards, off unless `capture.retentionDays`
+  is set), so leaving it off is correct: it prunes history, it does not
+  consolidate.
 
 ### Temporal facts: evaluated, parked (2026-08)
 

@@ -1,0 +1,95 @@
+{
+  "_comment": [
+    "The agreement map: the tell names doctrine.md's voice section uses, the catalogue",
+    "entries in the ai-writing-tells skill, and the pattern ids prose-lint implements.",
+    "~/.hermes/bin/doctrine-gate asserts all three still agree, in both directions.",
+    "It exists because nothing did: the announced-honesty rule was named in the rail,",
+    "catalogued in the skill and implemented as a regex, and the model drifted to the",
+    "noun-phrase family of the same habit while the checker kept passing it. A name that",
+    "changes in one artifact and not the others is the failure this file is read for.",
+    "rail_phrases are matched inside doctrine.md's 'Voice and reply shape' section only;",
+    "an empty list means the rail does not name that tell, which is allowed (the rail",
+    "names four advert tells and two absolutes; prose-lint also implements the bold-label",
+    "line, catalogued in the skill). Every phrase is a literal substring check.",
+    "It adds a file on purpose: a mapping kept inside any one of the three artifacts would",
+    "agree with itself by construction, so the declaration sits outside all three and the",
+    "gate reads it as the fourth thing that has to match.",
+    "examples must be caught by the pattern and near_misses must not, both run through",
+    "prose-lint's own lint(), which is the coverage half of the test: names can agree",
+    "everywhere while the pattern covers only the old wording. Every example here is taken",
+    "from the catalogue's specimens, and the first run of this test is what caught the",
+    "headline pattern demanding ' : ' and therefore missing the catalogue's own specimen."
+  ],
+  "tells": [
+    {
+      "pattern_id": "em dash",
+      "family": "absolute",
+      "rail_phrases": ["never an em dash"],
+      "skill_phrases": ["Em dashes: never"],
+      "examples": ["The clause held — and the log shows it."],
+      "near_misses": ["The clause held, and the log shows it."]
+    },
+    {
+      "pattern_id": "headline title line",
+      "family": "advert tell",
+      "rail_phrases": ["the headline title that teases instead of stating"],
+      "skill_phrases": ["The headline title line."],
+      "examples": ["**The promised model isn't on your account: the leg works anyway, on a better one**"],
+      "near_misses": [
+        "**What the NVIDIA key gets you, and a defect in the probe**",
+        "**What this holds: the guide, and where it lives** · W10"
+      ]
+    },
+    {
+      "pattern_id": "reversal (not X, it's Y)",
+      "family": "advert tell",
+      "rail_phrases": ["the \"not X, it's Y\" reversal"],
+      "skill_phrases": ["\"Not X, it's Y.\""],
+      "examples": ["It isn't a leg, it's a hang."],
+      "near_misses": ["The file is not in the scratch directory."]
+    },
+    {
+      "pattern_id": "closing aphorism",
+      "family": "advert tell",
+      "rail_phrases": ["the closing aphorism"],
+      "skill_phrases": ["The closing aphorism."],
+      "examples": ["The fix landed and the log is quiet.\nSome things are worth knowing."],
+      "near_misses": ["The log is the record."]
+    },
+    {
+      "pattern_id": "selling comparison",
+      "family": "advert tell",
+      "rail_phrases": ["the selling comparison where a measurement belongs"],
+      "skill_phrases": ["The selling comparison."],
+      "examples": ["A bigger model than the one you were promised."],
+      "near_misses": ["It carries 1M of context and answered in 4 seconds."]
+    },
+    {
+      "pattern_id": "bold-label line",
+      "family": "advert tell",
+      "rail_phrases": [],
+      "skill_phrases": ["No bold-label lists"],
+      "examples": ["- **Status** — the run is clean"],
+      "near_misses": ["The status line is clean."]
+    },
+    {
+      "pattern_id": "announced honesty",
+      "family": "absolute",
+      "rail_phrases": ["no announced honesty in either family"],
+      "skill_phrases": ["Announced honesty:"],
+      "families": ["adverbial and first-person", "noun-phrase"],
+      "examples": [
+        "The honest answer is that it worked.",
+        "The honest part is that nobody checked.",
+        "The ground truth is that the row is missing.",
+        "To be honest, the fix is small.",
+        "Let me level with you: the estimate was thin."
+      ],
+      "near_misses": [
+        "He gave an honest account of the failure.",
+        "The honest answer, once we looked, was no.",
+        "The report is honest about the gap."
+      ]
+    }
+  ]
+}

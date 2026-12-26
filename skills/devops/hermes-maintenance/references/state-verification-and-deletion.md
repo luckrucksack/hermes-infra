@@ -101,37 +101,41 @@ layout facts, scene-block moves between TencentDB stores + scene_index.json
 edits, cron repointing, sweep verification):
 `references/ttrpg-isolation-and-profile-separation.md`
 
-**`fleet.yaml` is an artifact too.** It is the declaration of what the fleet is
-supposed to look like; the machine is what it actually is. When the two disagree,
-decide which side is authoritative BEFORE editing either, and never settle it by
-copying live into the declaration to make a checker go green, that produces a
-document that agrees with the drift and hides the thing the check exists to find.
-Two outcomes are both legitimate: live is right and the declaration is stale
-(declare it), or the live thing is junk and the declaration should not name it
-(delete the live thing instead).
+**`fleet.yaml` is an artifact too, and a small one.** It holds intent only: the jobs
+that must be running and their ports, the profiles that should exist, retired labels,
+and the aux rail pointer. Skills, env keys, model chains and plugin lists are not in it
+and are not read from it, because they have their own owners (`skills-register.json`,
+each profile's `.env` and `config.yaml`). fleet-check reads every fact from its own
+authority and applies rules, so it can find drift a hand-copied declaration would have
+hidden. When the two disagree, decide which side is authoritative BEFORE editing either,
+and never settle it by copying live into the declaration to make a checker go green:
+that produces a document that agrees with the drift and hides the thing the check exists
+to find. Two outcomes are both legitimate: live is right and the intent is stale
+(declare it), or the live thing is junk and the intent should not name it (delete the
+live thing instead).
 
 The catch-up path, in order:
 
-1. `fleet-check` (no flags) to see the findings, then `--only <group>` to work one
-   group at a time (`rail|skills|env|model|plugins|services` plural for services).
-2. Settle every ambiguous item before touching the file: a skill you cannot tell
-   is ours or upstream's, a leftover whose provenance you cannot establish. A guess
-   written into a declaration cannot be told apart from a decision.
+1. `fleet-check` (no flags) for the findings, then `--only <group>` for one group
+   (`profile|skill|service|rail`, plural also accepted).
+2. Settle every ambiguous item before touching anything: a skill you cannot tell is
+   ours or upstream's, a leftover whose provenance you cannot establish. A guess written
+   into a declaration cannot be told apart from a decision.
 3. Prove the junk is junk, then remove it. A `*.bak` beside a live skill may be a
-   symlink to the same canonical target as its twin: `diff -rq` FOLLOWS symlinks,
-   so "identical" describes the shared target and says nothing about two copies.
-   Check `islink`/`readlink`, then note that `skills-links.py --fix` already treats
-   exactly this shape as `stray-bak` and its own action is `unlink`. Let the
-   existing tool's diagnosis be your second opinion.
-4. `fleet-check --adopt` rewrites the declaration from the live machine. It
-   PRESERVES `services`, `tailored` and `aux_rail` from the previous file (they are
-   intent, not observation), so any service that is loaded but undeclared has to be
-   written by hand first, adopt will not invent it. It also refuses to run when
-   `skills-links.py` reports findings, because a tree mid-repair is not a baseline.
-5. Read adopt's delta printout as the proof of scope. It lists every change from the
-   previous declaration, so a delta containing exactly the items you intended is the
-   evidence that nothing else was silently blessed.
-6. Re-run `fleet-check` for 0 findings, and check the header line: declared profiles
-   and services should equal the observed ones.
-7. Env keys are declared as NAMES only. Never write a value, not even masked: the
-   declaration is read by tooling and copied between machines.
+   symlink to the same canonical target as its twin: `diff -rq` FOLLOWS symlinks, so
+   "identical" describes the shared target and says nothing about two copies. Check
+   `islink`/`readlink`; `skills-links.py --fix` already treats exactly this shape as
+   `stray-bak` and its own action is `unlink`.
+4. Make the decision where the fact lives. Services go in `fleet.yaml` under the
+   profile's `services:` (the label, and the port if it answers one). A skill's
+   classification goes in `skills-register.json`: `shared` with its canonical `rel`, or
+   `local[<profile>]` if it belongs to one profile, or `external` with its target.
+   `--propose` prints loaded-but-undeclared jobs and the counts without writing.
+5. There is no `--adopt`, deliberately: it regenerated the declaration from the machine,
+   which is the drift this checker exists to catch. If you want it, you are choosing to
+   bless a drift; write the decision instead.
+6. Re-run `fleet-check` for 0 findings, and check the header: declared profiles and
+   services should equal the observed ones. If you changed the checker itself, run
+   `fleet-drift-test.py` too, so the fail path is still proven.
+7. Env keys are observed from each profile's `.env`, not declared. Never add an env key
+   to `fleet.yaml` to silence a finding: no rule reads one.

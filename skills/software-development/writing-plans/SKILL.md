@@ -61,6 +61,8 @@ Right size:
 [15 lines, 1 file]
 ```
 
+Number the tasks and the steps under them, from 1, one item per line. He comments on a plan by its numbers ("item 3"), and a number he has already seen keeps meaning the same item on the next revision: keep the numbers and append new items at the end. The contract is in the `inline-replies` skill.
+
 ## Plan Document Structure
 
 ### Header (Required)

@@ -493,7 +493,7 @@ weight after tracing the STT code path to faster-whisper, but `config.yaml` had
 `stt.provider: metal` pointing at a wrapper whose `MODEL=` was that exact path,
 and the file came back over the network twelve minutes later. The check order is
 the dispatch config, then that provider's command or module, then `lsof`. The
-the guard now refuses `$HH/models` in `protected()`.
+The guard now refuses `$HH/models` in `protected()`. The full protected set is `$HH/cache/pruned` (the dropped tool results a session's rolling context ledger names as `get it back: <key>`, so a swept archive would break a promise already made to the model), `$HH/installs`, `$HH/backups`, `state.db*`, `.env` and `config.yaml`. `protected()` is consulted at the rung dispatch, so a rung aimed at one of them logs `REFUSED ... protected path` and deletes nothing. Verified 2026-12-25: the guard ran its full ladder, returned 47 MB and logged `SHORT` at 6.21 GiB against an 8 GiB target, and every `$PRUNED` candidate was refused.
 
 The same shape decides an interpreter. A python.org build's user site-packages
 is a separate tree from that build's own `site-packages`, and `which python3`
@@ -559,6 +559,69 @@ Checkpoint every store, not just the main one. The same run returned 86 MB acros
 stores (64 MB of it the main store's log) with no row touched, measured as a `df` pair,
 9.8 to 9.9 GiB free. This is a free rung and it belongs in the ladder ahead of anything
 that deletes data, because it never does.
+
+## A service's own log is the space no sweep can reach
+
+A launchd service's `StandardOutPath` is opened once, at process start. Replace
+that path (a fresh file created at the same name) and the service keeps writing
+to the orphaned inode, while every path-based sweep — the guard's `truncate_log`
+and the `truncate-hermes-logs.sh` cron — truncates a file nobody writes. The
+orphan is invisible to `du`, to a directory listing, and to any size gate on the
+path. Measured 2026-12-24: the TencentDB gateway's log path was recreated on
+2026-12-19 and its node held the old inode, which reached **563 MB in five days**
+(about 113 MB a day) while the live path sat at 1.9 MB. Only closing the fd
+returns the blocks, so the service is restarted: `launchctl kickstart -k
+gui/$UID/<label>` freed it in one call.
+
+The same restart releases everything else a long-lived service is holding open
+after deletion, and that can dwarf the log. Measured the same day: restarting
+the headless browser (camofox) returned **2.3 GB** (a `df` pair, 7.88 -> 10.14
+GiB free) of deleted profile files its process tree had accumulated, none of it
+in any listing and only 30 MB of it the log. **A service restart is the largest
+reclaim on this machine and it costs no data.**
+
+Two traps in measuring it:
+
+- **`lsof -p <pid>` is not a filter.** When the pid cannot be matched, lsof
+  silently lists the whole machine: a first cut of the guard rung read 734 MB
+  for a service holding none. Filter the full `lsof +L1` by pid instead.
+- **The holder is the process tree, not one pid.** The launchd pid is a shell
+  wrapper; the writers are its children, and the browser's profile files are
+  held by its helper processes. Expand to the tree before summing, and dedup by
+  inode — one dead file on two descriptors is one file.
+
+`disk-guard.sh` carries this as rung `restart_orphan_log_holders`: for the two
+services whose stdout is a large always-open file
+(`com.hermes.tencentdb-gateway`, `com.hermes.camofox`), a held total over
+`DISK_GUARD_ORPHAN_HELD_MB` (512) is released by a kickstart, with a
+`DISK_GUARD_ORPHAN_RESTART_S` (6 h) floor so a producer that refills is not
+bounced every tick.
+
+## The session store's real bloat is its search index
+
+`state.db` grows without bound and most of it is not conversation. On the legacy
+inline FTS5 layout the two search indexes each keep a private copy of the
+message text, and the trigram index also covers tool output. Measured
+2026-12-24 on a 1.7 GB store, 89,348 messages: `messages` 579 MB but
+`messages_fts_trigram_data` 575 MB, `messages_fts_trigram_content` 195 MB,
+`messages_fts_content` 195 MB and `messages_fts_data` 86 MB, about **1.5 GB of
+index over 0.58 GB of messages**. `hermes sessions optimize-storage` rebuilds
+them in the compact v23 external-content layout with tool rows dropped from the
+trigram index; after it the index measured 106 + 78 MB. No message changes.
+
+- It refuses while any Hermes process holds `state.db`. `--force` runs it paced
+  under a live gateway (it kept the turn responsive here) and is the right call
+  when stopping every writer is not possible; it is resumable and Ctrl-C safe.
+- It needs free space about equal to the current file (the new index is built
+  before the old is torn down, and VACUUM writes a second copy). `--no-vacuum`
+  needs about 30% but returns nothing to the filesystem.
+- **Under a live holder the final VACUUM is skipped**, so the file grew
+  1,704 -> 1,871 MB with the freed pages on the freelist (measured: 259,417 free
+  pages, 1,013 MB). SQLite reuses those pages, so the store stops growing, but
+  the space is not returned until `hermes sessions optimize` runs with every
+  writer stopped. Say that plainly instead of reporting the file as shrunk.
+- `sessions.auto_prune` decides whether anything ever prunes. Off here, so the
+  store only grows; the upstream default is on at 90 days.
 
 ## Where the depth lives
 

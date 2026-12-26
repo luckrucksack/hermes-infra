@@ -6,18 +6,32 @@ doctrine.md, the generated SOUL.md and BOT.md in the root profile and in each
 profile directory. Exit 0 clean, 1 on any tell, 2 when the gate could not look
 (prose-lint missing, doctrine.md or root SOUL.md unreadable).
 
+It also runs the tell-agreement test. A tell can be named in doctrine.md's voice
+section, catalogued in the ai-writing-tells skill and implemented as a pattern id in
+prose-lint, and nothing proved the three still agreed. That divergence is how the
+announced-honesty rule drifted into the noun-phrase family while the checker kept
+passing it. The map of tell name to pattern id is bin/prose-tells.json, and a mismatch
+names the file and the tell.
+
 CALLED BY: com.hermes.doctrine-gate (launchd, hourly + RunAtLoad, replaced
 com.hermes.fleet-sync). Named in doctrine.md's Voice and reply shape check line.
 """
 from __future__ import annotations
 
 import glob
+import importlib.machinery
+import importlib.util
+import json
 import os
 import subprocess
 import sys
 
 HERMES = os.path.expanduser("~/.hermes")
 LINT = os.path.join(HERMES, "bin", "prose-lint")
+TELLS_MAP = os.path.join(HERMES, "bin", "prose-tells.json")
+SKILL = os.path.join(HERMES, "skills-canonical", "productivity", "ai-writing-tells", "SKILL.md")
+DOCTRINE = os.path.join(HERMES, "doctrine.md")
+VOICE_HEAD = "## Voice and reply shape"
 
 
 def targets() -> list[str]:
@@ -26,6 +40,100 @@ def targets() -> list[str]:
     paths += sorted(glob.glob(os.path.join(HERMES, "profiles", "*", "SOUL.md")))
     paths += sorted(glob.glob(os.path.join(HERMES, "profiles", "*", "BOT.md")))
     return [p for p in paths if os.path.isfile(p)]
+
+
+def voice_section(text: str) -> str:
+    """doctrine.md's voice section, which is where the rail names its tells."""
+    start = text.find(VOICE_HEAD)
+    if start < 0:
+        return ""
+    nxt = text.find("\n## ", start + 1)
+    return text[start:] if nxt < 0 else text[start:nxt]
+
+
+def load_checker():
+    """prose-lint as a module, so its patterns and its lint() can be exercised here."""
+    loader = importlib.machinery.SourceFileLoader("prose_lint_for_gate", LINT)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    if spec is None:
+        raise ImportError(f"no import spec for {LINT}")
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def implemented_patterns(module) -> list[str]:
+    """The pattern ids prose-lint implements, read from the list it declares itself.
+
+    Read from PATTERN_IDS rather than the TELLS table, because the closing aphorism is a
+    positional check outside that table and a pattern the checker fires but nothing lists
+    is exactly the drift this test catches.
+    """
+    ids = getattr(module, "PATTERN_IDS", None)
+    if not ids:
+        raise AttributeError(f"{LINT} declares no PATTERN_IDS list")
+    return list(ids)
+
+
+def agreement_problems() -> tuple[list[str], str | None]:
+    """(problems, cannot-check reason) for the rail, the skill and the checker.
+
+    Every tell in the map must be implemented by prose-lint, every pattern prose-lint
+    implements must be in the map, every rail phrase must sit in doctrine.md's voice
+    section, every catalogue phrase in the skill, and every family name in both. Each tell
+    also carries examples the checker must catch and near misses it must leave alone, which
+    is the coverage half: a name that agrees everywhere still catches nothing if the pattern
+    only covers the old wording. A miss names the file and the tell, because the failure
+    this catches is a name that moved in one artifact and not the others.
+    """
+    for path in (TELLS_MAP, SKILL, DOCTRINE, LINT):
+        if not os.path.isfile(path):
+            return [], f"missing {path}"
+    try:
+        with open(TELLS_MAP, encoding="utf-8") as fh:
+            mapping = json.load(fh)
+        doctrine = open(DOCTRINE, encoding="utf-8").read()
+        skill = open(SKILL, encoding="utf-8").read()
+    except (OSError, ValueError) as exc:
+        return [], f"cannot read the tell map or its targets: {exc}"
+    try:
+        module = load_checker()
+        implemented = implemented_patterns(module)
+    except Exception as exc:  # a checker that cannot be read is not a pass
+        return [], f"cannot import {LINT}: {exc}"
+    rail = voice_section(doctrine)
+    if not rail:
+        return [], f"{os.path.relpath(DOCTRINE, HERMES)} has no {VOICE_HEAD!r} section"
+    rel_map, rel_skill, rel_doc = (os.path.relpath(p, HERMES) for p in (TELLS_MAP, SKILL, DOCTRINE))
+    tells = mapping.get("tells", [])
+    declared = [t.get("pattern_id", "") for t in tells]
+    out: list[str] = []
+    for pid in declared:
+        if pid not in implemented:
+            out.append(f"{pid}: declared in {rel_map}, not implemented by {os.path.relpath(LINT, HERMES)}")
+    for pid in implemented:
+        if pid not in declared:
+            out.append(f"{pid}: implemented by {os.path.relpath(LINT, HERMES)}, not declared in {rel_map}")
+    for tell in tells:
+        pid = tell.get("pattern_id", "?")
+        for phrase in tell.get("rail_phrases", []):
+            if phrase not in rail:
+                out.append(f"{pid}: rail phrase not in {rel_doc}'s voice section: {phrase!r}")
+        for phrase in tell.get("skill_phrases", []):
+            if phrase not in skill:
+                out.append(f"{pid}: catalogue phrase not in {rel_skill}: {phrase!r}")
+        for family in tell.get("families", []):
+            if family not in rail:
+                out.append(f"{pid}: family name {family!r} not in {rel_doc}'s voice section")
+            if family not in skill:
+                out.append(f"{pid}: family name {family!r} not in {rel_skill}")
+        for example in tell.get("examples", []):
+            if pid not in {h[1] for h in module.lint(example)[0]}:
+                out.append(f"{pid}: the checker misses its declared example: {example!r}")
+        for miss in tell.get("near_misses", []):
+            if pid in {h[1] for h in module.lint(miss)[0]}:
+                out.append(f"{pid}: the checker flags a declared near miss: {miss!r}")
+    return out, None
 
 
 def main() -> int:
@@ -51,8 +159,18 @@ def main() -> int:
         print(r.stdout.rstrip())
     if hits:
         print(f"doctrine-gate: FAIL — tells in {hits} of {len(files)} doctrine file(s)")
+    problems, reason = agreement_problems()
+    if reason:
+        print(f"doctrine-gate: cannot check — tell agreement: {reason}")
+        return 2
+    if problems:
+        print("== tell agreement (rail / skill / checker)")
+        for problem in problems:
+            print(f"   {problem}")
+        print(f"doctrine-gate: FAIL — {len(problems)} tell-agreement problem(s)")
+    if hits or problems:
         return 1
-    print(f"doctrine-gate: clean ({len(files)} files)")
+    print(f"doctrine-gate: clean ({len(files)} files, tells agree)")
     return 0
 
 

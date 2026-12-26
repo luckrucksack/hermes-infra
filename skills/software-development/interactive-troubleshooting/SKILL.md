@@ -134,6 +134,58 @@ effort.
 **The tell that you're in the loop:** you can describe what you're about to do
 and it is a rephrase of something already in the log. Stop there.
 
+## Frame Triggers (the layer above the Rule of Three)
+
+The Rule of Three governs one approach. These govern the premise that approaches share,
+which is where long nights are actually lost: three boot doors were built before anyone
+read the list of doors the firmware itself offers.
+
+**T0 · Enumerate what the system says about itself before designing anything.** Its own
+boot list, its own inventory (`lsblk`, `--version`, `systemctl status`), its own logs, its
+own schema. Design from that list, never from the plan. A device that names two bootable
+things cannot boot a third, however correct the third is.
+
+**T1 · Name the mechanism, not the invocation.** Write one line: "make X load Y". If the
+same mechanism line appears twice with different parameters, that mechanism is dead; stop
+varying parameters. This is the Same-Approach Detector with a written line to compare.
+
+**T2 · The same failure signature twice is a constraint, not a bug.** Identical error,
+identical file, identical status code reached by a different route means the route was
+never the variable. Treat the signature as the system stating a rule, then find that rule
+in the system's documentation.
+
+**T3 · A source's answer is not evidence until the source's question agrees.** When an
+answer recommends X, check whether the asker already tried X and reported the same
+failure. A recommendation read without its question is how a disproved fix gets shipped.
+
+**T4 · Validate the instrument before reporting a defect.** A failing test can mean the
+system is broken or that the test measures something else. Before escalating "X is
+broken", prove the probe is in scope and measures what you think. A false defect is
+worse than a missed one: it redirects real work and spends the other party's trust.
+
+**T5 · Two steps with no new fact means the frame is wrong.** Not the parameters. If the
+last two actions produced nothing the earlier ones had not, stop and re-derive from T0.
+
+**Outer limits, deliberately loose.** Same mechanism twice (T1); same signature twice
+(T2); two fact-free steps (T5); a third distinct mechanism inside one strategy kills the
+strategy, not the mechanisms. They sit at the outer edge because inner failures carry
+information: these exist to stop a loop, not to stop work.
+
+## The Second Reader
+
+In a long multi-system night, every loop-break came from a second party reading the first
+party's claim: a workstream catching a recommendation its own source had disproved,
+another measuring what the first had assumed, the user photographing the one screen
+nobody had looked at. The first reader is inside the frame; the second reader's only job
+is to ask whether each claim matches its source.
+
+Use it when being wrong is expensive: multi-system, physical access required,
+irreversible steps, or anything already past two mechanisms. Shape: one party does the
+work; a second party (a workstream, with the artifacts pasted in, since it cannot read the
+first party's chat) answers exactly three questions. Which claims here are unverified?
+Which assumption contradicts something the system itself said? What single test would
+falsify the current hypothesis most cheaply? The second reader never takes over the work.
+
 ## Owner's Standing Protocol (2026-11-03)
 
 Fixed escalation ladder, hard-coded. Do not deviate, do not thrash:
@@ -198,6 +250,8 @@ This skill grows as we discover what works. Add patterns, heuristics, and platfo
 ### Discovered Patterns
 
 <!-- Add entries as: date, pattern, example -->
+- **2026-12-22: A foreign OS onto a machine whose firmware you do not control.** Enumerate the firmware's own boot list first (its Boot tab, `bcdedit /enum firmware`, `efibootmgr`), then design. Firmware boots loaders from a system partition and only from a path it names; a plain FAT32 data partition is never offered, and Windows Boot Manager cannot chainload a Linux EFI loader on every board (0xc000007b through `bootapp`, `bootsector` and a retargeted `{bootmgr}` alike). What worked: the shim and grub at the ESP fallback path `\EFI\BOOT\BOOTX64.EFI`, which the firmware's own existing entry already points at, so no NVRAM write is needed. Related: bcdedit can write an NVRAM entry, but a firmware boot option has to point at a file on a partition, never into the BCD store.
+- **2026-12-22: A config-validation error is not a disk failure.** Subiquity's "autoinstall config did not create needed bootloader partition" is raised before any disk work, so the disk is intact and the fix is one line (`grub_device: true` on the ESP partition, with a filesystem and a `/boot/efi` mount). Read the disk state before assuming damage: the installer's own shell lists it, and that list is the evidence.
 - **2026-11-03: Strict-docs-build failures are almost always link rot after a reorg.** `mkdocs build --strict` (or any lint-as-CI) fails with N warnings that name the exact file:line. Fix the links, not the build: (1) a doc moved into `archive/` keeps root-relative links: prepend `../`; (2) a doc linking to a repo file outside `docs/` (e.g. `../bot/skills/x.md`) can't resolve, use the GitHub blob URL instead of copying the file into docs; (3) pages not listed in nav are INFO, not warnings, leave intentional orphans alone. Verify with the exact same local build command (`mkdocs build --strict`) BEFORE pushing; the CI re-run is then pure confirmation.
 - **2026-10-22: Password/auth credential-source tracing.** When a service prompts for a password but no credential appears configured (no env var, no config file, no settings), trace the priority chain from most runtime-proximal to most abstract: (1) running process environment (`ps eww -p <pid> | tr ' ' '\n' | grep '^VAR='`), (2) process launcher/unit file (launchd plist `EnvironmentVariables`, systemd unit, Dockerfile `ENV`), (3) `.env` or shell profile sourced by the start script, (4) the service's config file declared in docs (settings.json, config.yaml), (5) the service's own source code (the fallback/default logic). Each layer either holds the value, cascades to the next, or defines how the next layer is resolved. The user's webui `.env` sourced `MCP_FOUNDRY_PASSWORD` for MCP tools but NOT `HERMES_WEBUI_PASSWORD` for its own auth (the start.sh sources `.env` via `set -a`; the password could live there but doesn't). The launchd plist and settings.json both lacked it; `api/auth.py` confirmed auth is off when both env var and hash are absent. The diagnostic chain proved the login page was a stale browser state issue, not a configured password that was lost.
 - **2026-07-06: iPhone Mirroring trap.** Using screen sharing to debug a phone app's settings is an anti-pattern. It's a pixel stream with no accessibility tree: you can see but not touch. When the problem is "wrong value in a text field on a phone," the fix is getting the right value to the user through a different channel (clipboard sync, short URL, dictation), not squinting at a screen.

@@ -147,6 +147,14 @@ not remove it).
   *running* process actually uses (`ps aux` shows the `_npx/<hash>` path), delete
   the other hashes. Same for stale `Config/*.bak` credential files, a `.bak` of
   a password file is a stale secret, delete it.
+- **A content-addressed cache does not shrink when you delete a repo dir.**
+  Removing `~/.cache/huggingface/hub/models--<org>--<model>` deletes symlinks only:
+  the weights live in `blobs/`, named by hash and shared between repos, so `du`
+  stays flat (5.1 GB before and after deleting three models). Collect the blobs the
+  kept models still reference (`find <model-dir> -type l -exec readlink -f {} \;`),
+  delete every file under `blobs/` not in that set, and remove the matching
+  `.locks/<repo>` directories. Verify with a `df` pair, an empty name search, and by
+  loading a kept model.
 - **Don't stop at the obvious dir.** App Support, Caches, Preferences, Logs,
   Containers, HTTPStorages, WebKit, Saved State, browser extensions, PATH
   binaries, launchd, cron, config files, ALL are checked. Apps scatter across

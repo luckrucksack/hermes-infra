@@ -63,18 +63,28 @@ ASK (in this order):
 Confirm the API server is actually working:
 
 ```bash
-# Check it's running
-curl -s http://localhost:8642/health
+API_HOST=$(sed -n 's/^API_SERVER_HOST=//p' ~/.hermes/.env | tail -1)
+
+# Check it's running (any HTTP answer means alive)
+~/.hermes/scripts/port-up 8642 && echo "API server listening"
+curl -s --max-time 5 "http://$API_HOST:8642/health"
 
 # Test with the API key the app is using
-curl -s http://localhost:8642/v1/chat/completions \
+curl -s "http://$API_HOST:8642/v1/chat/completions" \
   -H "Authorization: Bearer <API_KEY>" \
   -H "Content-Type: application/json" \
   -d '{"model":"hermes-agent","messages":[{"role":"user","content":"ping"}]}'
 
 # Check what IP:port it's bound to
-lsof -i :8642 | grep LISTEN
+lsof -nP -iTCP:8642 -sTCP:LISTEN
 ```
+
+**Probe the address it bound to, not loopback.** Since 2026-12-21 the API server binds
+`API_SERVER_HOST`, the Tailscale address on this machine, and answers NOTHING on
+127.0.0.1: `curl localhost:8642/health` fails against a perfectly healthy server, so a
+diagnosis that starts there reports "the API server is down" for a machine that is fine.
+`scripts/port-up` asks every address a service may bind, so use it (or `lsof`, which
+shows the real bind) rather than assuming localhost.
 
 If the API server works locally but the remote device can't reach it → **network connectivity issue.**
 
@@ -105,8 +115,10 @@ A) Cloudflare Tunnel (best for persistent public access):
 # Install cloudflared if not present
 brew install cloudflared
 
-# Create a tunnel to expose the API server (run in background)
-cloudflared tunnel --url http://localhost:8642 2>&1
+# Create a tunnel to expose the API server (run in background).
+# Target the bind address, not loopback: API_HOST is from Phase 2.
+API_HOST=$(sed -n 's/^API_SERVER_HOST=//p' ~/.hermes/.env | tail -1)
+cloudflared tunnel --url "http://$API_HOST:8642" 2>&1
 # This gives a public URL like https://xxx.trycloudflare.com
 # Extract the URL from the output — it prints a prominent box with the URL
 ```
@@ -128,7 +140,8 @@ To restart an expired tunnel:
 # Kill the old process
 pkill cloudflared
 # Start a new one in background
-cloudflared tunnel --url http://localhost:8642 2>&1 &
+API_HOST=${API_HOST:-$(sed -n 's/^API_SERVER_HOST=//p' ~/.hermes/.env | tail -1)}
+cloudflared tunnel --url "http://$API_HOST:8642" 2>&1 &
 # Wait 5 seconds for it to initialize, then extract the new URL from logs
 sleep 5
 # The new URL will be in the format https://<random>-words.trycloudflare.com
@@ -139,7 +152,8 @@ sleep 5
 B) ngrok (quick alternative):
 ```bash
 brew install ngrok
-ngrok http 8642
+API_HOST=${API_HOST:-$(sed -n 's/^API_SERVER_HOST=//p' ~/.hermes/.env | tail -1)}
+ngrok http "$API_HOST:8642"
 ```
 
 C) Use an existing gateway platform:
@@ -211,15 +225,39 @@ message text, and names the mode: `jump`, `stall`, `storm`, `rebuild`,
 bug" from the host's logs alone. A receipt that the gateway is healthy is not
 evidence about why the screen stopped drawing.
 
+## Conduit / app client: boards hang, or nothing loads at all
+
+Symptom: Conduit's boards (or the app generally) take minutes to load or never
+load, while notifications still arrive. Check the phone's LINK first, it costs
+one command and it is the whole answer more often than not:
+
+```bash
+tailscale status | grep -i iphone
+tailscale ping --timeout=5s --c 1 <phone-tailscale-ip>
+```
+
+`offline, last seen Nh ago` plus a `no reply` ping is the diagnosis. Conduit
+draws boards over a live socket to the gateway on its Tailscale address (and
+since 2026-12-21 that is the ONLY address the API server binds), so with the
+phone's Tailscale off the app has no path to the host:
+`~/.hermes/conduit-link-status.json` shows `app_seen_at` stale by exactly that
+long, and the mobile connector logs `clients=0[]`. Push notifications still work
+because they take a different road, gateway -> relay (`push.milim.dev`) -> APNs,
+which is what makes a total link failure look like a board bug.
+
+Fix: Tailscale on on the phone (toggle off/on, confirm the same account). No
+host-side action. Only when the link is UP and boards still fail do you reach
+for the app's own Diagnostics trace (the freeze section above).
+
 ## Anti-Patterns: What NOT To Do
 
 1. **DO NOT use iPhone Mirroring + cua-driver to debug an iPhone app's settings.** iPhone Mirroring is a pixel stream with no accessibility tree. Cua-driver can't click on elements inside it. This is a time sink that goes nowhere.
 
 2. **Bad instructions, not bad user input.** If the user follows your directions and it still fails, the URL/value/command you gave them is wrong, not their typing or motor abilities. Test the URL yourself locally before asking them to retype it. If it works for you and fails for them, the problem is the delivery channel (use clipboard sync, URL shortener, or a different approach entirely). Do NOT blame the user's tremor or typing, the failure was your instruction, not their execution.
 
-3. **DO NOT toggle between Host/Endpoint/URL-format settings when the real problem is network connectivity.** If `curl localhost:8642/health` works but the remote device can't reach it, no amount of URL format tweaking will help.
+3. **DO NOT toggle between Host/Endpoint/URL-format settings when the real problem is network connectivity.** If the API server answers on the address it binds (`API_SERVER_HOST:8642`, see Phase 2) but the remote device can't reach it, no amount of URL format tweaking will help.
 
-4. **DO NOT propose solutions without executing them.** "We could try a Cloudflare tunnel" is useless. `cloudflared tunnel --url http://localhost:8642` is useful.
+4. **DO NOT propose solutions without executing them.** "We could try a Cloudflare tunnel" is useless. `cloudflared tunnel --url "http://$API_HOST:8642"` is useful.
 
 5. **DO NOT let a debugging session go 396 messages without a structured plan.** If after 10 turns you're not making progress, create a TODO list, identify what you KNOW vs what you're GUESSING, and methodically eliminate variables.
 

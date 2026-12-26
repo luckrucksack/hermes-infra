@@ -26,7 +26,7 @@ The three-step flow for putting a new model behind a profile:
 1. Create the profile: `hermes profile create <name> --description "..."`
    - ALWAYS use `hermes profile create`, never hand-make the folder. The command scaffolds `config.yaml`, `profile.yaml`, `SOUL.md`, and creates the wrapper alias at `~/.local/bin/<name>`.
    - `--clone` copies the active profile's `config.yaml`, `.env`, `SOUL.md`, and all skills; messaging channels (bot tokens, allowlists) are deliberately left behind so two profiles never fight over one bot token. Use it when the new profile needs working provider credentials: a fresh profile with an empty `.env` has no API key and cannot call a model at all.
-   - **Post-clone, rewrite the memory port before first use.** `--clone` copies the source's `.env`, including `MEMORY_TENCENTDB_GATEWAY_PORT` and `TDAI_DATA_DIR` left alone, the new profile silently reads AND writes the SOURCE profile's memory store. Give it its own (next free port, e.g. `MEMORY_TENCENTDB_GATEWAY_PORT=8422` + `TDAI_DATA_DIR=~/.memory-tencentdb/<name>-memory`, `mkdir -p` the dir) whenever its data must not mix with the source's: medical, legal, or personal case data especially.
+   - **Post-clone, check the memory keys `--clone` copied.** `--clone` copies the source's `.env` verbatim, so the new profile starts holding the source's `MEMORY_TENCENTDB_GATEWAY_PORT` / `TDAI_DATA_DIR`. The plugin now derives a store and a port per profile (verified 2026-12-24: 11 profiles, 11 distinct stores and 11 distinct ports), and an explicit value in `.env` acts as a declaration that is refused when another profile already holds it, so a copied literal is a contradiction that gets believed later. Clear the copied keys with `hermes -p <name> config unset MEMORY_TENCENTDB_GATEWAY_PORT TDAI_DATA_DIR`, and pin them only for data that must never mix (medical, legal, personal case data).
    - **Verify it actually runs** with a one-shot turn: `hermes -p <name> chat -q "In two lines: your role, and your two hardest rules"`. A profile can scaffold perfectly and still fail on credentials or a broken `.env`; a reply that proves it read its own `SOUL.md` is the cheap end-to-end check (~15s).
    - **Do not rename to get a nicer display title.** `hermes profile rename <old> <new>` changes the profile id (directory + wrapper alias) for every profile except `default` it breaks every `-p <name>` reference, script, and cron entry. Friendly titles and avatars are set in the Bot Mode UI.
 2. Set the model: write `config.yaml` inside the profile directory:
@@ -63,6 +63,20 @@ When a profile must be **hermetically isolated** (e.g. a D&D/TTRPG agent with it
 - Filesystem is shared: profiles isolate stores/sessions/cron, not disk. Keep per-profile artifacts in the profile's own `workspace/` if cross-reads must be prevented.
 
 Concrete instance (ttrpg profile, verified 2026-08-05): `references/profile-gateway-isolation.md`.
+
+## Writing a key into a profile's `.env`
+
+The agent's file tools refuse `.env` in any Hermes home: `agent/file_safety.py` treats every `~/.hermes` home as a credential-store directory and `.env` / `.op.env` as credential files, so `write_file` and `patch` are denied on them. No config key disables it (`config_schema.py` has no write-safety key, and `HERMES_WRITE_SAFE_ROOT` only narrows writes and is checked after the credential deny). That is the guard working, not a bug to patch around.
+
+The supported door is the CLI, and it accepts any valid name, registered or not:
+
+```bash
+hermes config set KEY VALUE            # writes KEY into ~/.hermes/.env
+hermes -p <name> config set KEY VALUE  # writes it into that profile's .env
+hermes config unset KEY                # removes it
+```
+
+Verified 2026-12-24: an unregistered probe key landed in `.env` and not in `config.yaml`, the per-profile form landed in `profiles/ssdi/.env`, both `unset` calls restored the files byte-identical, and the writer publishes the value to the running process rather than waiting for a restart.
 
 ## Bot Mode: making a profile a first-class Bot
 

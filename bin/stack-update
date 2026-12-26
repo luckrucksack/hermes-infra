@@ -13,7 +13,10 @@
 #   PROVE the service still answers, and put it back the way it was if it does not.
 #
 # USAGE
-#   stack-update                 # check only, change nothing (default)
+#   stack-update                 # check versions, then reconnect. NOT READ-ONLY: a check
+#                                # run still restarts a stale process (:9119, :8787) and
+#                                # kickstarts a dead port, so it can restart a service
+#                                # Chris is using. It installs and updates nothing.
 #   stack-update --apply         # update, verify, reconnect, roll back on failure
 #   stack-update --apply --only hermes,brew
 #   stack-update --json          # machine-readable result on stdout
@@ -89,7 +92,14 @@ stage() { log "▸ $*"; }
 # name <TAB> current <TAB> latest <TAB> status <TAB> detail
 rec() { printf '%s\t%s\t%s\t%s\t%s\n' "$1" "${2:--}" "${3:--}" "$4" "${5:-}" >>"$RESULTS"; }
 wanted() { [ -z "$ONLY" ] && return 0; case ",$ONLY," in *",$1,"*) return 0 ;; esac; return 1; }
-port_up() { curl -s -o /dev/null -m 3 "http://127.0.0.1:$1/" 2>/dev/null; }
+# Is the port answering? The rule lives in one place, scripts/port-up, because this
+# question had four copies and each asked it of 127.0.0.1 only, while the gateway binds
+# API_SERVER_HOST (a Tailscale address since 2026-12-21) and answers nothing on loopback.
+# The cost of the false reading was not a red line: the services sweep kickstarts what it
+# reads as dead, so every run handed a healthy :8642 to post-update-land (a gateway
+# restart under whatever session was running) and then failed the sweep with
+# `still dead: :8642`.
+port_up() { "$H/scripts/port-up" "$1" 3; }
 
 # One instance at a time; a dead owner's lock is cleared at once (a killed run must
 # not silence every future one).

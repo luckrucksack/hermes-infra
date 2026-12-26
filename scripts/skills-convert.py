@@ -52,10 +52,10 @@ MERGES = {
 # Skills whose files belong to another owner (the ttrpg repo, via com.hermes.doctrine-links).
 # Never linked by skills-links: the repo is their single source of truth.
 LOCAL = {
-    "ttrpg": ["ttrpg-prep", "ttrpg-ai-gm", "ttrpg-narrator", "ttrpg-dialogue-craft",
+    "ttrpg": ["ttrpg-prep", "ttrpg-ai-gm", "ttrpg-voice",
               "ttrpg-campaign-tools", "ttrpg-npc-dossiers", "ttrpg-world-engine",
-              "ttrpg-prohibitions", "ttrpg-foundry-bridge", "ttrpg-screen-ops",
-              "ttrpg-voice-directive", "foundry-vtt-gm-operations", "ttrpg-owner-directives"],
+              "ttrpg-foundry-bridge", "ttrpg-screen-ops",
+              "foundry-vtt-gm-operations", "ttrpg-owner-directives"],
 }
 EXTERNAL = {"cua-driver": str(Path.home() / ".cua-driver" / "skills" / "cua-driver")}
 JUNK = {".DS_Store"}
@@ -155,7 +155,8 @@ def main() -> int:
                  "~/.hermes/skills-canonical, symlinked into every profile that holds them; `local` "
                  "skills belong to named profiles and are never linked or copied; `external` skills "
                  "live outside the fleet and every profile must resolve to the same target. "
-                 "Presence per profile is declared separately in ~/.hermes/fleet.yaml. "
+                 "Presence is not declared here or in fleet.yaml: fleet-check reads the tree and "
+                 "the links and reports any skill on disk that no entry classifies. "
                  "Owner of this file: ~/.hermes/scripts/skills-links.py"),
         "canonical_root": str(CANONICAL),
         "shared": shared,

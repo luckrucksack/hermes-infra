@@ -40,9 +40,15 @@ machine-written every time, so the target is zero rather than a rate. Quoted spa
 blanked first, so a specimen or a quotation keeps its dash.
 
 The announced-honesty check flags the hedge that prefaces a point with a claim about
-the speaker: "to be honest", "I'll be frank with you", "let me level with you". The
-claim carries nothing the sentence does not, and asking for credit for straight talk
-is the opposite of giving it.
+the speaker. It catches two families. The adverbial and first-person shapes ("to be
+honest", "I'll be frank with you", "let me level with you") were the first version.
+The noun-phrase shapes ("the honest answer is", "the honest part is", "the ground
+truth is") were added after that version missed them: the rule named the "to be
+honest" wording, the model produced the noun-phrase variant instead, and the check
+passed it, which is a rule performed rather than followed. A ban written as a fixed
+list of strings teaches the shape to avoid and not the family, so the family is what
+gets matched. Either way the claim carries nothing the sentence does not, and asking
+for credit for straight talk is the opposite of giving it.
 
 A line marked with the cross mark (✗) is a specimen inside the ai-writing-tells
 catalogue: the tell is the subject of the line, not the writer's own prose, so it is
@@ -56,7 +62,13 @@ TELLS = [
      re.compile(r"—"),
      "the owner's rule: no em dashes, ever; a comma, colon, parenthesis or full stop does the job"),
     ("headline title line",
-     re.compile(r"^\*\*.+(\s[—–-]\s|\s:\s).+\*\*"),
+     # A title line is a bold span that is the whole line, and the separator needs a space
+     # after it. The space before the colon is optional, because the advert rhythm writes
+     # "your account: the leg works", and requiring " : " meant the catalogue's own headline
+     # specimen was never caught. The agreement test in doctrine-gate found that: it runs the
+     # declared specimens through this table. Anchoring at the line end keeps a bolded
+     # statement inside prose (the skill's own "**Target: 0 in chat replies...**" line) out.
+     re.compile(r"^\*\*.+(\s[—–-]\s|\s?:\s).+\*\*\s*$"),
      "the title line states what the reply holds; no em-dash reversal or colon reveal"),
     ("reversal (not X, it's Y)",
      re.compile(
@@ -98,12 +110,25 @@ TELLS = [
          # "let me level with you", "I'll level with you"
          r"|\b(?:let\s+me|i(?:'ll|\s+will))\s+level\s+with\s+you\b"
          # a bare opener: "Honestly, ..." or "Frankly, ..."
-         r"|(?:^|[.;:!?]\s+)(?:honestly|frankly|truthfully)\b",
+         r"|(?:^|[.;:!?]\s+)(?:honestly|frankly|truthfully)\b"
+         # the noun-phrase family, which the first version of this list missed:
+         # "the honest answer is", "the honest part is", "the plain truth is"
+         r"|\bthe\s+(?:honest|plain|simple|real|uncomfortable)\s+"
+         r"(?:answer|truth|part|bit|version|note)\s+is\b"
+         # "the ground truth is", "the truth of it is"
+         r"|\bthe\s+ground\s+truth\s+is\b|\bthe\s+truth\s+of\s+it\s+is\b",
          re.I),
      "say the thing; the reply shows whether it is honest, and the claim only signals that it might not be"),
 ]
 
 BOLD_LABEL_OK = re.compile(r"^\*\*[^*]+\*\*\s*·")   # the reply title line itself
+# The pattern ids this checker implements, in one place, so the tell-agreement test in
+# doctrine-gate can compare them against the rail and the catalogue. The closing aphorism
+# is positional rather than lexical, so it is not a TELLS entry and would otherwise go
+# unlisted: a pattern the checker fires and the map does not declare is the same drift the
+# test exists to catch.
+APHORISM_LABEL = "closing aphorism"
+PATTERN_IDS = tuple(label for label, _rx, _why in TELLS) + (APHORISM_LABEL,)
 # The closing aphorism is positional, not lexical. Matching its words anywhere
 # cried wolf on ordinary prose ("one limit is worth knowing" in a heading), so
 # the tell is gated on position: the last prose line of the reply, and short.
@@ -131,8 +156,19 @@ TRACK_REF = re.compile(r"\bT\d+\s*(?:·\s*)?[A-ZÀ-Þ][^—–\n]{0,60}?[—–]
 
 
 def scrubbed(line):
-    """The line with quoted spans and track citations blanked, so matching reads the reply's own words."""
-    return QUOTED.sub(" ", TRACK_REF.sub(" ", line))
+    """The line with quoted spans and track citations blanked, so matching reads the reply's own words.
+
+    A line carrying an odd number of double quotes has an open quotation on it,
+    and the remainder of that line is inside the quotation. Without this, a
+    quoted phrase list that wraps mid-quote leaks its tail as if it were the
+    writer's own prose: the catalogue line naming "I'll be frank with you" across
+    a line break reported itself as an announced-honesty hit. Same rule the
+    continuation-line handling below applies, applied to the opening line.
+    """
+    out = QUOTED.sub(" ", TRACK_REF.sub(" ", line))
+    if out.count('"') % 2:
+        out = out[: out.rfind('"')]
+    return out
 
 
 def quoted_lines(text):
@@ -174,7 +210,11 @@ def lint(text):
             if n in wrapped:
                 continue
             line = raw.strip()
-            if label == "bold-label line" and BOLD_LABEL_OK.search(line):
+            if label in ("bold-label line", "headline title line") and BOLD_LABEL_OK.search(line):
+                # The fleet's own title form, `**what it holds** · <id>`, is the one bold
+                # line that is supposed to be there. It is exempt from both bold tells,
+                # including the headline check, since a colon inside a stated title is not
+                # the colon reveal the tell is about.
                 continue
             if rx.search(scrubbed(line)):
                 hits.append((n, label, line, why))
@@ -188,7 +228,7 @@ def lint(text):
         n, raw = plines[-1]
         line = raw.strip()
         if len(re.findall(r"[\w'’-]+", line)) <= APHORISM_MAX_WORDS and APHORISM.search(line):
-            hits.append((n, "closing aphorism", line,
+            hits.append((n, APHORISM_LABEL, line,
                          "a lesson goes in a labelled TEACHABLE MOMENT, never as a closing flourish"))
     return sorted(hits, key=lambda h: (h[0], h[1])), short
 

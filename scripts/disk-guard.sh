@@ -1069,9 +1069,90 @@ fi
 
 # --------------------------------------------------------------- ladder ------
 # Class A: nothing here costs anything to rebuild.
+
+# A launchd service's StandardOutPath is opened once, at process start. If that
+# path is ever replaced — a fresh file created at the same name — the service
+# keeps writing to the orphaned inode, and every path-based sweep (this guard's
+# own truncate_log) then truncates a file nobody writes. Measured 2026-12-24: the
+# TencentDB gateway's log path was recreated on 2026-12-19 and its node held the
+# old inode, which grew to 563 MB over five days, about 113 MB a day, while the
+# live path sat at 1.9 MB and stayed under every size gate. Only closing the fd
+# returns the blocks, so the service is restarted. The allowlist is deliberate
+# and short: a kickstart is safe and idempotent for these two, and they are the
+# only services here whose stdout is a large, always-open file.
+ORPHAN_LOG_SERVICES=${DISK_GUARD_ORPHAN_LOG_SERVICES:-"com.hermes.tencentdb-gateway com.hermes.camofox"}
+# The mark. Measured 2026-12-24: the TencentDB gateway's log orphan reached
+# 563 MB in five days, and the headless browser's process tree was holding
+# 2.3 GB of deleted profile files (measured as a df pair across its restart,
+# 7.88 -> 10.14 GiB free) while no directory listing showed any of it. Below
+# this the restart is not worth a browser's state; above it, the space is real.
+ORPHAN_HELD_MB=${DISK_GUARD_ORPHAN_HELD_MB:-512}
+# Restarting the same service more than once per window is churn, not reclaim:
+# a service that holds the blocks again a minute later is a producer to fix, not
+# a service to bounce every tick.
+ORPHAN_RESTART_S=${DISK_GUARD_ORPHAN_RESTART_S:-21600}
+
+# The launchd pid is the shell wrapper; the writers are its children. Expanding
+# to the whole tree is what lets the rung see the browser's profile files, which
+# no single pid owns.
+service_tree() {
+    local root="$1" all p
+    all="$root"
+    while :; do
+        p=$(ps -Ao pid=,ppid= 2>/dev/null | awk -v set="$all" '
+            BEGIN { n = split(set, a, " "); for (i = 1; i <= n; i++) m[a[i]] = 1 }
+            ($2 in m) && !($1 in m) { print $1 }')
+        [ -n "$p" ] || break
+        all="$all $(printf '%s' "$p" | tr '\n' ' ')"
+    done
+    printf '%s' "$all"
+}
+
+restart_orphan_log_holders() {
+    local label pid tree held before after last now
+    for label in $ORPHAN_LOG_SERVICES; do
+        pid=$(launchctl list "$label" 2>/dev/null | sed -n 's/.*"PID" = \([0-9]*\).*/\1/p')
+        [ -n "${pid:-}" ] || continue
+        tree=$(service_tree "$pid")
+        # Deduped by inode: one dead file on two descriptors is one file. lsof is
+        # filtered by the pid set rather than run as `lsof -p`, because `-p` with
+        # an unmatched pid silently lists the whole machine — a first cut of this
+        # rung read 734 MB for a service holding none.
+        held=$(lsof +L1 2>/dev/null | awk -v set="$tree" '
+            BEGIN { n = split(set, a, " "); for (i = 1; i <= n; i++) m[a[i]] = 1 }
+            ($2 in m) && $7 + 0 > 1048576 && !seen[$8]++ { t += $7 }
+            END { print t + 0 }')
+        [ "${held:-0}" -gt $(( ORPHAN_HELD_MB * 1048576 )) ] || continue
+        if [ "$DRY" = "1" ]; then
+            printf '%s\tDRYRUN\t%s holds %.1f MB in deleted-but-open files\trestart would release it\n' \
+                "$(ts)" "$label" "$(awk -v k="$held" 'BEGIN{print k/1048576}')" >>"$LOG"
+            continue
+        fi
+        now=$(date +%s)
+        last=$(state_get "orphan_restart_$label"); last=${last:-0}
+        if [ "$last" -gt 0 ] && [ $(( now - last )) -lt "$ORPHAN_RESTART_S" ]; then
+            printf '%s\tHELD\t%s holds %.1f MB in deleted files\trestarted %ss ago; it will not be bounced again inside %ss\n' \
+                "$(ts)" "$label" "$(awk -v k="$held" 'BEGIN{print k/1048576}')" \
+                "$(( now - last ))" "$ORPHAN_RESTART_S" >>"$LOG"
+            continue
+        fi
+        before=$(free_kb)
+        launchctl kickstart -k "gui/$(id -u)/$label" >/dev/null 2>&1
+        sleep 3
+        after=$(free_kb)
+        state_set "orphan_restart_$label" "$now"
+        ACTED=1
+        FREED_TOTAL=$(( FREED_TOTAL + (after - before) ))
+        printf '%s\tRESTARTED\t%s released deleted-but-open files\tdisk free %s -> %s KB\tchange %+d MB\theld %.1f MB in %s\n' \
+            "$(ts)" "$label" "$before" "$after" "$(( (after - before) / 1024 ))" \
+            "$(awk -v k="$held" 'BEGIN{print k/1048576}')" "$label" >>"$LOG"
+    done
+}
+
 light_pass() {
     orphaned_mounts
     deleted_open
+    restart_orphan_log_holders
 }
 
 # Class B: package and build caches. A re-download, not a rebuild.

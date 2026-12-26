@@ -58,8 +58,7 @@ BOT_NOTES = {
                "(gateway, webui, dashboard, memory store, LLM router, camofox, searxng) "
                "and the fleet-wide cron roster.",
     "daily-briefing": "Calls Chris every morning at 07:00 Pacific with a spoken briefing "
-                      "built from Calendar, agent conversations, Gemini and Messages. "
-                      "Honesty rules run as automated pre-speech checks.",
+                      "built from Calendar, agent conversations, Gemini and Messages.",
     "extremophilia": "Delta Green GM, original campaign. Foundry VTT is the state layer; "
                      "engine.json is the canonical ledger.",
     "extremophilia-actual-play": "Delta Green GM, the live play bot for the Extremophilia campaign. "
@@ -80,14 +79,21 @@ SERVICE_HINTS = {
     8787: "webui — Hermex, reachable from the iPhone over Tailscale",
     9119: "dashboard — xterm PTY chat served from `hermes_cli/web_dist` (the "
           "Webapp bundle is NOT served here) — Chris's daily chat surface",
-    8420: "memory store gateway (default profile)",
-    8421: "memory store gateway (ttrpg)",
-    8422: "memory store gateway (ssdi)",
     8430: "LLM router — 3-deep chain for memory extraction",
     9377: "camofox stealth browser",
     8080: "searxng self-hosted search",
     30000: "Foundry VTT (ttrpg)",
 }
+
+# The per-profile memory gateways are deliberately NOT in SERVICE_HINTS. Their ports
+# are assigned per profile and recorded by the plugin beside each store, so they are
+# read (probe_memory_stores) rather than listed. Three literals sat here for months and
+# went wrong the moment every profile got its own store: the doc printed three
+# gateways for eleven profiles, and a reader would have taken three for the whole
+# memory layer.
+MEMORY_ROOT = Path(os.path.expanduser(
+    os.environ.get("MEMORY_TENCENTDB_ROOT") or "~/.memory-tencentdb"))
+MEMORY_PORT_RECORD = ".gateway-port"
 
 
 def run(cmd: list[str] | str, timeout: int = 15) -> str | None:
@@ -101,10 +107,56 @@ def run(cmd: list[str] | str, timeout: int = 15) -> str | None:
         return None
 
 
+_PROBE_HOSTS: list[str] | None = None
+
+
+def probe_hosts() -> list[str]:
+    """Addresses a service may be bound to, from the one place that owns the rule.
+
+    The gateway binds `API_SERVER_HOST`, a Tailscale address, and answers nothing on
+    127.0.0.1, so a loopback-only probe wrote a healthy service into this doc as
+    `down`. Four files each carried their own copy of that wrong assumption
+    (2026-12-23, found by sweeping for it); it now lives in `scripts/port-up`, and this
+    asks that script rather than reading `.env` a fifth time.
+
+    A helper that cannot be read must not read as ten dead services and must not stop
+    the doc being written at all, so the port list falls back to loopback alone and the
+    degradation is named in the doc's own "Probes that could not read" section.
+    """
+    global _PROBE_HOSTS
+    if _PROBE_HOSTS is not None:
+        return _PROBE_HOSTS
+    hosts: list[str] = []
+    try:
+        r = subprocess.run([str(HERMES / "scripts" / "port-up"), "--hosts"],
+                           capture_output=True, text=True, timeout=15)
+        if r.returncode == 0:
+            hosts = r.stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        hosts = []
+    if not hosts:
+        UNREAD.append("service ports — scripts/port-up could not be read, so every port "
+                      "below was probed on loopback alone: a service bound elsewhere reads "
+                      "`down` here while it is healthy")
+        hosts = ["127.0.0.1"]
+    _PROBE_HOSTS = hosts
+    return hosts
+
+
 def port_up(port: int) -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.settimeout(0.6)
-        return s.connect_ex(("127.0.0.1", port)) == 0
+    for host in probe_hosts():
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.settimeout(0.6)
+            try:
+                if s.connect_ex((host, port)) == 0:
+                    return True
+            except OSError as exc:
+                # A socket error on one address says nothing about the next, so
+                # try it; record the failure for the doc's unread report rather
+                # than dropping it.
+                unread(f"port probe {host}:{port}", exc)
+                continue
+    return False
 
 
 # Lookups that could not be read. The doc renders these instead of leaving a value
@@ -113,6 +165,16 @@ def port_up(port: int) -> bool:
 # runs this generator with 2>&1, so a line written to stderr is merged into the
 # summary it greps and then dropped — stderr here is no record at all.
 UNREAD: list[str] = []
+
+# A launchd exit status belongs to the PREVIOUS instance of a job, so a running job can
+# carry a nonzero one beside a live pid. Two of those values are deliberate restarts, and
+# a reader who does not know reads a healthy service as a fault: -15 is stack-update's
+# staleness restart (a SIGTERM by design) and 75 is the gateway's own restart request
+# (GATEWAY_SERVICE_RESTART_EXIT_CODE, EX_TEMPFAIL, in hermes_cli/gateway.py).
+EXIT_NOTES = {
+    "-15": " (SIGTERM by design: a staleness restart, not a fault)",
+    "75": " (EX_TEMPFAIL by design: the gateway's own restart request, not a fault)",
+}
 
 
 def unread(what: str, exc: BaseException) -> None:
@@ -480,6 +542,50 @@ def probe_plugin_check_receipt() -> dict | None:
     return best
 
 
+def _memory_store_profile(dirname: str) -> str | None:
+    """The profile a store directory belongs to, by the plugin's own naming rule:
+    `memory-tdai` for the root profile, `<profile>-memory` for every other. Any other
+    directory is not a store and is skipped."""
+    if dirname == "memory-tdai":
+        return "default"
+    if dirname.endswith("-memory"):
+        return dirname[: -len("-memory")]
+    return None
+
+
+def probe_memory_stores() -> list[dict]:
+    """One entry per profile's memory gateway, read from the store directories and each
+    store's own port record.
+
+    The plugin writes `<store>/.gateway-port` beside the store it names and treats that
+    file as the profile's own fact, ahead of any configured port. Reading it is what
+    keeps this section right when a profile is added or a port moves: the launchd
+    labels name only the gateways that happen to be running, which is the mistake this
+    replaces. A store with no record yet is a profile whose gateway has never started,
+    reported as port None rather than omitted.
+    """
+    if not MEMORY_ROOT.is_dir():
+        unread("memory store root", FileNotFoundError(f"{MEMORY_ROOT} is not a directory"))
+        return []
+    out = []
+    for d in sorted(MEMORY_ROOT.iterdir()):
+        if not d.is_dir() or d.name.startswith("."):
+            continue
+        profile = _memory_store_profile(d.name)
+        if profile is None:
+            continue
+        port = None
+        try:
+            port = int((d / MEMORY_PORT_RECORD).read_text(encoding="utf-8").strip())
+            if not 1 <= port <= 65535:
+                port = None
+        except (OSError, ValueError):
+            port = None
+        out.append({"profile": profile, "store": d.name, "path": str(d),
+                    "port": port, "up": bool(port) and port_up(port)})
+    return sorted(out, key=lambda m: (m["profile"] != "default", m["profile"]))
+
+
 def probe_services() -> list[dict]:
     out = []
     for port, hint in sorted(SERVICE_HINTS.items()):
@@ -768,20 +874,46 @@ def render(state: dict) -> str:
 
     a("## Services")
     a("")
-    a("Probed live at generation time. `down` is not automatically a fault — several are")
-    a("spawned on demand (the ttrpg and ssdi memory stores start when their profile runs).")
+    a("Probed live at generation time. `down` is not automatically a fault: several are")
+    a("spawned on demand. The per-profile memory gateways have their own section below.")
     a("")
     for svc in state["services"]:
         a(f"- **:{svc['port']}** — {'UP' if svc['up'] else 'down'} — {svc['role']}")
     a("")
+    stores = state.get("memory_stores") or []
+    if stores:
+        n_up = sum(1 for m in stores if m["up"])
+        a(f"### Memory stores — {len(stores)} profiles, one gateway and one store each")
+        a("")
+        a("Read from the store directories under `~/.memory-tencentdb` and each store's own")
+        a("`.gateway-port` record: the file the memory plugin writes beside the store it")
+        a("names and treats as that profile's own fact, ahead of any configured port. A new")
+        a("profile or a moved port shows up here with no edit, which is why the ports are")
+        a("not listed above.")
+        a("")
+        a(f"{n_up} of {len(stores)} up right now.")
+        a("")
+        for m in stores:
+            if m["port"]:
+                a(f"- `{m['profile']}` — `{m['store']}` — **:{m['port']}** "
+                  f"{'UP' if m['up'] else 'down'}")
+            else:
+                a(f"- `{m['profile']}` — `{m['store']}` — no port recorded yet: this "
+                  f"profile's gateway has never started")
+        a("")
     if state["launchd"]:
         a("Launchd jobs matching the stack (running pid, or last exit status):")
         a("")
         for j in state["launchd"]:
+            status = (j.get("status") or "").strip()
+            note = EXIT_NOTES.get(status, "")
             if j.get("pid"):
-                a(f"- `{j['label']}` — running (pid {j['pid']})")
+                # A running job carries its previous instance's exit status. Print it only
+                # when it needs explaining, so a deliberate restart is not read as a fault.
+                tail = f" · last exit {status}{note}" if note or status not in ("", "0") else ""
+                a(f"- `{j['label']}` — running (pid {j['pid']}){tail}")
             else:
-                a(f"- `{j['label']}` — loaded, last exit {j.get('status') or '?'}")
+                a(f"- `{j['label']}` — loaded, last exit {status or '?'}{note}")
         unloaded = [f["label"] for f in state.get("launchd_files") or [] if not f["loaded"]]
         if unloaded:
             a(f"- **installed but not loaded:** {', '.join('`'+u+'`' for u in unloaded)}"
@@ -1046,6 +1178,10 @@ def render(state: dict) -> str:
     a("  `~/.hermes/run/stack-update/state.json`, which this file reads for latest-known.")
     a("- Every profile carries a copy, and each `SOUL.md` carries a pointer to it, so any")
     a("  bot can find it without being told.")
+    a("- The memory layer is read from the plugin's own records, not from launchd: the store")
+    a("  directories under `~/.memory-tencentdb` and each store's `.gateway-port` file. A")
+    a("  twelfth profile appears in that section with no edit here, and a port that moves")
+    a("  follows its record.")
     a("- If a probe fails, that line reads `unavailable` and the run still succeeds — the")
     a("  gap stays visible instead of silently freezing old values in place.")
     a("")
@@ -1068,6 +1204,11 @@ def render_digest(state: dict) -> str:
     down = [f":{x['port']}" for x in state["services"] if not x["up"]]
     names = ", ".join(b["name"] for b in state["profiles"])
     extra = []
+    mem = state.get("memory_stores") or []
+    if mem:
+        mem_up = [m for m in mem if m["up"]]
+        extra.append(f"Memory gateways: {len(mem_up)} of {len(mem)} up"
+                     + (f" ({' '.join(':' + str(m['port']) for m in mem_up)})" if mem_up else ""))
     if state.get("clients"):
         extra.append("- Desktop clients: " + ", ".join(
             f"{c['name']} {c.get('version') or '?'}" for c in state["clients"]))
@@ -1316,6 +1457,14 @@ def diff_state(new: dict, path: Path) -> list[str]:
     for x in new["services"]:
         if x["port"] in old_svc and old_svc[x["port"]] != x["up"]:
             out.append(f"port {x['port']}: {'up' if old_svc[x['port']] else 'down'} -> {'up' if x['up'] else 'down'}")
+    old_mem = {m["profile"]: (m["store"], m["port"]) for m in (old.get("memory_stores") or [])}
+    new_mem = {m["profile"]: (m["store"], m["port"]) for m in new["memory_stores"]}
+    for prof in sorted(set(old_mem) | set(new_mem)):
+        if old_mem.get(prof) != new_mem.get(prof):
+            o, n = old_mem.get(prof), new_mem.get(prof)
+            out.append(f"memory store {prof}: "
+                       f"{f'{o[0]} :{o[1]}' if o else 'absent'} -> "
+                       f"{f'{n[0]} :{n[1]}' if n else 'absent'}")
     old_fo = ((old.get("bespoke") or {}).get("embed_failover") or {}).get("loaded")
     new_fo = ((new.get("bespoke") or {}).get("embed_failover") or {}).get("loaded")
     if old_fo is not None and old_fo != new_fo:
@@ -1381,6 +1530,7 @@ def main() -> int:
         "system": probe_system(),
         "profiles": bots,
         "services": probe_services(),
+        "memory_stores": probe_memory_stores(),
         "launchd": probe_launchd(),
         "launchd_files": probe_launchd_files(),
         "cron": probe_cron_all(),

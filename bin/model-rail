@@ -84,7 +84,9 @@ def main() -> int:
         print(f"model-rail: {len(findings)} off-pin model id(s) — the pin is {CANON}")
         for path, key, value in findings:
             print(f"  {rel(path)}: {key} = {value}")
-        print("Fix the rail first (fleet.yaml), then the live configs, or the next sync re-applies it.")
+        print("Fix the rail first (aux-rail-policy.json for aux slots, each profile's "
+              "config.yaml for the main model), then the live configs, or the next sync "
+              "re-applies it.")
         return 1
 
     print(f"model-rail: pin holds — {seen} model id(s) across {len(targets)} file(s), all {CANON}")

@@ -63,6 +63,28 @@ cannot be opened by path.
 The UI is therefore the door, and it works because the app is signed in and the
 AX tree exposes the whole thread, not just the viewport.
 
+## When the app has no window: the browser page
+
+The app is not always running, and it has no window more often than not. The
+second door is `~/.hermes/bin/gemini-page`: it opens
+`https://gemini.google.com` in Safari, waits up to a minute for a Gemini
+window, and reads the **current conversation** from the accessibility tree of
+the web page (`AXWebArea`, then `AXStaticText`/`AXHeading`/`AXTextArea` in page
+order). It writes a transcript under `~/.hermes/transcripts/<date>/` and prints
+the path.
+
+It needs a Safari session signed in to Google. Signed out, the page shows a
+Sign in button and the tool exits 2 saying exactly that, which is the honest
+answer and not a failure. It reads the thread on screen and nothing else: the
+sidebar's other conversation titles are not in the tree, so there is no way to
+list or pick a thread from here. Blocks carry no speaker labels either, because
+the web AX tree does not mark who wrote what.
+
+Reading a cookie store is not an alternative: TCC blocks Chrome's, Firefox's
+and Safari's for every caller, and Apple events to both browsers return `-1743`.
+The AX tree is the route in both cases. Verified 2026-12-22 with a signed-in
+Safari: exit 0, 52 blocks, full thread text.
+
 ## Pitfalls that cost time
 
 - **Phantom windows.** `list_windows` shows extra `Gemini` windows (minichat

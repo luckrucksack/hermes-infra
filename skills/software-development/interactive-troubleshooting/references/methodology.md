@@ -27,9 +27,9 @@ The agent's primary failure mode in OBSERVE is **premature theory formation.** T
 **Discipline:** Collect ALL observations before forming ANY theories.
 
 **The IS/IS-NOT technique** (from Kepner-Tregoe):
-- IS: "The API server responds on localhost:8642"
+- IS: "The API server responds from the Mac, on the address it binds (`API_SERVER_HOST:8642`, not loopback)"
 - IS-NOT: "The API server does NOT respond from the iPhone at 192.168.86.82:8642"
-- The boundary between IS and IS-NOT is where the problem lives: "The difference is network reachability between localhost and LAN."
+- The boundary between IS and IS-NOT is where the problem lives: "The difference is network reachability between the Mac and the LAN."
 
 ### ORIENT: The assumption-destruction phase
 

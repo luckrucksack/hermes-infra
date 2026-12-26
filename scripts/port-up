@@ -1,0 +1,77 @@
+#!/bin/bash
+# port-up — is this port answering, on every address its service may bind?
+#
+#   port-up <port> [timeout-seconds]   exit 0 = up, 1 = down, 2 = could not look
+#   port-up --hosts                    print the addresses probed, space separated
+#
+# WHY THIS EXISTS
+#   One wrong assumption had four copies. `bin/post-update-check`,
+#   `scripts/post-update-land.sh`, `scripts/gen-architecture.py` and
+#   `bin/stack-update` each probed 127.0.0.1 for a service that binds somewhere else.
+#   Since 2026-12-21 the API server (:8642, the gateway) honours API_SERVER_HOST, the
+#   Tailscale address on this machine, and answers nothing on loopback — so a
+#   loopback-only probe reported a healthy gateway as DOWN. Measured 2026-12-23:
+#   `curl 127.0.0.1:8642` answers 000, `curl 100.116.128.73:8642` answers 404. The
+#   false reading cost three things in one day: a spurious gateway restart (the
+#   services sweep kickstarts what it reads as dead, and post-update-land then
+#   restarts the gateway under whatever session is running), a spurious
+#   `still dead: :8642` that failed the weekly stack-update job, and `:8642 down`
+#   written into the generated architecture doc.
+#
+#   Four copies means a fifth appears, so the rule lives here once and every caller
+#   asks this script instead of deciding for itself.
+#
+# WHAT IT DECIDES
+#   The address list is computed, not hardcoded: loopback, then whatever API_SERVER_HOST
+#   says, then every other address this machine actually holds. A listener on ANY local
+#   address is a live service, so the answer must not depend on which .env the caller
+#   inherited: under a profile, HERMES_HOME points at the profile and its .env carries no
+#   API_SERVER_HOST, which collapsed this list to loopback and read the healthy :8642 as
+#   down again (measured 2026-12-23). A wildcard or `localhost` is dropped because loopback
+#   already covers it. Today :8642 is the only listener on this machine that is not on
+#   127.0.0.1 or the wildcard (measured: `lsof -nP -iTCP -sTCP:LISTEN`), and the next
+#   service to move will not be :8642.
+#
+#   Any HTTP answer proves the listener is alive: 401, 404 and 302 all count. Only a
+#   refused or timed-out connection reads as down.
+#
+# CALLED BY: bin/stack-update, bin/post-update-check, scripts/post-update-land.sh and
+#   scripts/gen-architecture.py (via `--hosts`). Named in those files' own comments.
+set -u
+
+H="${HERMES_HOME:-$HOME/.hermes}"
+mode="${1:-}"
+
+host_list() {
+    local seen=" " api h
+    add_host() {
+        case "$1" in ""|0.0.0.0|::|::1|localhost) return 0 ;; esac
+        case "$seen" in *" $1 "*) return 0 ;; esac
+        seen="$seen$1 "
+        printf '%s\n' "$1"
+    }
+    add_host 127.0.0.1
+    api=$(sed -n 's/^API_SERVER_HOST=//p' "$H/.env" 2>/dev/null | tail -1 | tr -d '"'"'"' ')
+    add_host "$api"
+    if command -v ifconfig >/dev/null 2>&1; then
+        for h in $(ifconfig 2>/dev/null | sed -n 's/.*inet \([0-9][0-9.]*\) .*/\1/p'); do
+            add_host "$h"
+        done
+    fi
+}
+
+case "$mode" in
+    -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --hosts)   host_list; printf '\n'; exit 0 ;;
+esac
+
+port="${1:-}"; to="${2:-3}"
+case "$port" in ''|*[!0-9]*) echo "usage: port-up <port> [timeout-seconds] | port-up --hosts" >&2; exit 2 ;; esac
+case "$to"   in ''|*[!0-9]*) echo "port-up: bad timeout '$to'" >&2; exit 2 ;; esac
+command -v curl >/dev/null 2>&1 || { echo "port-up: cannot look, curl is not on PATH" >&2; exit 2; }
+
+for h in $(host_list); do
+    code=$(curl -s -o /dev/null -m "$to" -w '%{http_code}' "http://$h:$port/" 2>/dev/null)
+    [ -n "$code" ] && [ "$code" != "000" ] && exit 0
+done
+exit 1

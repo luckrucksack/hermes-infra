@@ -48,7 +48,8 @@ significantly more. Levers below cut both.
 ## Profile isolation pattern
 
 Each Hermes profile runs its own gateway on its own port with its own data
-dir (default 8420, ttrpg 8421). A profile's gateway config is NOT under the
+dir (the default profile on 8420; each named profile on the port in its store's
+`.gateway-port` record). A profile's gateway config is NOT under the
 profile dir, locate it via `TDAI_GATEWAY_CONFIG` in that profile's `.env`.
 A profile whose gateway isn't running is dormant (its memory cron never
 fires, empty `profiles/<name>/cron/executions.db` is the diagnostic).

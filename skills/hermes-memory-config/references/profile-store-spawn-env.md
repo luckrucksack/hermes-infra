@@ -2,8 +2,10 @@
 
 ## Profile stores: the spawn env is the parent's, not the profile's (verified 2026-09-25)
 
-Only the DEFAULT store is launchd-supervised. A profile store (ttrpg :8421, ssdi :8422)
-is spawned ON DEMAND by the plugin's `GatewaySupervisor`, which does
+Only the DEFAULT store is launchd-supervised. A profile store (every named profile has
+one: `<root>/<profile>-memory`, with its port in that store's `.gateway-port` record,
+the default's being `<root>/memory-tdai` on 8420) is spawned ON DEMAND by the plugin's
+`GatewaySupervisor`, which does
 `env = os.environ.copy()` it passes the *Hermes process's* environment and adds only
 port/host. It does NOT read the profile `.env`.
 

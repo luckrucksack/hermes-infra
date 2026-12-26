@@ -36,7 +36,7 @@ vs. manual execution:
 
 The real delegation surface on this machine is the workstream, not the subagent: 100 workstreams against 3 `delegate_task` calls ever (measured 2026-12-20, `~/.hermes/state.db` `async_delegations`). The two-stage review above is for the code-plan path and has never run here. For everything else, quality comes from two artifacts: the brief and the report.
 
-**A child's world is only what the brief gives it.** No SOUL.md, no fleet-rules (`skip_context_files=True` in `agent/subagents/spawn.py`); AGENTS.md reaches it only when it resolves a workspace path. A rule that must bind delegated work has to sit in the brief or in the target repo's AGENTS.md, because nowhere else is read.
+**A child's world is only what the brief gives it.** No SOUL.md, no doctrine rail (`skip_context_files=True` in `agent/subagents/spawn.py`); AGENTS.md reaches it only when it resolves a workspace path. A rule that must bind delegated work has to sit in the brief or in the target repo's AGENTS.md, because nowhere else is read.
 
 **The brief carries five things.** Omitting any of them is the defect, not the child:
 

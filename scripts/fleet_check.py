@@ -1,38 +1,57 @@
 #!/usr/bin/env python3
-"""fleet-check — the fleet's declared shape, diffed against the live machine.
+"""fleet-check — the fleet's intent, diffed against the live machine.
 
 WHY THIS EXISTS
-    ~/.hermes/ARCHITECTURE.md records what IS. Nothing recorded what SHOULD BE, so
-    every drift question ("does this bot still have the skills it needs?", "is this
-    profile still on the documented model chain?", "did a plugin quietly turn itself
-    on?") cost a reading pass and a judgment call. A one-person fleet cannot scale
-    remembering. This makes the answer a diff.
+    fleet.yaml used to be a copy of the machine: every profile's skill list, env
+    keys, model chain and plugin list were typed into it, and every copy was a
+    place for the two to disagree. fleet-check read that copy and could only
+    report drift where the copying drifted — a skill that was on disk and absent
+    from the copy was a finding, but a skill that was on disk and absent from the
+    REGISTER was invisible, because the register was never the thing compared.
 
-WHAT IT READS
-    ~/.hermes/fleet.yaml        the declaration (hand-editable, machine-writable)
-    gen-architecture.py probes  the same skill/env/port primitives the CMDB uses
-    hermes config / config.yaml the effective per-profile configuration
-    launchctl list              which declared agents are loaded
+    This version reads each fact from its own authority and applies rules to it.
+    fleet.yaml holds only what no file can answer: which jobs must be running and
+    on which port, which profiles exist on purpose, and the exceptions.
 
-RULES
-    - A declared object that differs from the live one is drift.
-    - A live object that is not declared at all is ALSO drift (never a skip):
-      an unclassified profile, skill, env key, plugin or service is a finding.
-    - A skill whose name exists in two profiles with different content is drift
-      unless the profile declares it `tailored:` with a reason.
-    - A check that cannot run is exit 2, never a zero. An instrument that cannot
-      measure must not report a measurement.
+WHAT IT READS, EACH FACT FROM ITS OWN AUTHORITY
+    <profile>/skills/ + skills-canonical   the skills tree and the shared links
+    skills-register.json                   shared/local/external classification
+    skills-canonical/.links-state.json     holders recorded at the last reconcile
+    <profile>/.env                        the env keys (observed, not declared)
+    <profile>/config.yaml                  model chain and plugins (observed)
+    launchctl list                         the running jobs
+    fleet.yaml                             the intent
+
+RULES (apply, never equality)
+    profiles   a declared profile with no directory, or a directory with no block,
+               or a directory under profiles/ that is not a profile at all
+    skills     a skill on disk that no register entry classifies
+               a shared skill with no copy in canonical/, or not linked as a
+               symlink into the profiles that hold it
+               a profile that held a shared skill at the last reconcile and no
+               longer does, naming the path and the register line
+               a skill loaded twice under one name in one profile
+    services   a declared job not running, a retired job running, a running
+               com.hermes/ai.hermes job that is neither in the intent nor retired
+    rail       each aux slot against aux-rail-policy.json (as before)
+
+    Nothing here compares the machine to a snapshot of the machine. The only
+    snapshot is the register and the reconcile record, both of which are
+    declarations, not observations; a tool that repairs them (skills-links --fix)
+    writes them from the tree, and it is the only thing that may.
 
 EXIT
-    0  no findings
-    1  findings (the count is in the summary line)
-    2  the tool itself could not run (no YAML loader, probes missing, bad file)
+    0  clean
+    1  findings
+    2  the tool itself could not run (no YAML loader, missing probe, bad file).
+       A checker that cannot read the declaration reports nothing, not zero.
 
 USAGE
-    fleet-check              check, print findings, exit 0/1
-    fleet-check --quiet      summary line only
-    fleet-check --adopt      rewrite fleet.yaml from the live machine, print the delta
-    fleet-check --only rail  one group only (rail, skills, env, model, plugins, services)
+    fleet-check                  check, print findings, exit 0/1
+    fleet-check --quiet          summary line only
+    fleet-check --only skill     one group only (profile, skill, service, rail)
+    fleet-check --propose        print the service diff and the counts; writes nothing
+    fleet-check --decl PATH      read a different declaration (audit/tooling)
 
 CALLED BY
     ~/.hermes/scripts/arch-watch.sh — event-driven from launchd WatchPaths, no timer.
@@ -41,14 +60,12 @@ from __future__ import annotations
 
 import argparse
 import ast
-import hashlib
 import importlib.util
 import json
 import os
 import re
 import subprocess
 import sys
-from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -57,81 +74,12 @@ HERMES = HOME / ".hermes"
 DECL = HERMES / "fleet.yaml"
 PROBE = HERMES / "scripts" / "gen-architecture.py"
 RAIL_POLICY = HERMES / "aux-rail-policy.json"
+REGISTER = HERMES / "skills-register.json"
+RECONCILE = HERMES / "skills-canonical" / ".links-state.json"
 SKILL_UTILS = HERMES / "hermes-agent" / "agent" / "skill_utils.py"
+CANONICAL = HERMES / "skills-canonical"
 
-# Only used when the checkout is not on this machine. The loader's own set wins.
-_FALLBACK_EXCLUDED = frozenset({
-    ".git", ".github", ".hub", ".archive", ".curator_backups", ".locks", ".hermes-dist",
-    ".venv", "venv", "node_modules", "site-packages", "__pycache__",
-    ".tox", ".nox", ".pytest_cache", ".mypy_cache", ".ruff_cache",
-})
-
-
-def excluded_skill_dirs() -> frozenset[str]:
-    """Directory names the skill loader never descends into, read from the loader itself.
-
-    A second hard-coded copy is how a checker drifts from the thing it checks: the loader
-    starts pruning a directory, the checker keeps counting what is inside it, and the count
-    becomes drift nobody can act on. `.archive/` and `.hub/` hold real SKILL.md trees — a
-    copy of every skill that was ever replaced — so walking them invented 25 phantom forks
-    and 330 phantom copies on 2026-12-12.
-
-    Parsed rather than imported: importing agent.skill_utils would pull the agent package
-    into a script that has to run on a bare interpreter. If the constant is there but cannot
-    be read, that is a tool failure (exit 2), not a reason to fall back quietly — a silent
-    stale exclusion set is the same lie as a check that passes while broken.
-    """
-    try:
-        src = SKILL_UTILS.read_text(encoding="utf-8")
-    except OSError:
-        return _FALLBACK_EXCLUDED
-    try:
-        tree = ast.parse(src)
-    except SyntaxError as exc:
-        die(f"cannot parse {SKILL_UTILS}: {exc}")
-    # Module-level literals, so a member like DIST_SWAP_DIR can be resolved instead of
-    # failing the read. Only plain string/tuple constants are collected; anything else is
-    # left out and caught below if the set actually needs it.
-    env: dict[str, object] = {}
-    unresolved: dict[str, str] = {}
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-            try:
-                env[node.targets[0].id] = ast.literal_eval(node.value)
-            except (ValueError, TypeError, SyntaxError) as exc:
-                unresolved[node.targets[0].id] = f"{type(exc).__name__}: {exc}"
-                continue
-    for node in tree.body:
-        if not isinstance(node, ast.Assign):
-            continue
-        if not any(getattr(t, "id", None) == "EXCLUDED_SKILL_DIRS" for t in node.targets):
-            continue
-        val = node.value
-        if isinstance(val, ast.Call) and val.args:  # frozenset((...)) / set([...])
-            val = val.args[0]
-        elts = getattr(val, "elts", None)
-        if elts is None:
-            die(f"EXCLUDED_SKILL_DIRS in {SKILL_UTILS} is not a collection literal")
-        out: set[str] = set()
-        for e in elts:
-            if isinstance(e, ast.Name):
-                if e.id not in env:
-                    why = unresolved.get(e.id)
-                    die(f"EXCLUDED_SKILL_DIRS in {SKILL_UTILS} names {e.id}, which is "
-                        + (f"a module-level name this checker could not resolve ({why})"
-                           if why else
-                           "not a module-level literal this checker can resolve"))
-                out.add(str(env[e.id]))
-                continue
-            try:
-                out.add(str(ast.literal_eval(e)))
-            except (ValueError, TypeError):
-                die(f"EXCLUDED_SKILL_DIRS in {SKILL_UTILS} has an entry that is not a literal")
-        return frozenset(out)
-    die(f"EXCLUDED_SKILL_DIRS not found in {SKILL_UTILS} — the loader moved it, "
-        "and a checker guessing at the exclusion set is worse than one that stops")
-
-GROUPS = ("rail", "skills", "env", "model", "plugins", "services")
+GROUPS = ("profile", "skill", "service", "rail")
 
 
 def die(msg: str) -> "NoReturn":  # type: ignore[valid-type]
@@ -171,12 +119,73 @@ def load_probe():
 
 # ---------------------------------------------------------------- observation
 
+def excluded_skill_dirs() -> frozenset[str]:
+    """Directory names the skill loader never descends into, read from the loader itself.
+
+    A second hard-coded copy is how a checker drifts from the thing it checks. If the
+    constant cannot be read, that is a tool failure (exit 2), not a reason to fall back
+    quietly — a silent stale exclusion set is the same lie as a check that passes while
+    broken. `.archive/` and `.hub/` hold real SKILL.md trees, so walking them invented
+    phantom forks before.
+    """
+    try:
+        src = SKILL_UTILS.read_text(encoding="utf-8")
+    except OSError:
+        return frozenset({".git", ".github", ".hub", ".archive", ".curator_backups", ".locks",
+                          ".hermes-dist", ".venv", "venv", "node_modules", "site-packages",
+                          "__pycache__", ".tox", ".nox", ".pytest_cache", ".mypy_cache",
+                          ".ruff_cache"})
+    try:
+        tree = ast.parse(src)
+    except SyntaxError as exc:
+        die(f"cannot parse {SKILL_UTILS}: {exc}")
+    env: dict[str, object] = {}
+    unresolved: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            try:
+                env[node.targets[0].id] = ast.literal_eval(node.value)
+            except (ValueError, TypeError, SyntaxError) as exc:
+                unresolved[node.targets[0].id] = f"{type(exc).__name__}: {exc}"
+                continue
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        if not any(getattr(t, "id", None) == "EXCLUDED_SKILL_DIRS" for t in node.targets):
+            continue
+        val = node.value
+        if isinstance(val, ast.Call) and val.args:  # frozenset((...)) / set([...])
+            val = val.args[0]
+        elts = getattr(val, "elts", None)
+        if elts is None:
+            die(f"EXCLUDED_SKILL_DIRS in {SKILL_UTILS} is not a collection literal")
+        out: set[str] = set()
+        for e in elts:
+            if isinstance(e, ast.Name):
+                if e.id not in env:
+                    why = unresolved.get(e.id)
+                    die(f"EXCLUDED_SKILL_DIRS in {SKILL_UTILS} names {e.id}, which is "
+                        + (f"a module-level name this checker could not resolve ({why})" if why
+                           else "not a module-level literal this checker can resolve"))
+                out.add(str(env[e.id]))
+                continue
+            try:
+                out.add(str(ast.literal_eval(e)))
+            except (ValueError, TypeError):
+                die(f"EXCLUDED_SKILL_DIRS in {SKILL_UTILS} has an entry that is not a literal")
+        return frozenset(out)
+    die(f"EXCLUDED_SKILL_DIRS not found in {SKILL_UTILS} — the loader moved it, "
+        "and a checker guessing at the exclusion set is worse than one that stops")
+
+
+EXCLUDED_SKILL_DIRS = excluded_skill_dirs()
+
+
 def profile_roots() -> dict[str, Path]:
     """Every directory that is actually a profile, plus the root profile.
 
-    A profile is a directory that carries a config.yaml or a SOUL.md. A directory
-    under profiles/ that carries neither is junk on disk, not a bot — it is
-    reported as a stray, never adopted into the declaration.
+    A profile is a directory carrying a config.yaml or a SOUL.md. A directory under
+    profiles/ that carries neither is junk on disk, reported as a stray, never adopted.
     """
     out: dict[str, Path] = {}
     if (HERMES / "config.yaml").is_file():
@@ -192,10 +201,9 @@ def profile_roots() -> dict[str, Path]:
 def stray_dirs() -> list[Path]:
     """Directories under profiles/ that are not profiles.
 
-    Dot-directories are excluded: `.deleted` is Hermes's own tombstone store for
-    profiles that were removed, so it is expected state, not drift. A check that
-    reports a known-owned directory on every run trains you to ignore its output,
-    which is how a real finding gets missed.
+    Dot-directories are excluded: `.deleted` is Hermes's own tombstone store for removed
+    profiles, so it is expected state, not drift. A check that reports a known-owned
+    directory every run trains you to ignore its output.
     """
     pdir = HERMES / "profiles"
     if not pdir.is_dir():
@@ -205,61 +213,28 @@ def stray_dirs() -> list[Path]:
             and not ((d / "config.yaml").is_file() or (d / "SOUL.md").is_file())]
 
 
-def tree_hash(root: Path) -> str:
-    h = hashlib.sha256()
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-        dirnames.sort()
-        for fn in sorted(filenames):
-            p = Path(dirpath) / fn
-            rel = p.relative_to(root).as_posix()
-            h.update(rel.encode())
-            h.update(b"\0")
-            try:
-                if p.stat().st_size <= 4 * 1024 * 1024:
-                    h.update(p.read_bytes())
-                else:
-                    h.update(str(p.stat().st_size).encode())
-            except OSError:
-                h.update(b"<unreadable>")
-            h.update(b"\0")
-    return h.hexdigest()[:12]
+def skill_index(root: Path) -> dict[str, list[Path]]:
+    """skill name -> every path the loader would index for it, deduped by real path.
 
-
-# The Hermes loader never indexes these (agent/skill_utils.EXCLUDED_SKILL_DIRS). A copy inside one
-# is inert: counting it as a second copy invented forks between .archive/ and the live tree.
-# Read from the loader rather than restated: a literal here drifts the moment the loader gains a
-# directory, and that drift is silent — the count just stops describing the thing it names.
-EXCLUDED_SKILL_DIRS = excluded_skill_dirs()
-
-
-def skill_index(root: Path) -> dict[str, str]:
-    """name -> content hash, for every skill the loader would actually index.
-
-    followlinks=True because a shared skill is a symlink into ~/.hermes/skills-canonical
-    (skills-links.py); realpath-deduped because two paths to one skill are one skill.
+    Two paths to one real directory are one skill (a symlink and its target). Two
+    different directories with the same name are a duplicate and stay two paths.
     """
-    out: dict[str, str] = {}
+    out: dict[str, list[Path]] = {}
+    seen_real: set[str] = set()
     sroot = root / "skills"
     if not sroot.is_dir():
         return out
-    seen_real: set[str] = set()
     for dirpath, dirnames, filenames in os.walk(sroot, followlinks=True):
         dirnames[:] = [d for d in dirnames if d not in EXCLUDED_SKILL_DIRS]
         if "SKILL.md" in filenames:
             d = Path(dirpath)
             real = os.path.realpath(d)
-            if real in seen_real:  # duplicate name inside one profile
-                out[d.name] = "DUP:" + out.get(d.name, real)
+            if real in seen_real:
                 dirnames[:] = []
                 continue
             seen_real.add(real)
-            name = d.name
-            if name in out:  # duplicate name inside one profile
-                out[name] = "DUP:" + out[name]
-                dirnames[:] = []
-                continue
-            out[name] = tree_hash(d)
-            dirnames[:] = []  # do not descend into a skill
+            out.setdefault(d.name, []).append(d)
+            dirnames[:] = []  # a skill is not a category
     return out
 
 
@@ -309,6 +284,44 @@ def launchd_labels() -> set[str]:
     return labels
 
 
+def skill_path(prof: str, rel: str) -> Path:
+    """Where a shared skill's copy lives in a profile: the profile's skills tree + the canonical rel."""
+    root = (HERMES / "skills") if prof == "default" else (HERMES / "profiles" / prof / "skills")
+    return root / rel
+
+
+def register_line(skill: str) -> str:
+    """The line in skills-register.json that classifies a skill, for a finding that says where to look."""
+    try:
+        text = REGISTER.read_text(encoding="utf-8")
+    except OSError:
+        return "skills-register.json"
+    for i, line in enumerate(text.splitlines(), 1):
+        if re.match(r'^\s*"%s"\s*:' % re.escape(skill), line):
+            return f"skills-register.json:{i}"
+    return "skills-register.json"
+
+
+def load_register() -> dict:
+    if not REGISTER.is_file():
+        die(f"no skills register at {REGISTER} — run skills-links.py --convert once")
+    try:
+        return json.loads(REGISTER.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        die(f"skills register unreadable: {type(exc).__name__}: {exc}")
+
+
+def load_reconcile() -> dict:
+    """The holders recorded at the last reconcile. A declaration, not an observation:
+    skills-links.py writes it, and only its --fix path writes it from the tree."""
+    if not RECONCILE.is_file():
+        return {}
+    try:
+        return json.loads(RECONCILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 # --------------------------------------------------------------------- checks
 
 class Finding:
@@ -323,111 +336,89 @@ class Finding:
 
 
 def check(decl: dict, obs: dict[str, dict], roots: dict[str, Path], labels: set[str],
-          probe, yaml) -> list[Finding]:
+          probe, yaml, reg: dict, state: dict) -> list[Finding]:
     f: list[Finding] = []
     dprof = decl.get("profiles") or {}
 
-    # profiles: declared must exist, observed must be declared, stray dirs are junk
+    # ---- profiles: the intent names the profiles that should exist
     for name in dprof:
         if name not in roots:
-            f.append(Finding("profile missing", name, "directory", "declared but not on disk"))
+            f.append(Finding("profile missing", name, "directory", "declared, not on disk"))
     for name in roots:
         if name not in dprof:
             f.append(Finding("profile undeclared", name, str(roots[name]), "not in fleet.yaml"))
     for d in stray_dirs():
         f.append(Finding("stray dir", "-", str(d), "under profiles/, is not a profile (no config.yaml or SOUL.md)"))
 
-    # skills: presence, undeclared, forks
+    # ---- skills: every skill on disk must be classified somewhere
+    shared = reg.get("shared") or {}
+    external = reg.get("external") or {}
+    local = reg.get("local") or {}
     for name, prof in sorted(obs.items()):
         if name not in dprof:
             continue
-        declared = set(dprof[name].get("skills") or [])
-        live = prof["skills"]
-        for s in sorted(declared - set(live)):
-            f.append(Finding("skill missing", name, s, "declared, not on disk"))
-        for s in sorted(set(live) - declared):
-            f.append(Finding("skill undeclared", name, s, "on disk, not declared"))
-        for s, h in live.items():
-            if h.startswith("DUP:"):
-                f.append(Finding("skill duplicate", name, s, "two directories with the same skill name"))
-
-    # forks: one name, more than one content hash across profiles
-    holders: dict[str, list[str]] = {}
-    for name in sorted(obs):
-        if name not in dprof:
-            continue
-        for s in obs[name]["skills"]:
-            holders.setdefault(s, []).append(name)
-    for s, profs in sorted(holders.items()):
-        if len(profs) < 2:
-            continue
-        hashes = {p: obs[p]["skills"][s] for p in profs}
-        counts = Counter(hashes.values())
-        if len(counts) < 2:
-            continue
-        canon, n_canon = counts.most_common(1)[0]
-        tie = n_canon == 1  # no copy agrees with any other
-        for p, h in hashes.items():
-            if h == canon and not tie:
+        for skill, paths in sorted(prof["skills"].items()):
+            if len(paths) > 1:
+                f.append(Finding("skill duplicate", name, skill,
+                                 "loaded twice: " + " + ".join(str(p) for p in paths)))
+            if skill in shared or skill in external or skill in set(local.get(name) or []):
                 continue
-            if s in ((dprof.get(p) or {}).get("tailored") or {}):
+            f.append(Finding("skill unclassified", name, skill,
+                             f"on disk at {paths[0]}, not in skills-register.json as shared, "
+                             f"local[{name}] or external"))
+
+    # ---- shared: one canonical copy, and a symlink in every profile that holds it
+    for skill, meta in sorted(shared.items()):
+        rel = meta.get("rel") or ""
+        canon = CANONICAL / rel
+        where = register_line(skill)
+        if not canon.is_dir():
+            f.append(Finding("shared missing canonical", "-", rel,
+                             f"declared shared at {where}, absent from the canonical tree"))
+            continue
+        for prof in sorted(obs):
+            if prof not in dprof:
                 continue
-            detail = ("no copy agrees with any other" if tie
-                      else f"differs from the {n_canon}-profile majority copy ({canon[:8]})")
-            f.append(Finding("skill forked", p, s, detail))
-
-    # env
-    for name, prof in sorted(obs.items()):
-        if name not in dprof:
-            continue
-        declared = set(dprof[name].get("env") or [])
-        live = prof["env"]
-        for k in sorted(declared - live):
-            f.append(Finding("env missing", name, k, "declared, not in the profile .env"))
-        for k in sorted(live - declared):
-            f.append(Finding("env undeclared", name, k, "in .env, not declared"))
-
-    # model
-    for name, prof in sorted(obs.items()):
-        if name not in dprof:
-            continue
-        want = dprof[name].get("model") or {}
-        if want.get("main") and want["main"] != prof["model_main"]:
-            f.append(Finding("model drift", name, "main",
-                             f"live {prof['model_main'] or '(none)'} · declared {want['main']}"))
-        wchain = list(want.get("chain") or [])
-        if wchain and wchain != prof["model_chain"]:
-            f.append(Finding("model drift", name, "fallback chain",
-                             f"live {' > '.join(prof['model_chain']) or '(none)'} · declared {' > '.join(wchain)}"))
-
-    # plugins
-    for name, prof in sorted(obs.items()):
-        if name not in dprof:
-            continue
-        want = dprof[name].get("plugins") or {}
-        for key, live_key, label in (("enabled", "plugins_on", "on"), ("disabled", "plugins_off", "off")):
-            w = sorted(want.get(key) or [])
-            if not w and not prof[live_key]:
+            paths = obs[prof]["skills"].get(skill)
+            if not paths:
                 continue
-            if w != prof[live_key]:
-                only_decl = sorted(set(w) - set(prof[live_key]))
-                only_live = sorted(set(prof[live_key]) - set(w))
-                bits = []
-                if only_decl:
-                    bits.append("declared not live: " + ", ".join(only_decl))
-                if only_live:
-                    bits.append("live not declared: " + ", ".join(only_live))
-                f.append(Finding("plugin drift", name, f"{label}",
-                                 " · ".join(bits) or "order differs"))
+            for p in paths:
+                if not p.is_symlink():
+                    f.append(Finding("shared not linked", prof, str(skill_path(prof, rel)),
+                                     f"declared shared at {where}, but a real copy; "
+                                     f"replace it with a symlink to {canon}"))
+                elif os.path.realpath(p) != os.path.realpath(canon):
+                    f.append(Finding("shared link wrong", prof, str(skill_path(prof, rel)),
+                                     f"declared shared at {where}, resolves to {os.path.realpath(p)}"))
+        for prof in sorted((state.get(skill) or {}).get("profiles") or []):
+            if prof in obs and skill not in obs[prof]["skills"]:
+                f.append(Finding("shared link missing", prof, str(skill_path(prof, rel)),
+                                 f"held at the last reconcile, not on disk; declared shared at {where}; "
+                                 f"re-link with `skills-links --fix`, or reclassify the skill "
+                                 f"local to {prof} if the removal was the decision"))
 
-    # services
+    # ---- external: every holder must resolve to the one declared target
+    for skill, target in sorted(external.items()):
+        for prof in sorted(obs):
+            if prof not in dprof:
+                continue
+            for p in obs[prof]["skills"].get(skill) or []:
+                if os.path.realpath(p) != os.path.realpath(target):
+                    f.append(Finding("external bad", prof, skill,
+                                     f"resolves to {os.path.realpath(p)}, declared {target}"))
+
+    # ---- services: the intent is the list of jobs that may be loaded
     dsvc: dict[str, dict] = {}
-    for name, prof in sorted(dprof.items()):
+    for name, raw in sorted(dprof.items()):
+        prof = raw or {}
         for entry in prof.get("services") or []:
             if isinstance(entry, dict) and entry.get("label"):
                 dsvc[entry["label"]] = {**entry, "_profile": name}
             elif isinstance(entry, str):
                 dsvc[entry] = {"label": entry, "_profile": name}
+    retired = {(e.get("label") if isinstance(e, dict) else e)
+               for e in ((decl.get("retired") or {}).get("services") or []) if e}
+    retired = {l for l in retired if l}
     for label, spec in sorted(dsvc.items()):
         want = (spec.get("expect") or "loaded").lower()
         is_loaded = label in labels
@@ -436,17 +427,18 @@ def check(decl: dict, obs: dict[str, dict], roots: dict[str, Path], labels: set[
         if want == "unloaded" and is_loaded:
             f.append(Finding("service unexpected", spec["_profile"], label, "declared unloaded, is loaded"))
         port = spec.get("port")
-        if port and want == "loaded" and is_loaded:
-            if not probe.port_up(int(port)):
-                f.append(Finding("service down", spec["_profile"], f"{label}:{port}", "loaded but the port does not answer"))
-    for label in sorted(labels - set(dsvc)):
-        f.append(Finding("service undeclared", "-", label, "loaded, not in fleet.yaml"))
+        if port and want == "loaded" and is_loaded and not probe.port_up(int(port)):
+            f.append(Finding("service down", spec["_profile"], f"{label}:{port}",
+                             "loaded but the port does not answer"))
+    for label in sorted(retired):
+        if label in labels:
+            f.append(Finding("service retired", "-", label, "retired in fleet.yaml, but loaded"))
+    for label in sorted(labels - set(dsvc) - retired):
+        f.append(Finding("service undeclared", "-", label, "loaded, not in fleet.yaml and not retired"))
 
-    # Auxiliary rail — one declaration for the whole fleet, diffed against every live profile.
+    # ---- Auxiliary rail: one declaration for the whole fleet, diffed against every live profile.
     # The policy names the rail each auxiliary.<slot> must match; a slot may differ only by being
-    # listed in `exceptions` with its own provider/model. Drift is reported in both directions: a
-    # slot that moved off the rail, and an exception declared for a slot no profile has (a stale
-    # declaration is a claim nobody can act on).
+    # listed in `exceptions` with its own provider/model. Drift is reported in both directions.
     rail_decl = decl.get("aux_rail") or {}
     pol_path = Path(os.path.expanduser(str(rail_decl.get("policy") or RAIL_POLICY)))
     rail, exceptions = {}, {}
@@ -482,9 +474,6 @@ def check(decl: dict, obs: dict[str, dict], roots: dict[str, Path], labels: set[
             f.append(Finding("rail drift", "-", slot,
                              "exception declared but no profile has that aux slot"))
 
-    # Fallback legs are a second surface of the same rail: a slot may only fall back to a provider
-    # the policy sanctions. A leg outside the set is traffic leaving the one pipe the constitution
-    # names, and it is invisible in the provider/model pair the check above reads.
     legs = {str(x) for x in (pol.get("fallback_legs") or [])}
     if legs:
         for name, prof in sorted(obs.items()):
@@ -497,9 +486,6 @@ def check(decl: dict, obs: dict[str, dict], roots: dict[str, Path], labels: set[
                         f.append(Finding("rail drift", name, slot,
                                          f"fallback leg '{prov}' is not a sanctioned leg "
                                          f"({', '.join(sorted(legs))})"))
-                # Chris's chain rule: at most one leg per provider. A provider standing behind
-                # itself is one outage counted twice, and a repeated leg is invisible to the
-                # membership test above because every copy of it is sanctioned.
                 for prov in sorted({p for p in chain if chain.count(p) > 1}):
                     f.append(Finding("rail drift", name, slot,
                                      f"fallback chain names '{prov}' {chain.count(prov)} times; "
@@ -507,202 +493,92 @@ def check(decl: dict, obs: dict[str, dict], roots: dict[str, Path], labels: set[
     return f
 
 
-# ---------------------------------------------------------------------- adopt
+# ---------------------------------------------------------------------- propose
 
-def render(decl: dict) -> str:
-    L: list[str] = []
-    a = L.append
-    a("# fleet.yaml — the fleet's declared shape.")
-    a("#")
-    a("# fleet-check diffs this against the live machine. A declared object that differs")
-    a("# is drift. A live object that is not declared here is ALSO drift: an unclassified")
-    a("# profile, skill, env key, plugin or service is a finding, never a skip.")
-    a("#")
-    a("# To accept a change on purpose: fleet-check --adopt, then read the diff.")
-    a("# Adoption preserves `tailored:`, `aux_rail:` and `services:` — those are intent,")
-    a("# not snapshot. Never add a skill by hand to silence a finding you have not read.")
-    a("")
-    a(f'version: {decl.get("version", 1)}')
-    a(f'declared_at: "{decl.get("declared_at", "")}"')
-    a("")
-    rail = decl.get("aux_rail") or {}
-    if rail:
-        a("aux_rail:")
-        a("  # The declared rail lives in the policy file: one provider/model every aux slot must")
-        a("  # match, plus named exceptions. fleet-check diffs each profile's live slots against it.")
-        a(f"  policy: {rail.get('policy')}")
-        a("")
-    a("profiles:")
-    for name, p in sorted((decl.get("profiles") or {}).items()):
-        a(f"  {name}:")
-        if p.get("root"):
-            a(f"    root: {p['root']}")
-        model = p.get("model") or {}
-        if model:
-            a("    model:")
-            a(f"      main: {model.get('main') or 'null'}")
-            chain = model.get("chain") or []
-            if chain:
-                a("      chain:")
-                for c in chain:
-                    a(f"        - {c}")
-            else:
-                a("      chain: []")
-        plugins = p.get("plugins") or {}
-        if plugins:
-            a("    plugins:")
-            for key in ("enabled", "disabled"):
-                vals = plugins.get(key) or []
-                if vals:
-                    a(f"      {key}:")
-                    for x in vals:
-                        a(f"        - {x}")
-                else:
-                    a(f"      {key}: []")
-        if p.get("services"):
-            a("    services:")
-            for s in p["services"]:
-                if isinstance(s, str):
-                    a(f"      - label: {s}")
-                else:
-                    a(f"      - label: {s.get('label')}")
-                    if s.get("port"):
-                        a(f"        port: {s['port']}")
-                    if s.get("expect") and s["expect"] != "loaded":
-                        a(f"        expect: {s['expect']}")
-                        if s.get("why"):
-                            a(f"        why: {s['why']}")
-        for key in ("env", "skills"):
-            vals = sorted(p.get(key) or [])
-            if vals:
-                a(f"    {key}:")
-                for v in vals:
-                    a(f"      - {v}")
-            else:
-                a(f"    {key}: []")
-        tailored = p.get("tailored") or {}
-        if tailored:
-            a("    tailored:")
-            for k, v in sorted(tailored.items()):
-                a(f'      {k}: "{v}"')
-        else:
-            a("    tailored: {}")
-        a("")
-    return "\n".join(L).rstrip() + "\n"
-
-
-def adopt(decl_path: Path, roots: dict[str, Path], obs: dict[str, dict], yaml) -> dict:
-    old = {}
-    if decl_path.is_file():
-        try:
-            old = yaml.safe_load(decl_path.read_text(encoding="utf-8")) or {}
-        except Exception as exc:  # noqa: BLE001
-            die(f"cannot parse the existing {decl_path}: {type(exc).__name__}: {exc}")
-    old_profiles = old.get("profiles") or {}
-    new_profiles = {}
-    for name, prof in sorted(obs.items()):
-        prev = old_profiles.get(name) or {}
-        new_profiles[name] = {
-            "root": str(roots[name]) if name == "default" else None,
-            "model": {"main": prof["model_main"], "chain": prof["model_chain"]},
-            "plugins": {"enabled": prof["plugins_on"], "disabled": prof["plugins_off"]},
-            "services": prev.get("services") or [],
-            "env": sorted(prof["env"]),
-            "skills": sorted(prof["skills"]),
-            "tailored": prev.get("tailored") or {},
-        }
-    out = {
-        "version": old.get("version", 1),
-        "declared_at": datetime.now().astimezone().strftime("%Y-%m-%d"),
-        "aux_rail": old.get("aux_rail") or {},
-        "profiles": new_profiles,
-    }
-    return out
-
-
-def delta(old: dict, new: dict) -> list[str]:
-    out = []
-    op = old.get("profiles") or {}
-    np_ = new.get("profiles") or {}
-    for name in sorted(set(np_) - set(op)):
-        out.append(f"  + profile {name} ({len(np_[name].get('skills') or [])} skills)")
-    for name in sorted(set(op) - set(np_)):
-        out.append(f"  - profile {name}")
-    for name in sorted(set(op) & set(np_)):
-        for key in ("skills", "env"):
-            a, b = set(op[name].get(key) or []), set(np_[name].get(key) or [])
-            for x in sorted(b - a):
-                out.append(f"  + {name} {key}: {x}")
-            for x in sorted(a - b):
-                out.append(f"  - {name} {key}: {x}")
-        if (op[name].get("model") or {}) != (np_[name].get("model") or {}):
-            out.append(f"  ~ {name} model chain")
-        if (op[name].get("plugins") or {}) != (np_[name].get("plugins") or {}):
-            out.append(f"  ~ {name} plugins")
-    return out
+def propose(decl: dict, labels: set[str], probe) -> int:
+    """Print what a human would have to decide about services. Writes nothing."""
+    dsvc: dict[str, dict] = {}
+    for name, raw in sorted((decl.get("profiles") or {}).items()):
+        prof = raw or {}
+        for entry in prof.get("services") or []:
+            if isinstance(entry, dict) and entry.get("label"):
+                dsvc[entry["label"]] = {**entry, "_profile": name}
+            elif isinstance(entry, str):
+                dsvc[entry] = {"label": entry, "_profile": name}
+    retired = {(e.get("label") if isinstance(e, dict) else e)
+               for e in ((decl.get("retired") or {}).get("services") or []) if e}
+    retired.discard(None)
+    missing = sorted(l for l in dsvc if l not in labels)
+    extra = sorted(l for l in labels - set(dsvc) - retired)
+    print(f"fleet-check --propose: {len(dsvc)} declared, {len(labels)} loaded")
+    for label in missing:
+        print(f"  declared, not running: {label}  (declared by {dsvc[label]['_profile']})")
+    for label in extra:
+        print(f"  loaded, not in the intent: {label}")
+        print("    decide: add it to the profile's services, or move it to retired: services with a why")
+    return 0
 
 
 # ----------------------------------------------------------------------- main
 
 def main() -> int:
     ap = argparse.ArgumentParser(prog="fleet-check", description=__doc__.splitlines()[0])
-    ap.add_argument("--adopt", action="store_true", help="rewrite fleet.yaml from the live machine")
     ap.add_argument("--quiet", action="store_true", help="summary line only")
-    ap.add_argument("--only", choices=GROUPS, help="one group only")
+    ap.add_argument("--only", choices=GROUPS + tuple(g + "s" for g in GROUPS),
+                    help="one group only")
+    ap.add_argument("--propose", action="store_true",
+                    help="print the service diff and counts; writes nothing")
+    ap.add_argument("--adopt", action="store_true",
+                    help="removed on purpose: it rewrote the declaration from the machine, "
+                         "which is the drift this checker exists to catch")
+    ap.add_argument("--decl", default=str(DECL),
+                    help=f"read a different declaration (default: {DECL})")
     args = ap.parse_args()
 
+    if args.adopt:
+        print("fleet-check: --adopt is gone, deliberately.", file=sys.stderr)
+        print("  It regenerated the declaration from the live machine, so a checker run "
+              "after an adopt could not find the drift the adopt blessed.", file=sys.stderr)
+        print("  Use --propose to see what a human would have to decide, then write that "
+              "decision into fleet.yaml or skills-register.json.", file=sys.stderr)
+        raise SystemExit(2)
+
+    decl_path = Path(os.path.expanduser(args.decl))
     yaml = load_yaml()
     probe = load_probe()
     roots = profile_roots()
     obs = {name: observe(root, yaml, probe) for name, root in roots.items()}
+    reg = load_register()
+    state = load_reconcile()
 
-    if args.adopt:
-        # A declaration recorded from a machine that is mid-repair blesses the breakage as
-        # the intended shape. Ask the skills doctor first; a tree that fails its own
-        # consistency check is not a baseline.
-        doc = HERMES / "scripts" / "skills-links.py"
-        if doc.is_file():
-            rc = subprocess.run([sys.executable, str(doc), "--quiet"],
-                                capture_output=True, text=True).returncode
-            if rc == 1:
-                die("skills tree is inconsistent (skills-links.py reports findings). "
-                    "Run `skills-links.py --fix` and settle any conflicts before --adopt.")
-        old = {}
-        if DECL.is_file():
-            try:
-                old = yaml.safe_load(DECL.read_text(encoding="utf-8")) or {}
-            except Exception as exc:  # noqa: BLE001
-                die(f"cannot parse the existing {DECL}: {type(exc).__name__}: {exc}")
-        new = adopt(DECL, roots, obs, yaml)
-        changes = delta(old, new)
-        DECL.write_text(render(new), encoding="utf-8")
-        print(f"fleet-check --adopt: wrote {DECL}")
-        if changes:
-            print(f"  {len(changes)} change(s) from the previous declaration:")
-            for c in changes:
-                print(c)
-        else:
-            print("  no change from the previous declaration")
-        return 0
+    if args.propose:
+        if not decl_path.is_file():
+            die(f"no declaration at {decl_path}")
+        decl = yaml.safe_load(decl_path.read_text(encoding="utf-8")) or {}
+        return propose(decl, launchd_labels(), probe)
 
-    if not DECL.is_file():
-        die(f"no declaration at {DECL}. Run `fleet-check --adopt` once to record the current shape.")
+    if not decl_path.is_file():
+        die(f"no declaration at {decl_path}. fleet.yaml is the intent: list the services the "
+            "default profile expects running, the profiles that should exist, and any retired labels.")
     try:
-        decl = yaml.safe_load(DECL.read_text(encoding="utf-8")) or {}
+        decl = yaml.safe_load(decl_path.read_text(encoding="utf-8")) or {}
     except Exception as exc:  # noqa: BLE001
-        die(f"cannot parse {DECL}: {type(exc).__name__}: {exc}")
+        die(f"cannot parse {decl_path}: {type(exc).__name__}: {exc}")
 
     labels = launchd_labels()
-    findings = check(decl, obs, roots, labels, probe, yaml)
+    findings = check(decl, obs, roots, labels, probe, yaml, reg, state)
     if args.only:
-        findings = [x for x in findings if x.group.split()[0] == args.only.rstrip("s")]
+        want = args.only[:-1] if args.only.endswith("s") and args.only[:-1] in GROUPS else args.only
+        findings = [x for x in findings if x.group == want]
 
     stamp = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
     dprof = len(decl.get("profiles") or {})
-    dsvc = sum(len(p.get("services") or []) for p in (decl.get("profiles") or {}).values())
+    dsvc = sum(len((p or {}).get("services") or []) for p in (decl.get("profiles") or {}).values())
     head = (f"fleet-check {stamp} — {len(findings)} finding(s); "
             f"declared {dprof} profiles / {dsvc} services; observed {len(roots)} profiles / {len(labels)} agents")
     print(head)
+    if str(decl_path) != str(DECL):
+        print(f"  (reading {decl_path})")
     if findings and not args.quiet:
         print("")
         for x in findings:

@@ -121,7 +121,9 @@ compression:
   abort_on_summary_failure: false
   codex_gpt55_autoraise: true
   in_place: true
-  proactive_prune_tokens: 0
+  proactive_prune_tokens: 40000
+  proactive_prune_min_result_chars: 8000
+  threshold_tokens: 100000
 prompt_caching:
   cache_ttl: 30m
 openrouter:
@@ -426,7 +428,6 @@ display:
   persistent_output_max_lines: 200
   persist_prompts: true
   inline_diffs: true
-  file_mutation_verifier: true
   credits_notices: true
   turn_completion_explainer: true
   show_cost: false
@@ -594,6 +595,8 @@ skills:
     - godmode
     - petdex
     - yuanbao
+  auto_load:
+    - codegraph-discovery
 curator:
   enabled: true
   interval_hours: 168
@@ -686,6 +689,8 @@ plugins:
     - hermes-session-reset-policy
     - memory-dream-guard
     - qqbot
+    - reply-comments
+    - session-handoff
     - web-trafilatura
     - weixin
   disabled: []
@@ -829,7 +834,7 @@ paste_collapse_char_threshold: 2000
 computer_use:
   cua_telemetry: false
   capture_after_mode: ax
-_config_version: 60
+_config_version: 61
 api_max_retries: 1
 group_sessions_per_user: true
 platform_toolsets:
@@ -953,3 +958,17 @@ _default_plugins_installed:
 webapp:
   enabled: true
   public_url: https://chriss-macbook-air.tailfe4749.ts.net
+mcp_servers:
+  codegraph:
+    command: /Users/chriscoon/.local/bin/codegraph
+    args:
+      - serve
+      - --mcp
+    timeout: 120
+    connect_timeout: 60
+    enabled: true
+
+# Restored by the v1.1.1 update pass: v1.1.1 retired core's timer-driven reset and
+# handed it to the hermes-session-reset-policy plugin, which reads this top-level
+# block unchanged. A schema-driven config write drops a key the schema no longer
+# declares, which silently disables the policy, so keep this block here.

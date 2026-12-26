@@ -7,7 +7,7 @@ are checked after navigation. Aborts on the first failure. Logs to stdout.
 """
 import json, subprocess, sys, time
 
-CD = "/Users/chriscoon/.hermes/tools/cua-driver-0.52.0-darwin-arm64/CuaDriver.app/Contents/MacOS/cua-driver"
+CD = "/Users/chriscoon/.hermes/tools/cua-driver-0.76.3-darwin-arm64/CuaDriver.app/Contents/MacOS/cua-driver"
 SESSION = "oas"
 PID, WID = 69009, 213
 

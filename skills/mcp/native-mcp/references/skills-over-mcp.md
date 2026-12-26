@@ -38,7 +38,7 @@ uvx --with fastmcp fastmcp list server.py --skills
 
 Lowin's three problems, **colocation, freshness, distribution**, are already solved by the
 canonical-skills + symlink model: one copy of each skill under `skills-canonical/`, symlinked into
-every profile, with `fleet-sync` / `fleet-check` auditing drift. Serving skills over MCP would add
+every profile, with `fleet-check` auditing drift. Serving skills over MCP would add
 a server process and a network hop to reproduce what a symlink does locally, with no gain in a
 single-machine fleet.
 

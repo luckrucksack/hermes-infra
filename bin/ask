@@ -514,8 +514,9 @@ def cmd_doors(args):
         lines.append(f"gemini   {backend}; no Antigravity CLI found for the fallback")
         if not backend.startswith("ready"):
             ok = False
-    lines.append("read doors: gemini-door (Gemini app conversations); "
-                 "~/.codex/auth.json bearer against chatgpt.com/backend-api (ChatGPT conversations)")
+    lines.append("read doors: gemini-door (Gemini app conversations), "
+                 "chatgpt-door (ChatGPT conversations, read through the plan token in "
+                 "~/.codex/auth.json)")
     print("\n".join(lines))
     return 0 if ok else 2
 

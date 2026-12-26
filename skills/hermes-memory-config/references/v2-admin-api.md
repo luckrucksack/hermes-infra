@@ -63,7 +63,9 @@ diagnostics; the target's own profile name (infra vocabulary, unavoidable).
 
 ## Multi-profile instances (separation pattern)
 
-- Per-profile `.env` keys: `MEMORY_TENCENTDB_GATEWAY_HOST/PORT` (default 8420, ttrpg 8421),
+- Per-profile `.env` keys: `MEMORY_TENCENTDB_GATEWAY_HOST/PORT` (the port actually in
+  force is the store's own `.gateway-port` record, which wins when it is free: 8420 for
+  the default, a port from 8430 up for each named profile),
   `TDAI_DATA_DIR` (per-instance store), `MEMORY_TENCENTDB_GATEWAY_CMD` (spawn command the
   plugin runs on demand if the port is down).
 - A profile whose gateway is NOT running = dormant: port refuses connections, its cron
@@ -83,7 +85,7 @@ Ports, data dir, and spawn command live in each profile's `.env`
 `MEMORY_TENCENTDB_GATEWAY_CMD`); the agent plugin's `GatewaySupervisor`
 starts that profile's gateway ON DEMAND when the profile runs a turn, and only
 the DEFAULT store is supervised by launchd
-(`com.hermes.tencentdb-gateway`). So `curl` to :8421/:8422 from outside returns
+(`com.hermes.tencentdb-gateway`). So `curl` to a profile's port from outside returns
 nothing whenever the profile is idle, that is normal, not an outage. Verify a
 profile's memory by exercising the profile (one-shot turn) and reading its
 gateway/store, not by probing its port from the default profile's session.

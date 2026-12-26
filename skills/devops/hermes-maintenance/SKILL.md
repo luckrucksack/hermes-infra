@@ -209,6 +209,15 @@ every hand-built plugin's enabled state, chat surfaces, the cron roster per prof
 - Run it only after the update has actually finished: mid-update every probe lies (aux/plugin
   probes fire before the plugin sync lands; `config get` is prefixed by the unfinished-update
   warning), so a run there reports 3 failures that are all artifacts.
+- **A probe that could not look must not print the same red as a probe that looked and failed.**
+  `update-watch` runs this check the moment the version marker moves, which is inside the window
+  where every `hermes` invocation exits non-zero with "an update is still running" on stderr, so
+  `hermes config get` and `hermes plugins list --json` came back empty and the check read the empty
+  as a value: 2026-12-24 that run reported 6 failures, of which four were artifacts (`model.default
+  is unset` and `dashboard.sessions is unset` with both keys set, `camofox is ` and `conduit_push is `
+  with blank values). §4 and §5 now print `cannot check` and count as warnings when the CLI was
+  blocked; only a list that parsed may call a plugin absent, and a plugin that is not installed at
+  all satisfies the hermex-push line it guards. Same run after the fix: 1 failure, 2 warnings.
 - `hermes doctor` takes ~3m15 on v1.0.0: its probe needs a 300s timeout (180s read the kill as
   "unfamiliar error"). "Run 'hermes setup' to configure missing API keys" is benign, hence the
   benign-regex.
@@ -327,7 +336,7 @@ bespoke callers that used to hold that osascript inline: `scripts/notify.sh` (it
 `display.mac_notifications` in `~/.hermes/config.yaml` is the switch: `'off'` suppresses, `'on'`
 restores, and an absent key reads as off, because a config rewrite that drops the line must not turn
 the banners back on. `mac-banner --force` is the last-resort path for a time-critical alert whose
-phone push the relay refused (the second-path obligation in `fleet-rules.md`); only `disk-guard`
+phone push the relay refused (the second-path obligation in `doctrine.md`); only `disk-guard`
 passes it, so the default stays quiet without losing the alert that matters.
 
 - **Prove a notification change without posting a banner at him.** Put a stub `osascript` early on
@@ -369,6 +378,14 @@ bash ~/.hermes/scripts/system-probe.sh       # launchd, ports, disk, cron, git �
 python3 ~/.hermes/scripts/fragment-sweep.py  # imports, doc refs, cron scripts, env vars
 ```
 
+- **A schema-driven config write drops a key the schema no longer declares, and the drop is
+  silent.** v1.1.1 retired core's timer-driven reset and handed the policy to
+  `hermes-session-reset-policy`, which reads the same top-level `session_reset` block; the 60→61
+  migration removed the key, the plugin's reader returned `None`, and idle/daily resets stopped with
+  no warning in any log. After every update, diff `config.yaml` against the pre-update copy and
+  restore any dropped block a plugin reads (the block, not the plugin's config surface, is the
+  documented source). `hermes config set`/`unset` rewrites the file from the schema, so re-check the
+  block after any config write, a restore can be undone by the next one.
 - If an artifact contradicts the probe, the artifact is stale: say so and act on the probe.
 - **Deletion checklist:** grep what references it → delete → fragment-sweep until imports /
   cron_scripts / env_vars are 0 → update docs and manifests → sync the `hermes-infra` mirror →
@@ -476,6 +493,12 @@ nothing, it proves git had no reason to look there. The protection is a patch se
 `~/.hermes/patches/` plus `scripts/apply-local-patches.sh`, and the series is only trustworthy when it
 has been applied to a *clean* checkout of the exact commit and the tests run there.
 
+- **`git apply --check --reverse` on every patch is the mechanical proof the tree is exactly
+  upstream + the series**, and it is the answer to "are these our edits re-applied, or drift?" for
+  the whole set at once: it passes only when the tree equals HEAD plus that patch, so a clean
+  reverse of the series means nothing else is in there. Pair it with §1 of `post-update-check`,
+  which names each modified file that no patch claims. Do not settle the question by reading the
+  diffs one at a time, and do not answer it from `git status` counts.
 - **Membership is the diff header, application is the marker.** `post-update-check` §1 decides whether
   a modified tracked file is expected by looking for `diff --git a/<path> b/<path>` in the series,
   while the applier proves the patch landed with its `Hermes-Patch-Marker:` needle. A check that

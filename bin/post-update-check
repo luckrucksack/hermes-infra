@@ -20,17 +20,12 @@ ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
 bad()  { printf '  \033[31m✗ %s\033[0m\n' "$*"; FAIL=$((FAIL+1)); }
 warn() { printf '  \033[33m! %s\033[0m\n' "$*"; WARN=$((WARN+1)); }
 sect() { printf '\n\033[1m%s\033[0m\n' "$*"; }
-# Any HTTP answer proves the listener is alive; 401/404/302 are all "up".
-# Probe where the service actually binds: the API server honours API_SERVER_HOST (the
-# Tailscale address on this machine since 2026-12-21), so a fixed 127.0.0.1 probe reports
-# a healthy gateway as down. Read it from the env file, defaulting to loopback.
-api_host() {
-  local h="${API_SERVER_HOST:-}"
-  if [ -z "$h" ]; then h=$(sed -n 's/^API_SERVER_HOST=//p' "$HOME/.hermes/.env" 2>/dev/null | tail -1); fi
-  case "$h" in ""|0.0.0.0) h=127.0.0.1;; esac
-  printf '%s' "$h"
-}
-http_up() { local host=127.0.0.1; [ "$1" = "8642" ] && host=$(api_host); c=$(curl -s -o /dev/null -m 3 -w '%{http_code}' "http://$host:$1/" 2>/dev/null); [ -n "$c" ] && [ "$c" != "000" ]; }
+# Any HTTP answer proves the listener is alive; 401/404/302 are all "up". The address
+# question is not decided here: it is asked of scripts/port-up, which probes loopback and
+# whatever API_SERVER_HOST says. It had four copies (2026-12-23) and each one probed
+# 127.0.0.1 only, while the API server binds the Tailscale address on this machine and
+# answers nothing on loopback, so a healthy gateway read as down.
+http_up() { "$HOME/.hermes/scripts/port-up" "$1" 3; }
 
 # Run a command under a wall-clock bound WITHOUT gtimeout. A Homebrew `timeout`
 # becomes the macOS "responsible process" for everything it launches, and TCC then
@@ -271,8 +266,21 @@ fi
 
 sect "4. Config the update could have migrated"
 for k in model.default dashboard.sessions; do
-  v=$($H/bin/timeout 60 hermes config get "$k" 2>/dev/null | tail -1 | sed 's/^ *//')
-  [ -n "$v" ] && ok "$k = $v" || bad "$k is unset"
+  # An in-flight update makes every `hermes` invocation exit non-zero with "an
+  # update is still running" on stderr, and this check can fire inside that
+  # window (update-watch probes the moment the version marker moves). A blank
+  # value then means the probe could not look, not that the key is unset: on
+  # 2026-12-24 two of this run's six failures were exactly that, with both keys
+  # set. Say which it is.
+  raw=$($H/bin/timeout 60 hermes config get "$k" 2>&1); rc=$?
+  v=$(printf '%s\n' "$raw" | tail -1 | sed 's/^ *//')
+  if [ "$rc" -ne 0 ] && [[ "$raw" == *"update is still running"* ]]; then
+    warn "$k: cannot check — an update was still running when the CLI was probed"
+  elif [ -n "$v" ]; then
+    ok "$k = $v"
+  else
+    bad "$k is unset"
+  fi
 done
 FB=$(python3 - "$H/config.yaml" <<'EOF'
 import sys
@@ -285,22 +293,40 @@ EOF
 [ "${FB:-0}" -ge 1 ] && ok "fallback_providers: $FB configured" || warn "fallback_providers empty — the model chain has no backup"
 
 sect "5. Our plugins (each one is hand-built and silently degrades)"
+# `hermes plugins list` returns nothing at all while an update is in flight, and a
+# blank result used to be reported as "$p is " — a red with no value and no action.
+# Empty output now says so; only a list that parsed can call a plugin absent.
+PLUGINS_JSON=$($H/bin/timeout 90 hermes plugins list --json 2>/dev/null)
+plugin_status() {  # plugin_status <name> -> enabled|disabled|absent|cannot-check
+  printf '%s' "$PLUGINS_JSON" | python3 -c "
+import sys, json
+raw = sys.stdin.read()
+if not raw.strip():
+    print('cannot-check'); raise SystemExit(0)
+try: d = json.loads(raw)
+except Exception:
+    print('cannot-check'); raise SystemExit(0)
+rows = d if isinstance(d, list) else d.get('plugins', [])
+print(next((p.get('status') for p in rows if str(p.get('name','')) == '$1'), 'absent'))"
+}
 for p in camofox conduit_push hermes-session-reset-policy memory-dream-guard memory_tencentdb web-trafilatura; do
-  S=$($H/bin/timeout 90 hermes plugins list --json 2>/dev/null | python3 -c "
-import sys, json
-try: d = json.load(sys.stdin)
-except Exception: sys.exit(0)
-rows = d if isinstance(d, list) else d.get('plugins', [])
-print(next((p.get('status') for p in rows if str(p.get('name','')) == '$p'), 'absent'))")
-  case "$S" in enabled) ok "$p enabled";; *) bad "$p is $S";; esac
+  S=$(plugin_status "$p")
+  case "$S" in
+    enabled) ok "$p enabled";;
+    cannot-check) warn "$p: cannot check — hermes plugins list returned nothing (an update in flight?)";;
+    *) bad "$p is $S";;
+  esac
 done
-OFF=$($H/bin/timeout 90 hermes plugins list --json 2>/dev/null | python3 -c "
-import sys, json
-try: d = json.load(sys.stdin)
-except Exception: sys.exit(0)
-rows = d if isinstance(d, list) else d.get('plugins', [])
-print(next((p.get('status') for p in rows if p.get('name') == 'hermex-push'), 'absent'))")
-[ "$OFF" = "disabled" ] && ok "hermex-push still disabled (double-notification bug stays dead)" || bad "hermex-push is $OFF — run: hermes plugins disable hermex-push"
+OFF=$(plugin_status hermex-push)
+case "$OFF" in
+  disabled) ok "hermex-push still disabled (double-notification bug stays dead)";;
+  # Not installed is the same outcome as disabled for the bug this line guards, and
+  # "run: hermes plugins disable hermex-push" is not an action anyone can take on a
+  # plugin that is not there. It read as a red on 2026-12-24 with the list parsing fine.
+  absent) ok "hermex-push not installed (double-notification bug stays dead)";;
+  cannot-check) warn "hermex-push: cannot check — hermes plugins list returned nothing";;
+  *) bad "hermex-push is $OFF — run: hermes plugins disable hermex-push";;
+esac
 
 sect "5b. Web extraction end to end (plugin lives outside the checkout)"
 # The plugin moved from the install tree to ~/.hermes/plugins/web-trafilatura and its

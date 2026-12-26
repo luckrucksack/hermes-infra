@@ -93,8 +93,10 @@ hermes config set fallback_providers '[{"provider":"nvidia","model":"nvidia/nemo
    `openrouter:z-ai/glm-5.3-flash,nous:upstage/solar-mini-4-5:free,nvidia:nvidia/nemotron-3-ultra-550b-a55b,groq:openai/gpt-oss-120b`.
    Restarted with `launchctl kickstart -k gui/501/com.hermes.llm-router`; `/health`
    returns four legs.
-4. `fleet.yaml` updated in `model.chain` and per-profile `env` only — **not**
-   `fleet-check --adopt`, which would also have blessed the 74 rail drifts that
+4. `fleet.yaml` was edited by hand in `model.chain` and per-profile `env` only;
+   those blocks are gone now (both are read from each profile's `config.yaml`).
+   `fleet-check --adopt` no longer exists, deliberately: it regenerated the
+   declaration from the machine and would have blessed the 74 rail drifts that
    are a separate open question (declared gemini-first vs the live state).
 
 ## Proof

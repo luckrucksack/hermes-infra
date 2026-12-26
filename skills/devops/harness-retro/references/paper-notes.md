@@ -28,8 +28,8 @@ Selection of evaluation issues that reproduce the problem overestimates how ofte
 
 | Study term | This fleet |
 |---|---|
-| harness | SOUL / fleet-rules / skills / scripts / configs / hooks / launchd gates / repo AGENTS.md + CI |
-| CLAUDE.md, CODING_STANDARDS.md | SOUL + fleet-rules (always-on), skills (load on trigger), repo AGENTS.md |
+| harness | SOUL / doctrine rail / skills / scripts / configs / hooks / launchd gates / repo AGENTS.md + CI |
+| CLAUDE.md, CODING_STANDARDS.md | SOUL + doctrine (always-on), skills (load on trigger), repo AGENTS.md |
 | session, later issue from the same repository | Hermes session or workstream, later sessions in the same area |
 | hooks / CI / pre-commit | `~/.hermes/bin` gates, launchd WatchPaths, repo tests + CI |
 | human selection and evaluation | the user decides direction; the coordinator lands gated files; the ledger drives evaluation |

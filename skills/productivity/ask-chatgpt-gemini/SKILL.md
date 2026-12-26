@@ -13,6 +13,10 @@ metadata:
 
 # Asking ChatGPT or Gemini a question
 
+**Route first.** This door is one of the fleet's paid surfaces. `paid-surfaces-first`
+decides when to use it against `codex exec` (a repository read) and `agy-run`
+(repo-scale change), and keeps interactive chat and tool loops on the meter.
+
 ## When to Use
 
 A question needs an answer from ChatGPT or from Gemini, and the fleet has to ask
@@ -79,6 +83,12 @@ the answer arrives, so a failed call leaves the transcript untouched. A thread i
 not bound to one provider: with Gemini down, `ask chatgpt --continue <same name>`
 carries the same transcript onward, and `ask threads` then lists both providers for
 that name.
+
+An answer he will read more than once is worth saving as a markdown file under
+`~/.hermes/transcripts/`, then numbering so he can point at a part of it: run
+`~/.hermes/bin/inline-comments render <file.md>` and open the page, or number the
+answer's own items from 1 when you write it out. The contract is in the
+`inline-replies` skill.
 
 Both fallback CLIs do keep threads of their own: `codex exec resume --last`
 (sessions under `~/.codex/sessions/`) and `agy --conversation <ID>`

@@ -12,6 +12,11 @@ metadata:
 
 # OpenCode Delegation
 
+**Route before you delegate.** `paid-surfaces-first` sends bulk, batched and
+repo-scale work to a surface Chris already pays for first (`codex exec`,
+`bin/agy-run`, `bin/ask`). OpenCode runs on the OpenRouter meter, so reach for
+it only when those cannot take the job.
+
 ## When to Use
 
 Any task matching one of the triggers below, repo-scale code change,

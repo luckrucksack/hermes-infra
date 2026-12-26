@@ -35,6 +35,7 @@
 - Verified API key was correct via curl from the Mac
 - But never confirmed whether the iPhone could reach the Mac AT ALL
 - **Lesson:** If `curl localhost:8642/health` works but the remote device can't connect, the problem is network, not settings.
+  - **Amended 2026-12-23:** that test only worked while the API server bound `0.0.0.0`. Since 2026-12-21 it binds `API_SERVER_HOST`, the Tailscale address, and answers nothing on loopback, so `curl localhost:8642/health` now fails against a healthy server and this lesson's premise reads as "the API server is down". Establish the bind first: `~/.hermes/scripts/port-up 8642`, or `lsof -nP -iTCP:8642 -sTCP:LISTEN`. The turns above are the record of that incident and are left as written.
 
 ### Turn 81-100: Identified Root Cause, Didn't Execute Fix
 - Correctly diagnosed: iPhone can't reach `192.168.86.82:8642`

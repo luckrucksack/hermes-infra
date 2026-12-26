@@ -154,6 +154,16 @@ def update_managed() -> set[str]:
             names |= set(json.loads(lock.read_text()).get("installed", {}))
         except ValueError:
             print(f"mirror: {lock} is not valid JSON, hub skills not excluded", file=sys.stderr)
+    # Upstream's optional skills, shipped inside the checkout. Enabling one copies
+    # it into the live tree, and mirroring that copy would fork upstream's file:
+    # it rots the same way a bundled one does, and it drags upstream's own defects
+    # into this repo's commit gate (measured 2026-12-25: google-workspace's
+    # _secure_storage.py has a bare `except OSError: pass`, and code-guard blocked
+    # the mirror commit for a file nobody here wrote). Upstream owns these, so the
+    # directory name is enough to skip them.
+    optional = SRC / "hermes-agent" / "optional-skills"
+    if optional.is_dir():
+        names |= {p.parent.name for p in optional.rglob("SKILL.md")}
     return names
 
 

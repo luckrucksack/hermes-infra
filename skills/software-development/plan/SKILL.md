@@ -40,6 +40,8 @@ Include, when relevant:
 - Tests / validation
 - Risks, tradeoffs, and open questions
 
+Number the items he will want to point at, from 1, one item per line. He comments on a plan by its numbers ("item 3"), and a number he has already seen keeps meaning the same item on the next revision: keep the numbers and append new items at the end. The contract is in the `inline-replies` skill.
+
 If the task is code-related, include exact file paths, likely test targets, and verification steps.
 
 ## Save location

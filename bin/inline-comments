@@ -1,0 +1,1991 @@
+#!/usr/bin/env python3
+"""inline-comments — turn a markdown artifact into a page he can comment on in place.
+
+Why it exists: doctrine.md's "Inline replies" section says every artifact a bot
+produces carries stable anchors, numbered from one, so he can point at an item by
+its number, and a revision keeps the numbers he has already seen and appends new
+items at the end instead of renumbering. This is the machinery for that: it numbers
+a markdown artifact, renders it as a self-contained page with a comment field on
+every item, and resolves the comment string the page sends back.
+
+Commands
+  render   <artifact.md> [-o out.html] [--title T] [--open]
+           Number the artifact and write the page. Anchors persist in
+           <artifact.md>.anchors.json so a revision keeps the old numbers.
+  reply    [--text T | --file PATH | --message-id N | stdin] [--session ID]
+           [--title T] [--name SLUG] [--publish] [--json]
+           A REPLY, not a file: number its blocks, publish it where the phone
+           can open it, and print the URL. Handles the shapes a real reply has
+           (headings, numbered sections, bold lead-ins, bullet lists, plain
+           paragraphs) because it reuses the same parser. Writes the reply to
+           <home>/cache/inline-comments/replies/<name>.md so the comment string
+           still names a real file, and takes --message-id to pull one turn out
+           of the session store by row id or message_uid.
+  anchors  <artifact.md>
+           Print the anchor table (number, kind, first line).
+  last-reply [--session S] [--json]
+           The last reply's numbered items for a chat, as the docked pane and a
+           bare phone reply both need them. The map is written by the after-reply
+           hook (the reply-comments plugin); this only reads it.
+  resolve-reply [--session S] "<his words>"
+           The phone's one field, made resolvable: a reply that opens with `2:`
+           (or `item 2:`) is about item 2 of the previous message; anything else
+           is about that message as a whole.
+  resolve  "<artifact> item <n>: <words>" | --artifact <md> "<vague reference>"
+           Parse a comment string back to the item it means. With --artifact and a
+           vague phrase ("the NAT one"), name the item it matches, or list the
+           candidates when two fit equally well.
+  apply    <artifact.md> --item <n> (--note TEXT | --replace TEXT)
+           Apply one comment to one item: a note line under it, or a replacement of
+           its text. Prints a unified diff so the caller can see only that item moved.
+  serve    [--session ID] [--port 8788]
+           An endpoint, on loopback and on this machine's tailnet address, that takes a
+           rendered page's comment and delivers it
+           into a chat as a real user turn. The page posts {artifact, item, text}
+           there when the app's widget bridge is absent (the preview pane, a plain
+           browser); with no endpoint answering it copies the string instead.
+
+Why serve exists: the app installs its send bridge only in the inline ::preview
+widget, so a page opened in the preview pane (or anywhere else) has no
+window.hermes.send and the Comment button could only copy. This closes that loop
+from outside the app, which is the layer an update replaces.
+
+Every command that writes backs the file up beside itself first.
+"""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import html
+import json
+import hashlib
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+SEND_PREFIX_TAIL = ": "
+MAX_SEND = 500  # the app's widget cap (window.hermes.maxLength), for one item's comment
+# A batch names several items in ONE turn, so it needs more room than one item's
+# widget cap. Still a message, never a payload dump.
+MAX_BATCH = 2000
+NOTE_PREFIX = "> comment: "
+
+# serve: loopback only, one path, one guard token. The token is a local
+# same-install handshake (a page this tool rendered carries it), not a service
+# credential and not a secret anything authenticates with.
+SERVE_HOST = "127.0.0.1"
+SERVE_PORT = 8788
+SERVE_PATH = "/comment"
+PAGE_PATH = "/p/"          # where a published page is fetched from, for a phone
+
+# The tailnet name is cached so the after-reply hook never waits on a subprocess.
+TAILNET_NAME_TTL = 300        # a name we have: hold it
+TAILNET_NAME_DOWN_TTL = 30    # no name: re-ask soon, a tailnet that comes back matters
+
+
+def hermes_home():
+    return os.path.expanduser(os.environ.get("HERMES_HOME") or "~/.hermes")
+
+
+def state_home():
+    """The install this endpoint belongs to: the one holding this script.
+
+    Not HERMES_HOME, which is per profile. The endpoint is one machine-wide service
+    started by launchd, so its guard token and its published pages have to live in
+    one place whoever calls render. Two homes meant two tokens, and a page rendered
+    inside a profile session would have posted a token the server never issued.
+    """
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def token_path():
+    return os.path.join(state_home(), "cache", "inline-comments", "token")
+
+
+def serve_token():
+    """The install's guard token, created on first use (mode 600)."""
+    path = token_path()
+    try:
+        with open(path, encoding="utf-8") as fh:
+            found = fh.read().strip()
+        if found:
+            return found
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    made = secrets.token_hex(16)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(made + "\n")
+    return made
+
+
+def tailnet_host():
+    """This machine's tailnet address, when Tailscale is up.
+
+    A phone cannot reach loopback, so an endpoint on 127.0.0.1 is unreachable from
+    the surface the owner reads on. The Mac already has an address the phone can
+    reach: its tailnet IP. Tailscale encrypts the traffic and authenticates the
+    device, so listening there keeps the endpoint private to his own machines
+    without pretending to be public.
+    """
+    exe = _tailscale()
+    if not exe:
+        return None
+    try:
+        out = subprocess.run([exe, "ip", "-4"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    first = (out.stdout or "").strip().split("\n")[0].strip()
+    if out.returncode == 0 and re.match(r"^100\.\d+\.\d+\.\d+$", first):
+        return first
+    return None
+
+
+def tailnet_name():
+    """This machine's MagicDNS name, when Tailscale answers.
+
+    The phone opens a URL, not an IP, and Tailscale Serve needs a name it can
+    certify: https://<name>:<port>. Read from `tailscale status --json`, whose
+    Self.DNSName carries a trailing dot.
+
+    Cached: every published reply builds a URL from it, and the after-reply hook
+    cannot afford a subprocess plus a six-second timeout on the turn's critical
+    path. The name changes about never, so a success is held for minutes; a
+    failure only briefly, so a tailnet that comes back is picked up quickly.
+    """
+    cached = _read_tailnet_cache()
+    if cached is not None:
+        return cached or None
+    name = _query_tailnet_name()
+    _write_tailnet_cache(name)
+    return name
+
+
+def _tailnet_cache_path():
+    return os.path.join(state_home(), "cache", "inline-comments", "tailnet-name.json")
+
+
+def _read_tailnet_cache():
+    """The cached name ('' when it was known absent), or None when stale/unset."""
+    try:
+        with open(_tailnet_cache_path(), encoding="utf-8") as fh:
+            blob = json.load(fh)
+        name = blob.get("name") or ""
+        ttl = TAILNET_NAME_TTL if name else TAILNET_NAME_DOWN_TTL
+        if time.time() - float(blob.get("at", 0)) < ttl:
+            return name
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+def _write_tailnet_cache(name):
+    path = _tailnet_cache_path()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"name": name or "", "at": time.time()}, fh)
+    except OSError:
+        pass
+
+
+def _query_tailnet_name():
+    exe = _tailscale()
+    if not exe:
+        return None
+    try:
+        out = subprocess.run([exe, "status", "--json"], capture_output=True, text=True, timeout=6)
+        if out.returncode != 0:
+            return None
+        import json as _json
+        name = ((_json.loads(out.stdout or "{}").get("Self") or {}).get("DNSName") or "").strip()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return name.rstrip(".") or None
+
+
+def public_endpoint(port=SERVE_PORT):
+    """The address a phone can actually open.
+
+    Tailscale Serve terminates TLS on the tailnet and proxies to loopback, so the
+    endpoint keeps its loopback posture and the phone still gets a URL. Preferred
+    over the raw address because the Mac's own firewall can refuse an inbound
+    connection to a listening process, while the Tailscale daemon is already
+    allowed to accept one.
+    """
+    name = tailnet_name()
+    if name:
+        return "https://%s:%d%s?t=%s" % (name, port, SERVE_PATH, serve_token())
+    return serve_endpoint(port)
+
+
+def _tailscale():
+    exe = shutil.which("tailscale")
+    if exe:
+        return exe
+    for candidate in ("/usr/local/bin/tailscale", "/opt/homebrew/bin/tailscale",
+                      "/Applications/Tailscale.app/Contents/MacOS/Tailscale"):
+        if os.path.exists(candidate):
+            return candidate
+    return None
+
+
+def serve_hosts(host=None):
+    """Every address the endpoint listens on: loopback, plus the tailnet when there is one.
+
+    The default is loopback alone, because a phone gets in through Tailscale Serve,
+    which terminates TLS on the tailnet and proxies here. Binding this process to the
+    tailnet address as well would take the port the proxy needs, and it would rely on
+    the Mac's firewall letting an inbound connection through to a script. --host adds
+    an address outright, for a machine with no Tailscale in front of it.
+    """
+    hosts = [SERVE_HOST]
+    if host and host not in hosts:
+        hosts.append(host)
+    return hosts
+
+
+def pages_dir():
+    """Where published pages wait to be fetched by a phone."""
+    path = os.path.join(state_home(), "cache", "inline-comments", "pages")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def replies_dir():
+    """Where a reply's own markdown lives.
+
+    A comment string names a real file (`artifact <path> item <n>: ...`), and a
+    reply has no file of its own, so publishing one writes it here first. Keeping
+    it also keeps the anchors sidecar stable if the same reply is re-published.
+    """
+    path = os.path.join(state_home(), "cache", "inline-comments", "replies")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def page_name(page_path):
+    """The name a rendered page is served under: 16 hex characters and .html."""
+    return hashlib.sha1(os.path.abspath(page_path).encode()).hexdigest()[:16] + ".html"
+
+
+def publish_page(page_path):
+    """Copy a rendered page where the endpoint can serve it. Returns its name."""
+    name = page_name(page_path)
+    shutil.copyfile(page_path, os.path.join(pages_dir(), name))
+    return name
+
+
+def public_base(endpoint=None):
+    """The scheme and host a page is reachable at, taken from its endpoint."""
+    from urllib.parse import urlsplit
+    parts = urlsplit(endpoint or public_endpoint())
+    return "%s://%s" % (parts.scheme, parts.netloc)
+
+
+def serve_endpoint(port=SERVE_PORT, host=None):
+    """What a rendered page posts to, guard token included.
+
+    The tailnet address is preferred when there is one, so a page baked for the
+    desktop still works when the same page is opened on the phone.
+    """
+    return "http://%s:%d%s?t=%s" % (host or SERVE_HOST, port, SERVE_PATH, serve_token())
+
+
+# A session id as this store mints them (a local timestamped id or a local-<hash>).
+SESSION_ID_RE = re.compile(r"^(?:\d{8}_\d{6}_[0-9a-f]+|local-[0-9a-f]+)$")
+
+
+def profile_homes():
+    """The install home, plus every profile that keeps its own session store.
+
+    Profiles are the fleet's isolation boundary: each has its own sessions, its own
+    memory and its own gateway. An endpoint that only knew the install's home saw
+    none of them, so a comment on a page read in a bot's chat came back as
+    unknown_session.
+    """
+    homes, seen = [], set()
+    candidates = [state_home()]
+    try:
+        for name in sorted(os.listdir(os.path.join(state_home(), "profiles"))):
+            candidates.append(os.path.join(state_home(), "profiles", name))
+    except OSError:
+        pass
+    for path in candidates:
+        if path in seen:
+            continue
+        seen.add(path)
+        if os.path.exists(os.path.join(path, "state.db")):
+            homes.append(path)
+    return homes
+
+
+def session_home(session_id):
+    """Which home holds this chat, or None when none does."""
+    for home in profile_homes():
+        if _read_sessions("select 1 from sessions where id = ?", (session_id,), home=home):
+            return home
+    return None
+
+
+def _read_sessions(sql, params=(), home=None):
+    import sqlite3
+    path = os.path.join(home or hermes_home(), "state.db")
+    if not os.path.exists(path):
+        return []
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % path, uri=True, timeout=2)
+    except sqlite3.Error:
+        return []
+    try:
+        return con.execute(sql, params).fetchall()
+    except sqlite3.Error:
+        return []
+    finally:
+        con.close()
+
+
+def session_exists(session_id):
+    return session_home(session_id) is not None
+
+
+def message_by_id(message_id):
+    """``(home, session_id, role, content)`` for a stored message, or None.
+
+    ``message_id`` is the store's own row id (all digits) or a ``message_uid``.
+    The reply hook knows a live session id, but a page has to name the row the
+    endpoint can find, so this is how a turn is pulled back out of the store.
+    """
+    raw = str(message_id).strip()
+    for home in profile_homes():
+        if raw.isdigit():
+            rows = _read_sessions(
+                "select session_id, role, content from messages where id = ?",
+                (int(raw),), home=home)
+        else:
+            rows = _read_sessions(
+                "select session_id, role, content from messages where message_uid = ?",
+                (raw,), home=home)
+        if rows:
+            return (home,) + tuple(rows[0])
+    return None
+
+
+def resolve_session(session_id):
+    """A stored session id, from what a caller handed us, or None.
+
+    A live session's runtime id and its stored row can differ, and the endpoint
+    resolves a chat by its stored row: a page naming only the live id would come
+    back ``unknown_session``. Match the store's own keys as a bounded fallback.
+    """
+    if not session_id:
+        return None
+    if session_exists(session_id):
+        return session_id
+    for home in profile_homes():
+        rows = _read_sessions(
+            "select id from sessions where id = ? or session_key = ? or chat_id = ? limit 1",
+            (session_id, session_id, session_id), home=home)
+        if rows:
+            return rows[0][0]
+    return None
+
+
+def current_session():
+    """The chat this process is running in, from the turn's own environment.
+
+    A comment belongs to the surface that showed the page, so this is what
+    `render` bakes when no --session is given: render it in the chat you hand it
+    over in, never in the chat that merely produced the content.
+    """
+    for name in ("HERMES_SESSION_CHAT_ID", "HERMES_SESSION_ID", "HERMES_SESSION_KEY"):
+        value = (os.environ.get(name) or "").strip()
+        if SESSION_ID_RE.match(value) and session_exists(value):
+            return value
+    return None
+
+
+def bot_chat_session():
+    """The profile's canonical Bot Chat: the surface a person reads in.
+
+    Same registry Bot Mode uses: the one session titled exactly "Bot Chat".
+    """
+    rows = _read_sessions("select id from sessions where title = 'Bot Chat' limit 1")
+    return rows[0][0] if rows else None
+
+
+# ---------------------------------------------------------------- parsing
+
+
+def split_blocks(text: str):
+    """Document -> blocks. A fenced code block stays one block; a list stays one
+    block (its items are split later); everything else splits on a blank line."""
+    lines = text.split("\n")
+    blocks, cur, fence = [], [], None
+    for ln in lines:
+        stripped = ln.strip()
+        if fence is not None:
+            cur.append(ln)
+            if stripped.startswith(fence):
+                blocks.append(cur)
+                cur, fence = [], None
+            continue
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            if cur:
+                blocks.append(cur)
+                cur = []
+            fence = stripped[:3]
+            cur.append(ln)
+            continue
+        if stripped == "":
+            if cur:
+                blocks.append(cur)
+                cur = []
+            continue
+        cur.append(ln)
+    if cur:
+        blocks.append(cur)
+    return blocks
+
+
+LIST_RE = re.compile(r"^(\s*)([-*+]|\d+[.)])\s+(.*)$")
+
+
+def is_list_block(block):
+    return bool(block) and bool(LIST_RE.match(block[0]))
+
+
+def split_list_items(block):
+    """One list block -> one string per top-level item (continuations and nested
+    lines stay with their parent)."""
+    items, cur = [], None
+    for ln in block:
+        m = LIST_RE.match(ln)
+        if m and not cur:
+            cur = [ln]
+        elif m and cur and len(m.group(1)) <= len(LIST_RE.match(cur[0]).group(1)):
+            items.append("\n".join(cur))
+            cur = [ln]
+        else:
+            if cur is None:
+                cur = [ln]
+            else:
+                cur.append(ln)
+    if cur:
+        items.append("\n".join(cur))
+    return items
+
+
+def is_table_block(block):
+    return len(block) >= 2 and block[0].strip().startswith("|")
+
+
+def table_rows(block):
+    """Header row, separator row, then one anchor per body row."""
+    rows = [b for b in block if b.strip()]
+    out = []
+    for i, r in enumerate(rows):
+        if i == 1 and set(r.replace("|", "").replace(" ", "")) <= set("-:"):
+            continue
+        out.append((i, r))
+    return out
+
+
+def classify(block):
+    """-> ('heading'|'code'|'table'|'list'|'quote'|'para', payload)"""
+    first = block[0].lstrip()
+    if first.startswith("```") or first.startswith("~~~"):
+        return "code", block
+    if re.match(r"^#{1,6}\s", first):
+        return "heading", block
+    if is_table_block(block):
+        return "table", block
+    if is_list_block(block):
+        return "list", block
+    if first.startswith(">"):
+        return "quote", block
+    return "para", block
+
+
+def items_of(text):
+    """-> the ordered list of anchorable items: {kind, text, key}.
+
+    A heading, a fenced block and a table's header are not items; a list item, a
+    paragraph, a quote paragraph and a table body row are. `key` is the stable
+    hash of the item's own text."""
+    import hashlib
+
+    out = []
+    for block in split_blocks(text):
+        kind, payload = classify(block)
+        if kind in ("heading", "code"):
+            continue
+        if kind == "list":
+            for it in split_list_items(payload):
+                out.append({"kind": "list", "text": it})
+        elif kind == "table":
+            rows = [r for _, r in table_rows(payload)]
+            for r in rows[1:]:  # skip the header row
+                out.append({"kind": "row", "text": r})
+        elif kind == "quote":
+            for para in "\n".join(payload).split("\n\n"):
+                if para.strip():
+                    out.append({"kind": "quote", "text": para})
+        else:
+            out.append({"kind": "para", "text": "\n".join(payload)})
+    for it in out:
+        norm = re.sub(r"\s+", " ", it["text"]).strip()
+        it["key"] = hashlib.sha1(norm.encode("utf-8")).hexdigest()[:16]
+        it["norm"] = norm
+    return out
+
+
+# ------------------------------------------------------------- anchor map
+
+
+def sidecar_path(md_path):
+    return md_path + ".anchors.json"
+
+
+def load_sidecar(md_path):
+    p = sidecar_path(md_path)
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as fh:
+            return json.load(fh)
+    return {"items": [], "next": 1}
+
+
+def assign(md_path, items, save=True):
+    """Give every item a number. Old numbers survive: an item whose text is
+    unchanged keeps its number, an item edited in place keeps the number of the
+    item that sat in its position, and a genuinely new item is appended."""
+    side = load_sidecar(md_path)
+    old = side.get("items", [])
+    old_keys = [o.get("key") for o in old]
+    new_keys = [i["key"] for i in items]
+
+    numbers = [None] * len(items)
+    sm = difflib.SequenceMatcher(a=old_keys, b=new_keys, autojunk=False)
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            for k in range(i2 - i1):
+                numbers[j1 + k] = old[i1 + k]["n"]
+        elif tag in ("replace", "insert"):
+            # Pair positionally against the old items in this slot: an edited item
+            # keeps its number, and only the overflow is new.
+            span_old = old[i1:i2]
+            for k in range(j2 - j1):
+                if k < len(span_old):
+                    numbers[j1 + k] = span_old[k]["n"]
+    nxt = side.get("next", 1)
+    for idx, n in enumerate(numbers):
+        if n is None:
+            numbers[idx] = nxt
+            nxt += 1
+    for it, n in zip(items, numbers):
+        it["n"] = n
+
+    if save:
+        keep = {}
+        for it in items:
+            keep.setdefault(it["n"], it)
+        side["items"] = [
+            {"n": n, "key": keep[n]["key"], "kind": keep[n]["kind"],
+             "first_line": keep[n]["norm"][:120]}
+            for n in sorted(keep)
+        ]
+        side["next"] = max(nxt, max(keep) + 1 if keep else 1)
+        side["artifact"] = os.path.abspath(os.path.expanduser(md_path))
+        side["updated"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        with open(sidecar_path(md_path), "w", encoding="utf-8") as fh:
+            json.dump(side, fh, indent=1, ensure_ascii=False)
+    return items
+
+
+# ------------------------------------------------------- markdown -> html
+
+
+def inline(md: str) -> str:
+    s = html.escape(md, quote=False)
+    s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+    s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", s)
+    s = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<em>\1</em>", s)
+    s = re.sub(r"\[([^\]]+)\]\(([^)]+)\)",
+               lambda m: '<a href="%s">%s</a>' % (html.escape(m.group(2), quote=True), m.group(1)), s)
+    return s
+
+
+def render_block_html(kind, payload):
+    if kind == "heading":
+        line = payload[0].lstrip()
+        m = re.match(r"^(#{1,6})\s+(.*)$", line)
+        lvl = len(m.group(1))
+        return "<h%d>%s</h%d>" % (lvl, inline(m.group(2)), lvl)
+    if kind == "code":
+        body = "\n".join(payload)
+        body = re.sub(r"^(```|~~~).*\n?", "", body)
+        body = re.sub(r"\n?(```|~~~)\s*$", "", body)
+        return "<pre><code>%s</code></pre>" % html.escape(body)
+    if kind == "table":
+        rows = [r for _, r in table_rows(payload)]
+        out = ["<table>"]
+        for i, r in enumerate(rows):
+            cells = [c.strip() for c in r.strip().strip("|").split("|")]
+            tag = "th" if i == 0 else "td"
+            out.append("<tr>" + "".join("<%s>%s</%s>" % (tag, inline(c), tag) for c in cells) + "</tr>")
+        out.append("</table>")
+        return "".join(out)
+    if kind == "quote":
+        return "<blockquote>%s</blockquote>" % inline(" ".join(l.strip().lstrip("> ") for l in payload))
+    return "<p>%s</p>" % inline(" ".join(payload))
+
+
+def render_list_item_html(text):
+    lines = text.split("\n")
+    m = LIST_RE.match(lines[0])
+    marker = m.group(2) if m else "-"
+    rest = [m.group(3) if m else lines[0]] + lines[1:]
+    body = inline(rest[0])
+    if len(rest) > 1:
+        body += "<br>" + "<br>".join(inline(l.strip()) for l in rest[1:] if l.strip())
+    cls = "ol" if re.match(r"^\d", marker) else "ul"
+    return '<div class="li %s"><span class="marker">%s</span><span class="ltext">%s</span></div>' % (
+        cls, html.escape(marker), body)
+
+
+CSS = """
+*{box-sizing:border-box}
+body{margin:0;padding:0;color:var(--foreground,currentColor);font:inherit;line-height:1.5}
+.wrap{width:100%;max-width:100%}
+.hdr{color:var(--muted-foreground,currentColor);font-size:.8125rem;margin:0 0 .75rem}
+.hdr code{color:var(--muted-foreground,currentColor)}
+h1,h2,h3,h4{line-height:1.25;margin:1.1rem 0 .5rem}
+h1{font-size:1.25rem}h2{font-size:1.1rem}h3{font-size:1rem}
+p{margin:.5rem 0}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.875em}
+pre{overflow-x:auto;padding:.6rem .7rem;border:1px solid var(--border,rgba(127,127,127,.45));border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{border:1px solid var(--border,rgba(127,127,127,.45));padding:.3rem .45rem;text-align:left;vertical-align:top}
+blockquote{margin:.5rem 0;padding-left:.7rem;border-left:2px solid var(--border,rgba(127,127,127,.45));color:var(--muted-foreground,currentColor)}
+.item{display:flex;gap:.55rem;align-items:flex-start;padding:.5rem .55rem;margin:.5rem 0;
+      border:1px solid var(--border,rgba(127,127,127,.45));border-radius:8px;min-width:0}
+.item .body{flex:1 1 auto;min-width:0;max-width:90ch}
+.badge{flex:0 0 auto;min-width:1.6rem;text-align:center;border:1px solid var(--border,rgba(127,127,127,.45));border-radius:5px;
+       color:var(--accent,currentColor);font-size:.75rem;padding:.05rem .3rem;font-variant-numeric:tabular-nums;
+       cursor:pointer;background:none;font-family:inherit}
+.badge:hover{border-color:var(--accent,currentColor)}
+.li{display:flex;gap:.45rem}
+.li .marker{color:var(--muted-foreground,currentColor);flex:0 0 auto}
+.li .ltext{min-width:0}
+.cmt{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-top:.45rem}
+.cmt textarea{flex:1 1 12rem;max-width:34rem;min-width:0;resize:vertical;color:var(--foreground,currentColor);
+  background:none;border:1px solid var(--border,rgba(127,127,127,.45));border-radius:6px;padding:.35rem .45rem;
+  font:inherit;font-size:.85rem;min-height:1.9rem}
+.cmt textarea:focus{outline:none;border-color:var(--accent,currentColor)}
+.cmt button{flex:0 0 auto;color:var(--foreground,currentColor);background:none;border:1px solid var(--border,rgba(127,127,127,.45));
+  border-radius:6px;padding:.35rem .7rem;font:inherit;font-size:.85rem;cursor:pointer}
+.cmt button:hover{border-color:var(--accent,currentColor);color:var(--accent,currentColor)}
+.cmt .hint{flex:1 1 100%;color:var(--muted-foreground,currentColor);font-size:.75rem;word-break:break-all}
+.sent{border-color:var(--accent,currentColor);color:var(--accent,currentColor)}
+.sendbar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:1rem 0 0;padding:.6rem .7rem;
+  border:1px solid var(--border,rgba(127,127,127,.45));border-radius:8px;
+  background:color-mix(in srgb,currentColor 4%,transparent)}
+.sendbar button{flex:0 0 auto;color:var(--foreground,currentColor);background:none;
+  border:1px solid var(--border,rgba(127,127,127,.45));border-radius:6px;padding:.35rem .8rem;
+  font:inherit;font-size:.85rem;cursor:pointer}
+.sendbar button:hover:not(:disabled){border-color:var(--accent,currentColor);color:var(--accent,currentColor)}
+.sendbar button:disabled{opacity:.5;cursor:default}
+.sendbar .hint{flex:1 1 100%;color:var(--muted-foreground,currentColor);font-size:.75rem;word-break:break-word}
+.status{margin:.5rem 0 .8rem;padding:.4rem .55rem;border:1px solid var(--border,rgba(127,127,127,.45));
+  border-radius:6px;font-size:.78rem;color:var(--muted-foreground,currentColor)}
+.status[data-state="failed"]{color:var(--accent,currentColor);border-color:var(--accent,currentColor)}
+.cmt .hint[data-state="failed"]{color:var(--accent,currentColor);font-weight:600}
+@media (max-width:520px){.item{flex-direction:column}.badge{align-self:flex-start}}
+/* A phone is 390px wide and this is where he actually reads. Give the text
+   field the whole row and the button a thumb-sized target instead of squeezing
+   both into one line. */
+@media (max-width:430px){
+  .hdr{font-size:.75rem;line-height:1.45}
+  .item{padding:.5rem .45rem;gap:.4rem}
+  .badge{min-width:1.5rem;font-size:.7rem}
+  .cmt{gap:.35rem}
+  .cmt textarea{flex:1 1 100%;max-width:100%;font-size:.9rem}
+  .cmt button{flex:1 1 auto;padding:.45rem .7rem}
+  .sendbar{padding:.5rem .55rem}
+  .sendbar button{flex:1 1 auto;padding:.45rem .7rem}
+  h1{font-size:1.15rem}h2{font-size:1.05rem}h3{font-size:1rem}
+  pre{font-size:.78rem;padding:.5rem .55rem}
+  table{font-size:.8rem}
+  th,td{padding:.25rem .3rem}
+}
+"""
+
+SCRIPT = r"""
+(function(){
+  var ART = __ART__;
+  var ENDPOINT = __ENDPOINT__;
+  var HEALTH = ENDPOINT ? ENDPOINT.replace('/comment', '/health').split('?')[0] : '';
+  var SESSION = __SESSION__;
+  var MAX = __MAX__;
+  var MAXBATCH = __MAXBATCH__;
+  var status = document.querySelector('.status');
+  var bridge = function(){ return !!(window.hermes && typeof window.hermes.send === 'function'); };
+  function say(text, ok){
+    if (!status) return;
+    status.textContent = text;
+    status.setAttribute('data-state', ok ? 'ready' : 'failed');
+  }
+  function cards(){ return Array.prototype.slice.call(document.querySelectorAll('.item')); }
+  function note(card){ var ta = card.querySelector('textarea'); return ta ? ta.value.trim() : ''; }
+  function num(card){ return card.getAttribute('data-item'); }
+  function one(card){
+    var w = note(card);
+    var p = 'artifact ' + ART + ' item ' + num(card);
+    return w ? p + ': ' + w : p;
+  }
+  /* A note's own backslash, newline and return are escaped, so a note may hold
+     anything at all (a semicolon, a colon, a line break) and still round-trip:
+     the batch is one record per line, and a note cannot forge a record. */
+  function esc(s){ return s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/\r/g, '\\r'); }
+  /* Every item he has typed on, in the order the items appear. */
+  function batch(){
+    var parts = cards().map(function(c){
+      var w = note(c);
+      return w ? 'item ' + num(c) + ': ' + esc(w) : null;
+    }).filter(function(p){ return p !== null; });
+    return parts.length ? 'artifact ' + ART + '\n' + parts.join('\n') : '';
+  }
+  function batchItems(){
+    return cards().map(function(c){
+      var w = note(c);
+      return w ? {item: parseInt(num(c), 10), text: w} : null;
+    }).filter(function(x){ return x !== null; });
+  }
+  function mark(hint, text, state){
+    hint.textContent = text;
+    hint.style.color = 'var(--accent,currentColor)';
+    hint.setAttribute('data-state', state);
+  }
+  /* A click never ends in silence: either it sent, or it says why and keeps the
+     note. `s` is the exact string that would have gone to the chat. */
+  function notSent(hint, s, why){
+    var copied = false;
+    try { navigator.clipboard.writeText(s); copied = true; } catch (e) { copied = false; }
+    mark(hint, 'NOT SENT (' + why + '). Your note is still in the box. '
+      + (copied ? 'It is on the clipboard now: paste it into the chat.'
+                : 'Select it and copy by hand: ' + s), 'failed');
+    say('A comment could not be sent: ' + why + '. Nothing was lost; the text is ready to paste.', false);
+  }
+  function sent(hint, s, chat){
+    mark(hint, 'sent to ' + (chat || 'the chat') + ': ' + s, 'sent');
+    say('Sent to ' + (chat || 'the chat') + '.', true);
+  }
+  function post(hint, s, body){
+    if (!ENDPOINT) { notSent(hint, s, 'this page has no comment endpoint'); return; }
+    hint.textContent = 'sending\u2026';
+    hint.style.color = 'var(--muted-foreground,currentColor)';
+    fetch(ENDPOINT, {
+      method: 'POST',
+      headers: {'Content-Type': 'text/plain;charset=UTF-8'},
+      body: JSON.stringify(body)
+    }).then(function(r){
+      return r.json().catch(function(){ return {ok: false, error: 'unreadable reply'}; });
+    }).then(function(d){
+      if (d && d.ok) sent(hint, s, d.chat);
+      else notSent(hint, s, (d && d.error) || 'the endpoint refused it');
+    }).catch(function(){
+      notSent(hint, s, 'the comment endpoint is not running');
+    });
+  }
+  function sendOne(card, hint){
+    var s = one(card);
+    if (bridge()) { sent(hint, s, 'the chat'); return; }   /* the app's own listener sends it */
+    post(hint, s, {artifact: ART, item: parseInt(num(card), 10), session: SESSION, text: note(card)});
+  }
+  function sendBatch(hint){
+    var s = batch();
+    if (!s) { mark(hint, 'Type on an item first: Comment on all sends every note you have typed.', 'empty'); return; }
+    if (s.length > MAXBATCH) { notSent(hint, s, 'the batch is longer than ' + MAXBATCH + ' characters'); return; }
+    if (bridge() && s.length <= MAX) { sent(hint, s, 'the chat'); return; }
+    post(hint, s, {artifact: ART, session: SESSION, items: batchItems()});
+  }
+  var bar = document.querySelector('.sendbar button');
+  var barHint = document.querySelector('.sendbar .hint');
+  function syncBatch(){
+    var text = batch();
+    if (bar) {
+      bar.disabled = !text;
+      bar.setAttribute('data-hermes-send', text);
+    }
+    if (barHint) {
+      var n = text ? text.split('\n').length - 1 : 0;
+      barHint.textContent = text
+        ? n + ' note' + (n === 1 ? '' : 's') + ' in one message (' + text.length + '/' + MAXBATCH + ')'
+        : 'type on any item; Comment on all sends every note in one message';
+      barHint.style.color = '';
+    }
+  }
+  cards().forEach(function(card){
+    var ta = card.querySelector('textarea');
+    var btn = card.querySelector('button.send');
+    var badge = card.querySelector('button.badge');
+    var hint = card.querySelector('.hint');
+    var prefix = 'artifact ' + ART + ' item ' + num(card);
+    ta.maxLength = Math.max(40, MAX - prefix.length - 2);
+    function sync(){
+      btn.setAttribute('data-hermes-send', one(card));
+      if (hint.getAttribute('data-state') === 'failed') { hint.textContent = ''; hint.removeAttribute('data-state'); }
+      hint.textContent = ta.value.trim()
+        ? 'sends: ' + one(card) + '  (' + one(card).length + '/' + MAX + ')'
+        : '';
+      syncBatch();
+    }
+    ta.addEventListener('input', sync);
+    sync();
+    function click(ev){
+      ev.preventDefault();
+      sendOne(card, hint);
+    }
+    btn.addEventListener('click', click);
+    /* The number badge is a send control too: it used to do nothing at all. */
+    if (badge) badge.addEventListener('click', click);
+  });
+  if (bar) {
+    bar.addEventListener('click', function(ev){ ev.preventDefault(); sendBatch(barHint); });
+    syncBatch();
+  }
+  /* Tell him up front whether a click can send, instead of looking live. */
+  if (bridge()) {
+    say('The app\u2019s own send bridge is installed here: Comment goes straight into the chat.', true);
+  } else if (!ENDPOINT) {
+    say('No comment endpoint on this page: pressing Comment will copy the text so you can paste it into the chat.', false);
+  } else {
+    fetch(HEALTH, {method: 'GET'})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){
+        if (d && d.ok) say('Comment endpoint ready on ' + HEALTH + ': a comment goes straight into the chat.', true);
+        else say('The comment endpoint answered oddly: pressing Comment will copy the text instead.', false);
+      })
+      .catch(function(){
+        say('The comment endpoint is NOT running. Pressing Comment will copy the text so you can paste it into the chat.', false);
+      });
+  }
+})();
+"""
+
+
+def check_script(script):
+    """`node --check` the page's script; the reason it would not run, or None.
+
+    A page whose script throws on load is a control that looks live and does
+    nothing, which is the worst failure this tool can hand him. Never write one
+    silently. No node here means the check could not run, not that it passed.
+    """
+    node = shutil.which("node")
+    if not node:
+        return None
+    import tempfile
+    handle = tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8")
+    try:
+        handle.write(script)
+        handle.close()
+        done = subprocess.run([node, "--check", handle.name], capture_output=True, text=True)
+        if done.returncode == 0:
+            return None
+        first = [line for line in (done.stderr or "").strip().splitlines() if line.strip()]
+        return first[0] if first else "node --check failed"
+    finally:
+        os.unlink(handle.name)
+
+
+def render(md_path, out_path=None, title=None, open_it=False, endpoint=None, session=None,
+           publish=False, label=None, quiet=False):
+    # The page is read from anywhere (the pane, a plain browser, another cwd), so
+    # the path it carries and posts back must be absolute.
+    shown = os.path.abspath(os.path.expanduser(md_path))
+    here = current_session()
+    if session is None:
+        session = here
+        if session:
+            print("chat: %s (the chat this render is running in)" % session, file=sys.stderr)
+        else:
+            print("chat: none named; the page takes the endpoint's target", file=sys.stderr)
+    elif not session_exists(session):
+        print("warning: no session %s in this store; a comment on this page cannot land" % session,
+              file=sys.stderr)
+    elif here and session != here:
+        print("warning: --session %s is not the chat this render is running in (%s). "
+              "A comment belongs to the surface that shows the page." % (session, here), file=sys.stderr)
+    with open(md_path, encoding="utf-8") as fh:
+        text = fh.read()
+    items = assign(md_path, items_of(text))
+    by_text = {}
+    for it in items:
+        by_text.setdefault(it["text"], it)
+
+    parts, used = [], set()
+    for block in split_blocks(text):
+        kind, payload = classify(block)
+        if kind == "list":
+            parts.append('<div class="blk">')
+            for raw in split_list_items(payload):
+                it = by_text.get(raw)
+                if it is None or it["n"] in used:
+                    parts.append(render_block_html("para", [raw]))
+                    continue
+                used.add(it["n"])
+                parts.append(card(it, render_list_item_html(raw), shown))
+            parts.append("</div>")
+        elif kind == "table":
+            rows = [r for _, r in table_rows(payload)]
+            parts.append("<table>")
+            for i, r in enumerate(rows):
+                if i == 0:
+                    cells = [c.strip() for c in r.strip().strip("|").split("|")]
+                    parts.append("<tr>" + "".join("<th>%s</th>" % inline(c) for c in cells) + "</tr>")
+                    continue
+                it = by_text.get(r)
+                if it is None or it["n"] in used:
+                    continue
+                used.add(it["n"])
+                cells = [c.strip() for c in r.strip().strip("|").split("|")]
+                parts.append('<tr><td class="rowcell" colspan="%d">%s</td></tr>' % (
+                    max(1, len(cells)), card(it, "<p>%s</p>" % " · ".join(inline(c) for c in cells), shown, row=True)))
+            parts.append("</table>")
+        elif kind in ("para", "quote"):
+            # Paragraphs and quote paragraphs ARE items: items_of numbers them,
+            # so they must carry a comment field too. A reply is mostly
+            # paragraphs, and a numbered block with nowhere to type is exactly
+            # the failure this tool exists to prevent (the skill's contract says
+            # "every list item, paragraph and table row gets a numbered badge
+            # and a comment field").
+            if kind == "para":
+                chunks = ["\n".join(payload)]
+            else:
+                chunks = [p for p in "\n".join(payload).split("\n\n") if p.strip()]
+            for raw in chunks:
+                lines = raw.split("\n")
+                it = by_text.get(raw)
+                if it is None or it["n"] in used:
+                    parts.append(render_block_html(kind, lines))
+                    continue
+                used.add(it["n"])
+                parts.append(card(it, render_block_html(kind, lines), shown))
+        else:
+            parts.append(render_block_html(kind, payload))
+
+    body = "\n".join(parts)
+    page_title = title or os.path.basename(md_path)
+    # A reply has no path worth reading in the header; a label says what it is
+    # ("this reply") while the path stays baked into every comment string.
+    subject = (" (%s)" % html.escape(label)) if label else (" in <code>%s</code>" % html.escape(shown))
+    bar = ('<div class="sendbar"><button class="batch" type="button">Comment on all</button>'
+           '<span class="hint"></span></div>')
+    script = (SCRIPT.replace("__ART__", json.dumps(shown)).replace("__MAX__", str(MAX_SEND))
+                    .replace("__MAXBATCH__", str(MAX_BATCH))
+                    .replace("__ENDPOINT__", json.dumps(endpoint or ""))
+                    .replace("__SESSION__", json.dumps(session)))
+    problem = check_script(script)
+    if problem:
+        print("render: refusing to write a page whose script would not run: %s" % problem, file=sys.stderr)
+        return None
+    doc = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>%s</title>
+<style>%s</style></head>
+<body><div class="wrap">
+<div class="hdr">%d items, numbered from 1%s. Type on the items you mean, then press <strong>Comment on all</strong>: every note goes as one message, item by item. A single item's <strong>Comment</strong> sends just that one.</div>
+<div class="status"></div>
+%s
+%s
+</div>
+<script>%s</script>
+</body></html>
+""" % (html.escape(page_title), CSS, len(items), subject, body, bar, script)
+
+    if not out_path:
+        base = re.sub(r"\.md$", "", md_path)
+        out_path = base + ".comment.html"
+    with open(out_path, "w", encoding="utf-8") as fh:
+        fh.write(doc)
+    if not quiet:
+        print("page: %s" % out_path)
+        if publish:
+            name = publish_page(out_path)
+            # The phone URL is the tailnet one whether or not the caller baked a loopback
+            # endpoint: the page itself decides where its comment goes, and both doors
+            # reach the same listener.
+            print("phone: %s%s%s" % (public_base(public_endpoint()), PAGE_PATH, name))
+        print("items: %d" % len(items))
+        for it in items:
+            print("  %2d  %-5s %s" % (it["n"], it["kind"], it["norm"][:78]))
+    elif publish:
+        publish_page(out_path)
+    if open_it:
+        subprocess.run(["open", out_path], check=False)
+    return out_path
+
+
+# ---------------------------------------------------------------- replies
+
+
+def last_reply_path(session):
+    """Where the last reply's item map for a chat lives.
+
+    The pane docked under the conversation, and a bot resolving a bare phone
+    reply, both need the same thing: which numbered items the last reply had.
+    One file per chat is that answer, written by the after-reply hook.
+    """
+    safe = re.sub(r"[^A-Za-z0-9._-]", "-", str(session))[:120]
+    return os.path.join(replies_dir(), "last-%s.json" % safe)
+
+
+def prepare_reply(text, *, session=None, name=None):
+    """Write a reply's own markdown and number it. No page, no publish.
+
+    A comment string names a real file, so a reply needs one on disk even when
+    nothing is rendered. This is the cheap half: a file write and a parse, no
+    `node --check`, no page copy — which is what the after-reply hook can afford
+    on a turn's critical path.
+    """
+    text = (text or "").strip()
+    if not text:
+        return {"error": "the reply is empty"}
+    items = items_of(text)
+    if not items:
+        return {"error": "nothing to number (no paragraphs or list items)"}
+    resolved = resolve_session(session) if session else None
+    if session and not resolved:
+        return {"error": "no chat %s in any store" % session}
+    session = resolved or session
+    slug = name or ("reply-%s" % hashlib.sha1(text.encode("utf-8")).hexdigest()[:12])
+    slug = re.sub(r"[^A-Za-z0-9._-]", "-", slug)[:64]
+    md_path = os.path.join(replies_dir(), slug + ".md")
+    with open(md_path, "w", encoding="utf-8") as fh:
+        fh.write(text + "\n")
+    # Numbering lives with the file (its anchors sidecar), exactly as render does
+    # it, so the map the pane reads and the page a browser would show agree.
+    items = assign(md_path, items)
+    return {"md": md_path, "items": items, "session": session, "text": text}
+
+
+def record_last_reply(text, *, session=None, name=None):
+    """Number a reply, write it, and publish its item map for this chat.
+
+    Returns the map (``session``, ``md``, ``at``, ``items``) or a dict with
+    ``error``. Never raises.
+    """
+    try:
+        prep = prepare_reply(text, session=session, name=name)
+        if "error" in prep:
+            return prep
+        payload = {"session": prep["session"], "md": prep["md"], "at": time.time(),
+                   "items": [{"n": it["n"], "kind": it["kind"], "text": it["norm"]}
+                             for it in prep["items"]]}
+        with open(last_reply_path(prep["session"]), "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, ensure_ascii=False, indent=1)
+        return payload
+    except Exception as exc:  # noqa: BLE001 - a hook must never break a turn
+        return {"error": "%s: %s" % (exc.__class__.__name__, exc)}
+
+
+def read_last_reply(session):
+    """The last reply's item map for a chat, or None when there is none."""
+    try:
+        with open(last_reply_path(session), encoding="utf-8") as fh:
+            payload = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) and payload.get("items") else None
+
+
+def clear_last_reply(session):
+    """Drop a chat's map, so a reply with nothing to point at leaves no boxes."""
+    try:
+        os.unlink(last_reply_path(session))
+    except OSError:
+        pass
+
+
+def publish_reply(text, *, session=None, title=None, name=None, label="this reply",
+                  endpoint=None, publish=True, out_path=None, quiet=False):
+    """A reply, not a file: number its blocks, publish it, return the URLs.
+
+    The whole point of this mode: he reads a reply that covers several subjects
+    and wants to answer one of them where it sits. So the reply's own text is
+    written to a real file (a comment string names one), numbered with the same
+    parser an artifact uses, and published where the phone can open it.
+
+    Returns a dict, never raises: the after-reply hook runs inside a turn and a
+    raise there would cost the reply itself. ``error`` is set instead.
+    """
+    prep = prepare_reply(text, session=session, name=name)
+    if "error" in prep:
+        return prep
+    md_path, items, session = prep["md"], prep["items"], prep["session"]
+
+    page = render(md_path, out_path, title or "a reply", False,
+                  endpoint or serve_endpoint(), session, publish, label=label, quiet=quiet)
+    if not page:
+        return {"error": "the page would not render (its script failed the check)"}
+    phone = None
+    if publish:
+        # render already copied it where the endpoint serves pages; the name is
+        # a pure function of the page's path, so no second copy is needed.
+        phone = "%s%s%s" % (public_base(public_endpoint()), PAGE_PATH, page_name(page))
+    return {"page": page, "phone": phone, "items": len(items), "session": session,
+            "md": md_path, "subjects": items}
+
+
+def cmd_reply(args):
+    text, session, name = None, args.session, args.name
+    if args.message_id:
+        found = message_by_id(args.message_id)
+        if not found:
+            print("reply: no message %s in any store" % args.message_id, file=sys.stderr)
+            return 2
+        _home, stored_session, role, content = found
+        if role != "assistant":
+            print("reply: message %s is a %s turn, not an assistant reply"
+                  % (args.message_id, role), file=sys.stderr)
+            return 2
+        text, session = content or "", args.session or stored_session
+        name = name or ("msg-%s" % args.message_id)
+    elif args.file:
+        try:
+            with open(os.path.expanduser(args.file), encoding="utf-8") as fh:
+                text = fh.read()
+        except OSError as exc:
+            print("reply: cannot read %s (%s)" % (args.file, exc), file=sys.stderr)
+            return 2
+    elif args.text is not None:
+        text = args.text
+    elif not sys.stdin.isatty():
+        text = sys.stdin.read()
+    else:
+        print("reply: give --text, --file or --message-id, or pipe the text on stdin",
+              file=sys.stderr)
+        return 2
+
+    result = publish_reply(text, session=session, title=args.title, name=name,
+                           label=args.label or "this reply", endpoint=args.endpoint,
+                           publish=args.publish, out_path=args.out)
+    if "error" in result:
+        print("reply: %s" % result["error"], file=sys.stderr)
+        return 2
+    if result["phone"]:
+        print("phone: %s" % result["phone"])
+    if args.json:
+        print(json.dumps({k: result[k] for k in ("page", "phone", "items", "session", "md")},
+                         ensure_ascii=False))
+    return 0
+
+
+# The phone has one field and no per-item box, so the number is the handle: a
+# reply that opens with `2:` (or `item 2:`) is about item 2 of the previous
+# message; anything else is about that message as a whole.
+PHONE_ITEM_RE = re.compile(r"^\s*(?:item\s+)?(\d{1,3})\s*[:.)]\s*(.*)$", re.S)
+
+
+def cmd_last_reply(args):
+    """The last reply's numbered items for a chat, as the pane and the phone need them."""
+    session = args.session or current_session() or bot_chat_session()
+    if not session:
+        print("last-reply: give --session <chat id>", file=sys.stderr)
+        return 2
+    payload = read_last_reply(session)
+    if not payload:
+        if args.json:
+            print(json.dumps({"session": session, "items": []}, ensure_ascii=False))
+            return 1
+        print("no last reply recorded for %s" % session, file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False))
+        return 0
+    print("chat: %s" % session)
+    print("reply: %s" % payload.get("md"))
+    for it in payload["items"]:
+        print("%2d  %-5s  %s" % (it["n"], it["kind"], it["text"][:100]))
+    return 0
+
+
+def cmd_resolve_reply(args):
+    """Resolve a bare reply into the item it comments on."""
+    session = args.session or current_session() or bot_chat_session()
+    payload = read_last_reply(session) if session else None
+    words = args.words or ""
+    m = PHONE_ITEM_RE.match(words)
+    if not m:
+        print("the previous message as a whole" + (" (%s)" % session if session else ""))
+        if payload:
+            print("  it has %d numbered items: %s"
+                  % (len(payload["items"]), ", ".join(str(i["n"]) for i in payload["items"])))
+        return 0
+    n = int(m.group(1))
+    rest = (m.group(2) or "").strip()
+    items = (payload or {}).get("items", [])
+    item = next((it for it in items if it["n"] == n), None)
+    if items and item is None:
+        print("item %d is not in the last reply (it has %d items: %s)"
+              % (n, len(items), ", ".join(str(i["n"]) for i in items)), file=sys.stderr)
+        return 2
+    if item is None:
+        print("item %d of the previous message (no map recorded for %s; numbers come from "
+              "`last-reply --session %s`)" % (n, session, session))
+    else:
+        print("item %d of the previous message: %s" % (n, item["text"][:120]))
+    if rest:
+        print("  direction: %s" % rest)
+    return 0
+
+
+def card(it, inner, art, row=False):
+    return ('<div class="item" data-item="%d" id="item-%d">'
+            '<button class="badge" data-hermes-send="artifact %s item %d" '
+            'title="comment on item %d">%d</button>'
+            '<div class="body">%s'
+            '<div class="cmt"><textarea rows="1" placeholder="comment on item %d" '
+            'aria-label="comment on item %d"></textarea>'
+            '<button class="send" data-hermes-send="artifact %s item %d">Comment</button>'
+            '<span class="hint"></span></div></div></div>') % (
+        it["n"], it["n"], html.escape(art, quote=True), it["n"], it["n"], it["n"],
+        inner, it["n"], it["n"], html.escape(art, quote=True), it["n"])
+
+
+# ------------------------------------------------------------- resolving
+
+COMMENT_RE = re.compile(r"^artifact\s+(?P<path>.+?)\s+item\s+(?P<n>\d+)\s*(?::\s*(?P<words>.*))?$", re.S)
+# A batch: one message naming several items. The body must OPEN with `item <n>`,
+# which is what keeps `artifact /x item 2: words` from reading as a batch.
+BATCH_RE = re.compile(r"^artifact\s+(?P<path>.+?)\s*:\s*(?P<body>item\s+\d+.*)$", re.S)
+BATCH_PART_RE = re.compile(r"^item\s+(?P<n>\d+)\s*(?::\s*(?P<words>.*))?$", re.S)
+
+
+def parse_comment(s):
+    m = COMMENT_RE.match(s.strip())
+    if not m:
+        return None
+    return {"path": os.path.expanduser(m.group("path").strip()),
+            "n": int(m.group("n")), "words": (m.group("words") or "").strip()}
+
+
+def escape_note(text):
+    """A note with no record-breaking characters: backslash, newline, return.
+
+    The batch is line-per-record, so a note's own newlines would forge a record.
+    Escaping them is what lets a note hold ANY character, a semicolon and a colon
+    included, and still round-trip byte for byte.
+    """
+    return text.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r")
+
+
+def unescape_note(text):
+    """Inverse of :func:`escape_note`; an unknown escape is left as written."""
+    out, i = [], 0
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\" and i + 1 < len(text):
+            nxt = text[i + 1]
+            if nxt == "n":
+                out.append("\n")
+                i += 2
+                continue
+            if nxt == "r":
+                out.append("\r")
+                i += 2
+                continue
+            if nxt == "\\":
+                out.append("\\")
+                i += 2
+                continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+# The batch this tool writes: `artifact <path>`, then one `item <n>: <note>` per
+# line. A line record cannot be forged by a note, because notes are escaped.
+BATCH_HEAD_RE = re.compile(r"^artifact[ \t]+(?P<path>.+)$")
+BATCH_LINE_RE = re.compile(r"^item[ \t]+(?P<n>\d+)[ \t]*:[ \t]?(?P<words>.*)$")
+
+
+def parse_batch(s):
+    """Any comment this tool's pages send -> ``{path, items: [(n, words), ...]}``.
+
+    Three shapes, newest first:
+
+      * the line batch: ``artifact <path>`` then ``item <n>: <note>`` per line,
+        notes escaped, so a note may contain a semicolon, a colon or a newline
+        and still round-trip byte for byte;
+      * the older semicolon batch, split only where a ``;`` is followed by
+        ``item <n>:`` so a semicolon inside a note is not a separator (best
+        effort: it cannot recover a note that itself contains ``; item 3:``);
+      * one item: ``artifact <path> item <n>: <words>``.
+
+    Item order is the order he typed them in; the server sorts by item number
+    before sending.
+    """
+    text = s.strip()
+    lines = text.split("\n")
+    head = BATCH_HEAD_RE.match(lines[0]) if lines else None
+    if head and len(lines) > 1:
+        items, ok = [], True
+        for line in lines[1:]:
+            if not line.strip():
+                continue
+            lm = BATCH_LINE_RE.match(line)
+            if not lm:
+                ok = False
+                break
+            items.append((int(lm.group("n")), unescape_note(lm.group("words"))))
+        if ok and items:
+            return {"path": os.path.expanduser(head.group("path").strip()), "items": items}
+
+    m = BATCH_RE.match(text)
+    if m:
+        items = []
+        # Split only where a new item starts (`; item 5: ...`), not on every
+        # semicolon: a note may contain one, and splitting on the bare character
+        # made a batch whose first note used a semicolon unparseable.
+        for part in re.split(r";\s*(?=item\s+\d+\s*:)", m.group("body")):
+            part = part.strip()
+            if not part:
+                continue
+            pm = BATCH_PART_RE.match(part)
+            if not pm:
+                return None
+            items.append((int(pm.group("n")), (pm.group("words") or "").strip()))
+        if items:
+            return {"path": os.path.expanduser(m.group("path").strip()), "items": items}
+        return None
+    one = parse_comment(text)
+    if one:
+        return {"path": one["path"], "items": [(one["n"], one["words"])]}
+    return None
+
+
+def cmd_resolve(args):
+    # A comment string resolves as a comment whether or not --artifact was given.
+    # Handing one to the vague-phrase matcher silently answers with the wrong item
+    # and exits 0, which is worse than any refusal.
+    if args.comment:
+        c = parse_batch(args.comment)
+        if c:
+            if not os.path.exists(c["path"]):
+                print("artifact not found: %s" % c["path"], file=sys.stderr)
+                return 2
+            with open(c["path"], encoding="utf-8") as fh:
+                items = assign(c["path"], items_of(fh.read()), save=False)
+            by_n = {i["n"]: i for i in items}
+            for n, _ in c["items"]:
+                if n not in by_n:
+                    print("no item %d in %s" % (n, c["path"]), file=sys.stderr)
+                    return 2
+            one = len(c["items"]) == 1
+            print("matched: %s%s" % (c["path"], "" if one else " (%d items)" % len(c["items"])))
+            for n, words in c["items"]:
+                it = by_n[n]
+                print("item %d (%s): %s" % (it["n"], it["kind"], it["norm"]))
+                if words:
+                    print("  direction: %s" % words)
+            return 0
+        if not args.artifact:
+            print("not a comment string: %r" % args.comment, file=sys.stderr)
+            print("expected: artifact <path> item <n>: <words>", file=sys.stderr)
+            print("      or: artifact <path>, then one 'item <n>: <words>' per line", file=sys.stderr)
+            return 2
+
+    path = os.path.expanduser(args.artifact)
+    if not path or not os.path.exists(path):
+        print("need --artifact <md>", file=sys.stderr)
+        return 2
+    with open(path, encoding="utf-8") as fh:
+        items = assign(path, items_of(fh.read()), save=False)
+    words = [w for w in re.findall(r"[A-Za-z0-9_.:/-]+", (args.phrase or args.comment or "").lower())
+             if w not in ("the", "one", "a", "an", "of", "on", "item", "number")]
+    if not words:
+        print("give a phrase to match, e.g. \"the NAT one\"", file=sys.stderr)
+        return 2
+    scored = []
+    for it in items:
+        low = it["norm"].lower()
+        score = sum(low.count(w) for w in words)
+        if score:
+            scored.append((score, it))
+    scored.sort(key=lambda x: -x[0])
+    if not scored:
+        print("no item matches %r" % args.phrase)
+        return 1
+    top = scored[0][0]
+    best = [it for s, it in scored if s == top]
+    if len(best) == 1:
+        it = best[0]
+        print("matched: item %d (only one fits)" % it["n"])
+        print("item %d: %s" % (it["n"], it["norm"]))
+        return 0
+    print("two items fit equally well, ask which:")
+    for it in best:
+        print("  item %d: %s" % (it["n"], it["norm"]))
+    return 3
+
+
+# --------------------------------------------------------------- applying
+
+
+def backup(path):
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    dst = "%s.bak-%s-inline-comments" % (path, stamp)
+    shutil.copy2(path, dst)
+    return dst
+
+
+def cmd_apply(args):
+    # `--comment` takes a whole comment string (one item, or a batch naming
+    # several) and applies every note in it in one pass, so a batch he sent as
+    # one message lands as one change with one diff.
+    if args.comment:
+        parsed = parse_batch(args.comment)
+        if not parsed:
+            print("not a comment string: %r" % args.comment, file=sys.stderr)
+            print("expected: artifact <path> item <n>: <words>", file=sys.stderr)
+            print("      or: artifact <path>: item <n>: <words>; item <m>: <words>", file=sys.stderr)
+            return 2
+        path = parsed["path"]
+        notes = [(n, w) for n, w in parsed["items"] if w]
+        replacing = None
+    else:
+        path = os.path.expanduser(args.artifact)
+        if args.item is None or (args.note is None and args.replace is None):
+            print("give --item with --note/--replace, or --comment", file=sys.stderr)
+            return 2
+        notes = [(args.item, args.note)]
+        replacing = args.replace
+    if not os.path.exists(path):
+        print("artifact not found: %s" % path, file=sys.stderr)
+        return 2
+    with open(path, encoding="utf-8") as fh:
+        original = fh.read()
+    items = assign(path, items_of(original), save=False)
+    by_n = {i["n"]: i for i in items}
+    updated = original
+    changed = []
+    for n, note in notes:
+        it = by_n.get(n)
+        if it is None:
+            print("no item %d" % n, file=sys.stderr)
+            return 2
+        raw = it["text"]
+        if replacing is not None:
+            new = replacing
+        else:
+            if note is None or note in original:
+                continue                 # no note given, or that note is already there
+            new = raw + "\n" + NOTE_PREFIX + note
+        if raw not in updated:
+            print("could not place item %d's text verbatim; not editing" % n, file=sys.stderr)
+            return 2
+        updated = updated.replace(raw, new, 1)
+        changed.append(n)
+    if not changed:
+        print("nothing to do: every note is already on the artifact")
+        return 0
+    b = backup(path)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(updated)
+    diff = difflib.unified_diff(original.splitlines(), updated.splitlines(),
+                                fromfile=path, tofile=path, lineterm="", n=1)
+    print("backup: %s" % b)
+    print("items changed: %s; every other item untouched:" % ", ".join(str(n) for n in changed))
+    for line in diff:
+        print(line)
+    return 0
+
+
+def cmd_anchors(args):
+    path = os.path.expanduser(args.artifact)
+    with open(path, encoding="utf-8") as fh:
+        items = assign(path, items_of(fh.read()), save=False)
+    for it in items:
+        print("%2d  %-5s  %s" % (it["n"], it["kind"], it["norm"][:100]))
+    return 0
+
+
+# ----------------------------------------------------------------- serving
+
+
+def install_root():
+    return os.path.join(hermes_home(), "hermes-agent")
+
+
+def _client_ok():
+    try:
+        import hermes_cli.gateway_client  # noqa: F401
+        import hermes_yaml  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def ensure_client():
+    """Make the install's own client importable; re-exec under its interpreter if not.
+
+    The renderer is stdlib-only on purpose (it runs anywhere). Delivery needs the
+    install's client, whose interpreter is the install's venv with the install root
+    on sys.path — the tool python has neither.
+    """
+    if _client_ok():
+        return
+    root = install_root()
+    if os.path.isdir(os.path.join(root, "hermes_cli")):
+        sys.path.insert(0, root)
+        if _client_ok():
+            return
+    exe = os.path.join(root, "venv", "bin", "python")
+    if os.path.exists(exe) and os.path.realpath(exe) != os.path.realpath(sys.executable):
+        os.execv(exe, [exe, os.path.abspath(__file__)] + list(sys.argv[1:]))
+    raise SystemExit("serve: cannot reach the Hermes client under %s" % root)
+
+
+def deliver_comment(session, text, home=None):
+    """Deliver one comment into `session` as a real user turn. Returns the receipt.
+
+    The API server cannot carry this: it refuses a session another surface owns
+    (409 permission_denied). ``prompt.submit`` on the owner's own WebSocket is the
+    supported door, and the one the CLI and the Desktop app themselves use.
+    """
+    import asyncio
+
+    from hermes_cli.gateway_client import connect_gateway
+    from hermes_cli.gateway_runtime import discover_gateway_endpoint, gateway_profile_home
+    from hermes_constants import get_hermes_home
+
+    async def run():
+        # The chat's own profile owns the gateway that can carry this: the install's
+        # gateway refuses a session it does not serve, and every bot has its own.
+        target = gateway_profile_home(home or get_hermes_home())
+        found = discover_gateway_endpoint(target, timeout=3.0)
+        if found.endpoint is None:
+            raise RuntimeError("gateway not reachable (%s%s)" % (
+                found.state, ": " + found.reason_code if found.reason_code else ""))
+        async with connect_gateway(endpoint=found.endpoint) as client:
+            # resume subscribes this connection; prompt.submit refuses an unsubscribed one.
+            await client.rpc("session.resume", session_id=session)
+            return await client.rpc("prompt.submit", session_id=session,
+                                    submission_id=uuid.uuid4().hex, text=text)
+
+    return asyncio.run(run())
+
+
+def comment_one(artifact, item, words):
+    """One item's comment: `artifact <path> item <n>: <words>`."""
+    return "artifact %s item %d" % (artifact, item) + (": " + words if words else "")
+
+
+def comment_batch(artifact, pairs):
+    """Several items in ONE message, one record per line:
+
+        artifact <path>
+        item 2: <note>
+        item 5: <note>
+
+    Item order, so the agent reads the artifact top to bottom, and one turn, not
+    one turn per item. Each note is escaped, so it may contain a semicolon, a
+    colon or a newline and still round-trip byte for byte.
+    """
+    lines = ["artifact %s" % artifact]
+    for n, w in pairs:
+        lines.append("item %d: %s" % (n, escape_note(w)) if w else "item %d:" % n)
+    return "\n".join(lines)
+
+
+def session_label(session_id):
+    rows = _read_sessions("select coalesce(nullif(title, ''), id) from sessions where id = ?",
+                          (session_id,))
+    return rows[0][0] if rows else session_id
+
+
+class _CommentHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "inline-comments"
+
+    def log_message(self, fmt, *args):
+        if not self.server.quiet:
+            sys.stderr.write("inline-comments serve: " + (fmt % args) + "\n")
+
+    def handle_one_request(self):
+        """Answer a TLS handshake with a redirect instead of a parse error.
+
+        This listener speaks plain HTTP on both loopback and the tailnet address,
+        and only loopback is reached through Tailscale Serve, which terminates
+        TLS. A client that opens https://<tailnet-ip>:<port>/ therefore sends a
+        TLS ClientHello to a plain socket. The stock handler logs a 400 and the
+        page hangs with no explanation, which is indistinguishable from the app
+        freezing. Point it at the name that does terminate TLS.
+        """
+        try:
+            first = self.rfile.peek(1)[:1]
+        except (ConnectionResetError, BrokenPipeError, TimeoutError, OSError):
+            self.close_connection = True
+            return
+        if not first:
+            self.close_connection = True
+            return
+        if first == b"\x16":
+            target = None
+            try:
+                name = tailnet_name()
+                if name:
+                    target = "https://%s:%d/" % (name, self.server.server_address[1])
+            except Exception:  # noqa: BLE001 - a redirect is best effort
+                target = None
+            self.log_message("TLS handshake on a plain listener; "
+                             + ("redirecting to %s" % target if target else "no tailnet name to offer"))
+            try:
+                if target:
+                    self.wfile.write(
+                        b"HTTP/1.1 308 Permanent Redirect\r\n"
+                        b"Location: " + target.encode("utf-8") + b"\r\n"
+                        b"Content-Length: 0\r\nConnection: close\r\n\r\n")
+                else:
+                    self.wfile.write(b"HTTP/1.1 400 Bad Request\r\n"
+                                     b"Content-Length: 0\r\nConnection: close\r\n\r\n")
+                self.wfile.flush()
+            except OSError:
+                pass
+            self.close_connection = True
+            return
+        try:
+            self.raw_requestline = self.rfile.readline(65537)
+        except (ConnectionResetError, BrokenPipeError, TimeoutError, OSError):
+            self.close_connection = True
+            return
+        if not self.raw_requestline:
+            self.close_connection = True
+            return
+        if not self.parse_request():
+            return
+        mname = "do_" + self.command
+        if not hasattr(self, mname):
+            self.send_error(501, "Unsupported method (%r)" % self.command)
+            return
+        getattr(self, mname)()
+        try:
+            self.wfile.flush()
+        except OSError:
+            self.close_connection = True
+
+    def _send(self, code, payload):
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Hermes-Comment-Token")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if body:
+            self.wfile.write(body)
+
+    def _raw_body(self):
+        """The whole request body, always read.
+
+        Every early return (bad token, wrong path) must still consume it: an
+        unread body is parsed as the next request line on a keep-alive
+        connection, so a rejected POST would poison the one after it.
+        """
+        length = self.headers.get("Content-Length") or "0"
+        try:
+            return self.rfile.read(int(length))
+        except (ValueError, OSError):
+            return b""
+
+    @staticmethod
+    def _json(raw):
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return None
+
+    def do_OPTIONS(self):
+        self._send(200, {"ok": True})
+
+    def _serve_page(self, name):
+        """Hand a published page to a device that cannot read this disk.
+
+        The phone has no widget bridge and cannot reach loopback, so the page it
+        comments on comes over the same listener the comment goes back through.
+        Only a published name is served: sixteen hex characters and .html.
+        """
+        if not re.match(r"^[0-9a-f]{16}\.html$", name or ""):
+            self._send(404, {"ok": False, "error": "not_found"})
+            return
+        try:
+            with open(os.path.join(pages_dir(), name), "rb") as fh:
+                body = fh.read()
+        except OSError:
+            self._send(404, {"ok": False, "error": "no_such_page"})
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        from urllib.parse import urlsplit
+        path = urlsplit(self.path).path
+        if path.startswith(PAGE_PATH):
+            self._serve_page(path[len(PAGE_PATH):])
+            return
+        if path != "/health":
+            self._send(404, {"ok": False, "error": "not_found"})
+            return
+        # Never echo the target session to an unauthenticated reader: a browser on
+        # any site can read this cross-origin.
+        self._send(200, {"ok": True, "service": "inline-comments", "path": SERVE_PATH})
+
+    def do_POST(self):
+        from urllib.parse import parse_qs, urlsplit
+        split = urlsplit(self.path)
+        raw = self._raw_body()                 # drain first, whatever we answer
+        if split.path != SERVE_PATH:
+            self._send(404, {"ok": False, "error": "not_found"})
+            return
+        given = (parse_qs(split.query).get("t") or [self.headers.get("X-Hermes-Comment-Token") or ""])[0]
+        if not given or not secrets.compare_digest(given, self.server.token):
+            self._send(403, {"ok": False, "error": "bad_token"})
+            return
+        payload = self._json(raw)
+        if not isinstance(payload, dict):
+            self._send(400, {"ok": False, "error": "bad_body"})
+            return
+        artifact = payload.get("artifact")
+        if not isinstance(artifact, str) or not artifact.strip():
+            self._send(400, {"ok": False, "error": "no_artifact"})
+            return
+        artifact = os.path.abspath(os.path.expanduser(artifact))
+        if not os.path.exists(artifact):
+            self._send(404, {"ok": False, "error": "artifact_not_found"})
+            return
+        rows = payload.get("items")
+        if rows is None:                       # one item
+            item, text = payload.get("item"), payload.get("text") or ""
+            if not isinstance(item, int) or isinstance(item, bool) or item < 1:
+                self._send(400, {"ok": False, "error": "no_item"})
+                return
+            if not isinstance(text, str):
+                self._send(400, {"ok": False, "error": "bad_text"})
+                return
+            pairs, cap = [(item, text.strip())], MAX_SEND
+            comment = comment_one(artifact, item, text.strip())
+        else:                                  # a batch, one message
+            if not isinstance(rows, list) or not rows:
+                self._send(400, {"ok": False, "error": "no_items"})
+                return
+            pairs = []
+            for row in rows:
+                word = (row.get("text") if isinstance(row, dict) else None) or ""
+                number = row.get("item") if isinstance(row, dict) else None
+                if (not isinstance(number, int) or isinstance(number, bool) or number < 1
+                        or not isinstance(word, str) or not word.strip()):
+                    self._send(400, {"ok": False, "error": "bad_items"})
+                    return
+                pairs.append((number, word.strip()))
+            pairs.sort()
+            cap = MAX_BATCH
+            comment = comment_batch(artifact, pairs)
+        if len(comment) > cap:
+            self._send(400, {"ok": False, "error": "too_long", "maxLength": cap})
+            return
+        # A comment belongs to the surface that showed the page: the page names
+        # it, then the endpoint's own target, then the profile's Bot Chat (the
+        # surface a person reads in). Never a chat that merely produced the file.
+        session = payload.get("session") or self.server.session or bot_chat_session()
+        if not session:
+            self._send(400, {"ok": False, "error": "no_session"})
+            return
+        where = session_home(session)
+        if where is None:
+            self._send(404, {"ok": False, "error": "unknown_session", "session": session})
+            return
+        try:
+            receipt = deliver_comment(session, comment, home=where)
+        except Exception as exc:
+            self._send(502, {"ok": False, "error": str(exc) or exc.__class__.__name__})
+            return
+        self.server.seen += 1
+        self.server.last_seen = time.time()
+        self._send(200, {"ok": True, "session": session, "chat": session_label(session),
+                         "comment": comment, "items": [n for n, _ in pairs],
+                         "admission_id": receipt.get("admission_id"), "status": receipt.get("status")})
+        if self.server.once:
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+
+
+class _CommentServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, addr, handler, *, token, session, once, quiet):
+        super().__init__(addr, handler)
+        self.token = token
+        self.session = session
+        self.once = once
+        self.quiet = quiet
+        self.seen = 0
+        self.last_seen = time.time()
+
+
+def cmd_serve(args):
+    hosts = serve_hosts(args.host)
+    ensure_client()
+    servers = []
+    for host in hosts:
+        try:
+            servers.append((host, _CommentServer((host, args.port), _CommentHandler,
+                                                 token=serve_token(), session=args.session,
+                                                 once=args.once, quiet=args.quiet)))
+        except OSError as exc:
+            if host == hosts[0]:
+                print("serve: cannot bind %s:%d (%s)" % (host, args.port, exc), file=sys.stderr)
+                return 2
+            print("serve: %s:%d unavailable (%s); listening without it" % (host, args.port, exc),
+                  file=sys.stderr)
+    server = servers[0][1]
+    for _host, extra in servers[1:]:
+        threading.Thread(target=extra.serve_forever, daemon=True).start()
+    print("inline-comments serve: " + ", ".join("http://%s:%d%s" % (h, args.port, SERVE_PATH)
+                                                for h, _ in servers))
+    print("  a phone reaches it at: %s" % public_endpoint(args.port))
+    print("  page endpoint: %s" % serve_endpoint(args.port))
+    fallback = args.session or bot_chat_session()
+    print("  target chat:   the page's own chat, else %s" % (
+        "%s (%s)" % (session_label(fallback), fallback) if fallback else "REFUSED (no page chat, no Bot Chat)"))
+    if args.idle_exit:
+        print("  idle exit:     %.0f s with no comment" % args.idle_exit)
+    sys.stdout.flush()
+
+    if args.idle_exit:
+        def watchdog():
+            while True:
+                time.sleep(min(30.0, max(1.0, args.idle_exit)))
+                if time.time() - server.last_seen >= args.idle_exit:
+                    if not args.quiet:
+                        sys.stderr.write("inline-comments serve: idle, exiting\n")
+                    server.shutdown()
+                    return
+
+        threading.Thread(target=watchdog, daemon=True).start()
+    try:
+        server.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    if args.once and server.seen == 0:
+        print("serve: no comment arrived", file=sys.stderr)
+        return 1
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="inline-comments", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd")
+
+    r = sub.add_parser("render", help="number an artifact and write the comment page")
+    r.add_argument("artifact")
+    r.add_argument("-o", "--out")
+    r.add_argument("--title")
+    r.add_argument("--open", action="store_true", dest="open_it")
+    r.add_argument("--publish", action="store_true",
+                   help="put the page where the endpoint can serve it to a phone")
+    r.add_argument("--session", help="chat the page's comments go to (the serve target)")
+    r.add_argument("--endpoint", help="comment endpoint to bake into the page "
+                                      "(default: the standard loopback one)")
+    r.set_defaults(func=None)
+
+    rp = sub.add_parser("reply", help="publish a REPLY (not a file) as a numbered comment page")
+    rp.add_argument("--text", help="the reply's text")
+    rp.add_argument("--file", help="read the reply's text from a file")
+    rp.add_argument("--message-id", dest="message_id",
+                    help="read an assistant turn out of the session store (row id or message_uid)")
+    rp.add_argument("--session", help="chat the page's comments go to")
+    rp.add_argument("--title", help="the page's title")
+    rp.add_argument("--name", help="slug for the reply's own markdown file")
+    rp.add_argument("--label", help="what the page calls it (default: 'this reply')")
+    rp.add_argument("-o", "--out", help="where to write the page")
+    rp.add_argument("--endpoint", help="comment endpoint to bake into the page")
+    rp.add_argument("--json", action="store_true",
+                    help="print one JSON line with page, phone, items, session, md")
+    rp.add_argument("--no-publish", dest="publish", action="store_false",
+                    help="write the page without putting it where a phone can fetch it")
+    rp.set_defaults(func=cmd_reply, publish=True)
+
+    lr = sub.add_parser("last-reply", help="the last reply's numbered items for a chat")
+    lr.add_argument("--session", help="chat id (default: this chat, else the profile's Bot Chat)")
+    lr.add_argument("--json", action="store_true")
+    lr.set_defaults(func=cmd_last_reply)
+
+    rr = sub.add_parser("resolve-reply", help="resolve a bare reply to the item it comments on")
+    rr.add_argument("words", nargs="?", help="his reply, e.g. '2: do it the other way'")
+    rr.add_argument("--session", help="chat id (default: this chat, else the profile's Bot Chat)")
+    rr.set_defaults(func=cmd_resolve_reply)
+
+    sv = sub.add_parser("serve", help="loopback endpoint that delivers a page's comment into a chat")
+    sv.add_argument("--host", default=None,
+                    help="bind only this address (default: loopback and this machine's tailnet address)")
+    sv.add_argument("--port", type=int, default=SERVE_PORT)
+    sv.add_argument("--session", help="chat the comments go to (a page may name its own)")
+    sv.add_argument("--idle-exit", type=float, default=1800.0,
+                    help="exit after this many seconds with no comment (0 = never)")
+    sv.add_argument("--once", action="store_true", help="handle one comment, then exit")
+    sv.add_argument("--quiet", action="store_true")
+    sv.set_defaults(func=cmd_serve)
+
+    a = sub.add_parser("anchors", help="print the anchor table")
+    a.add_argument("artifact")
+    a.set_defaults(func=cmd_anchors)
+
+    s = sub.add_parser("resolve", help="turn a comment string back into the item it means")
+    s.add_argument("comment", nargs="?")
+    s.add_argument("--artifact")
+    s.add_argument("--phrase")
+    s.set_defaults(func=cmd_resolve)
+
+    p = sub.add_parser("apply", help="apply one comment to one item")
+    p.add_argument("artifact", nargs="?")
+    p.add_argument("--item", type=int)
+    p.add_argument("--note")
+    p.add_argument("--replace")
+    p.add_argument("--comment", help="a whole comment string (one item or a batch); "
+                                     "applies every note in it")
+    p.set_defaults(func=cmd_apply)
+
+    args = ap.parse_args(argv)
+    if args.cmd == "render":
+        page = render(os.path.expanduser(args.artifact), args.out, args.title, args.open_it,
+                      args.endpoint or serve_endpoint(), args.session, args.publish)
+        return 0 if page else 2
+    if not getattr(args, "func", None):
+        ap.print_help()
+        return 2
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

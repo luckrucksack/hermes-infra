@@ -16,8 +16,8 @@
 #             a session pin (state.db sessions.model / model_config), router leg 0.
 #             Any hit fails this check (exit 1).
 #   DECLARED  a hit that sits ONLY in a fallback position (fallback_providers,
-#             auxiliary.<slot>.fallback_chain, fleet.yaml profiles.<p>.model.chain, the
-#             router's chain beyond leg 0, a comment line in a script) AND whose provider
+#             auxiliary.<slot>.fallback_chain, the router's chain beyond leg 0, a
+#             comment line in a script) AND whose provider
 #             is listed in ~/.hermes/aux-rail-policy.json `fallback_legs`. The declared
 #             rail allows those legs as fallbacks, so these are reported, never fail.
 #             An unreadable/missing policy file allows nothing (every hit is LIVE).
@@ -122,7 +122,8 @@ def config_hits(path):
             live_hits.append((i + 1, l.strip()[:110]))
     return live_hits, sorted(set(ok))
 
-# 1) the nine configs + fleet.yaml  (live configuration)
+# 1) the nine configs (fleet.yaml is scanned too, but it no longer carries a
+#    model chain: that moved to each profile's config.yaml)
 configs = [os.path.join(H, "config.yaml")] + sorted(glob.glob(os.path.join(H, "profiles/*/config.yaml")))
 if os.path.isfile(os.path.join(H, "fleet.yaml")):
     configs.append(os.path.join(H, "fleet.yaml"))

@@ -74,7 +74,11 @@ if [ $RAW -eq 1 ] || [ $RC -ne 0 ]; then
   printf '%s\n' "$OUT"
   [ -n "$ERR" ] && printf '%s\n' "$ERR" >&2
   echo "agy-run: rc=$RC elapsed=${ELAPSED}s" >&2
-  printf '%s\trc=%s\telapsed=%ss\tFAILED\n' "$(date -u +%FT%TZ)" "$RC" "$ELAPSED" >> "$LEDGER"
+  if [ $RC -ne 0 ]; then
+    printf '%s\trc=%s\telapsed=%ss\tFAILED\n' "$(date -u +%FT%TZ)" "$RC" "$ELAPSED" >> "$LEDGER"
+  else
+    printf '%s\trc=0\telapsed=%ss\tOK-raw\n' "$(date -u +%FT%TZ)" "$ELAPSED" >> "$LEDGER"
+  fi
   exit $RC
 fi
 

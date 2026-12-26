@@ -13,7 +13,7 @@ metadata:
 
 # Harness retro: turn session friction into evaluated changes
 
-The harness is everything an agent runs inside: SOUL and fleet-rules, skills, scripts, configs, hooks, launchd gates, and each repo's own AGENTS.md / CI / lint setup. A retro reviews real sessions, proposes harness changes from what actually happened, lands them through the normal gates, and evaluates each landed change on later sessions, removing what does not help.
+The harness is everything an agent runs inside: SOUL and the doctrine rail, skills, scripts, configs, hooks, launchd gates, and each repo's own AGENTS.md / CI / lint setup. A retro reviews real sessions, proposes harness changes from what actually happened, lands them through the normal gates, and evaluates each landed change on later sessions, removing what does not help.
 
 Origin: Matt Pocock's `/retro` skill (github.com/mattpocock/skills, MIT), studied by Treude & Baltes in "How Do Coding-Agent Harnesses Self-Evolve?" (arXiv:2610.34938, 2026). Their finding shapes this skill: of seven evaluated changes, two eliminated the targeted problem, one reduced it, four changed nothing, and some added work on unrelated tasks. Proposing changes is easy; knowing they helped is the hard part. Numbers and study design: `references/paper-notes.md`.
 
@@ -62,7 +62,7 @@ They read a plain-language report, not this skill. Format for them:
 
 They never run commands, edit files, read diffs, or debug. If a proposal would need any of that from them, it is not finished, finish it or drop it. Plain-words mapping for the report: navigation pointer → "a signpost so I stop hunting"; executable check → "an automatic alarm when this happens"; instruction → "a rule for cases an alarm can't catch"; information access → "showing myself a file I couldn't see"; tool/config → "a small tool change that makes this cheaper".
 
-Gated files: `fleet-rules.md` and any `SOUL.md` are landed by the coordinator through the landing process (backup, gated script, verification), a workstream proposes, never writes them. Same for anything irreversible, cross-machine, or credential-touching.
+Gated files: `doctrine.md` and any `SOUL.md` are landed by the coordinator through the landing process (backup, gated script, verification), a workstream proposes, never writes them. Same for anything irreversible, cross-machine, or credential-touching.
 
 ### 4 · Land, then ledger
 

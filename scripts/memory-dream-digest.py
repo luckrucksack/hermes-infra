@@ -20,6 +20,7 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -27,8 +28,16 @@ from pathlib import Path
 HOME = Path.home()
 HERMES = HOME / ".hermes"
 DREAM = HERMES / "memory-dream"
-BUDGET = int(os.environ.get("MEMORY_DREAM_BUDGET_CHARS", "2200"))
-TRIGGER = int(os.environ.get("MEMORY_DREAM_TRIGGER_CHARS", "1980"))
+# Budgets MUST track should-dream.sh (the authority on due-ness): the char
+# limits were raised to 3000/1800 on 2026-12-03, so MEMORY.md's 90% line is
+# 2700 and USER.md's is 1620. These defaults sat at 2200/1980 after the raise,
+# so the digest flagged 8 healthy stores OVER-90% every week while the guard
+# said not-due. TRIGGER defaults to BUDGET: flag exactly the line the guard
+# dues on, so the two can never disagree.
+BUDGET = int(os.environ.get("MEMORY_DREAM_BUDGET_CHARS", "2700"))
+USER_BUDGET = int(os.environ.get("MEMORY_DREAM_USER_BUDGET_CHARS", "1620"))
+TRIGGER = int(os.environ.get("MEMORY_DREAM_TRIGGER_CHARS", str(BUDGET)))
+USER_TRIGGER = int(os.environ.get("MEMORY_DREAM_USER_TRIGGER_CHARS", str(USER_BUDGET)))
 TDAI = HOME / ".memory-tencentdb"
 
 TOKEN_RE = re.compile(r"[A-Za-z0-9_]{3,}")
@@ -48,40 +57,54 @@ def _tokens(text: str) -> set[str]:
     return {t.lower() for t in TOKEN_RE.findall(text)}
 
 
-def _stores() -> list[tuple[str, Path]]:
-    out = [("default", HERMES / "memories" / "MEMORY.md")]
-    for p in sorted((HERMES / "profiles").glob("*/memories/MEMORY.md")):
-        out.append((p.parent.parent.name, p))
-    return [(name, path) for name, path in out if path.exists()]
+def _stores() -> list[tuple[str, Path, Path]]:
+    # default pair + every profile pair, matching should-dream.sh's target set
+    # (a USER.md-only profile must not be invisible here).
+    out = [("default", HERMES / "memories" / "MEMORY.md",
+            HERMES / "memories" / "USER.md")]
+    for d in sorted((HERMES / "profiles").glob("*/memories")):
+        out.append((d.parent.name, d / "MEMORY.md", d / "USER.md"))
+    return [(n, m, u) for n, m, u in out if m.exists() or u.exists()]
 
 
 def _builtin_report() -> list[str]:
     lines = []
-    for name, path in _stores():
-        text = _read(path)
-        entries = [e.strip() for e in text.split("\n§\n") if e.strip()]
-        chars = len(text)
-        pct = round(chars * 100 / BUDGET)
-        flag = " OVER-90%" if chars > TRIGGER else ""
-        lines.append(f"- {name}: {chars}/{BUDGET} chars ({pct}%){flag}, {len(entries)} entries")
+    for name, memo, user in _stores():
+        # MEMORY.md and USER.md carry separate budgets; report both so a
+        # USER.md overflow cannot hide (the guard watches both pairs).
+        for label, path, budget, trigger in (
+            ("MEMORY.md", memo, BUDGET, TRIGGER),
+            ("USER.md", user, USER_BUDGET, USER_TRIGGER),
+        ):
+            if not path.exists():
+                continue
+            text = _read(path)
+            entries = [e.strip() for e in text.split("\n§\n") if e.strip()]
+            chars = len(text)
+            pct = round(chars * 100 / budget) if budget else 0
+            flag = " OVER-90%" if chars > trigger else ""
+            lines.append(
+                f"- {name}/{label}: {chars}/{budget} chars ({pct}%){flag}, "
+                f"{len(entries)} entries")
 
-        # near-duplicate entries: same fact captured twice in different words
-        toks = [_tokens(e) for e in entries]
-        seen = set()
-        for i in range(len(entries)):
-            for j in range(i + 1, len(entries)):
-                if not toks[i] or not toks[j]:
-                    continue
-                jac = len(toks[i] & toks[j]) / len(toks[i] | toks[j])
-                if jac >= 0.45 and (i, j) not in seen:
-                    seen.add((i, j))
-                    lines.append(
-                        f"    dup? [{i}] {entries[i][:70]!r} ~ [{j}] {entries[j][:70]!r} (j={jac:.2f})")
+            # near-duplicate entries: same fact captured twice in different words
+            toks = [_tokens(e) for e in entries]
+            seen = set()
+            for i in range(len(entries)):
+                for j in range(i + 1, len(entries)):
+                    if not toks[i] or not toks[j]:
+                        continue
+                    jac = len(toks[i] & toks[j]) / len(toks[i] | toks[j])
+                    if jac >= 0.45 and (i, j) not in seen:
+                        seen.add((i, j))
+                        lines.append(
+                            f"    dup? [{i}] {entries[i][:70]!r} ~ "
+                            f"[{j}] {entries[j][:70]!r} (j={jac:.2f})")
 
-        rel = [e for e in entries if RELATIVE.search(e)]
-        for e in rel[:5]:
-            m = RELATIVE.search(e)
-            lines.append(f"    relative-date: {m.group(0)!r} in {e[:90]!r}")
+            rel = [e for e in entries if RELATIVE.search(e)]
+            for e in rel[:5]:
+                m = RELATIVE.search(e)
+                lines.append(f"    relative-date: {m.group(0)!r} in {e[:90]!r}")
     return lines
 
 
@@ -165,6 +188,15 @@ def main() -> int:
     age = int((time.time() - last) // 86400) if last else None
     out.append(f"last pass: {f'{age}d ago' if age is not None else 'never recorded'}"
                f" · due.flag: {'yes' if (DREAM / 'due.flag').exists() else 'no'}")
+    # the guard is the authority on due-ness; print its verdict verbatim
+    guard = HERMES / "skills" / "memory-dream" / "scripts" / "should-dream.sh"
+    try:
+        r = subprocess.run([str(guard), "check"], capture_output=True, text=True, timeout=20)
+        verdict = (r.stdout or "").strip() or (r.stderr or "").strip() \
+            or ("due" if r.returncode == 0 else "not-due")
+        out.append(f"guard: {verdict}")
+    except Exception as exc:
+        out.append(f"guard: cannot check ({type(exc).__name__}: {exc})")
     out.append("")
 
     out.append("### builtin stores")

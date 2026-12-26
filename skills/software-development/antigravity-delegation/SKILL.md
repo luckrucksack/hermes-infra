@@ -12,6 +12,10 @@ metadata:
 
 # Antigravity Delegation
 
+**Route first.** `paid-surfaces-first` is the map: a repository read goes to
+`codex exec`, a one-off question to `bin/ask chatgpt|gemini`, and repo-scale
+change to `agy-run`, which is this skill.
+
 Hand repo-scale work to Google Antigravity's CLI so it spends Google credits
 instead of OpenRouter credit. Verified 2026-12-21 against agy 1.6.1.
 
@@ -30,6 +34,15 @@ server). Neither can attach to the other. `agy mcp add` lets agy consume MCP
 servers, but Hermes does not serve MCP, so the only working seam is process
 invocation through `~/.hermes/bin/agy-run`. Do not try to build an MCP or ACP
 bridge for this.
+
+Wiring a third-party MCP server into agy fails on agy's side. Measured
+2026-12-22 under agy 1.6.1: with CodeGraph registered, the server answered
+`initialize` and `tools/list` correctly over raw JSON-RPC while the agent's turn
+hung at the tool call, twice, to the wrapper's 600 s timeout, and the empty
+response still billed (55,106 tokens on one run). So a registered server that
+proves itself from the shell is not evidence the agent can call it. Test one
+call end to end before trusting any MCP wiring here, and prefer a brief through
+`agy-run`.
 
 ## Commands
 
@@ -55,6 +68,20 @@ limit remaining with reset timestamps. Check it before a big sweep and after
 one, rather than trusting a monthly total.
 
 ## Pitfalls (all measured)
+
+- **Plan mode cannot deliver a file.** With `--mode plan --yolo`, agy runs read-only
+  commands and withholds writes (verified: it refused a `touch` and asked instead), so it
+  inspects honestly but cannot produce an artifact. A phase whose deliverable is a
+  document must ask for that document in the reply and have the caller write it. Without
+  `--yolo`, every tool is denied and the run still reports SUCCESS with an empty response.
+- **A probe run costs 35k-47k Gemini tokens.** Batch every question into one run rather
+  than looping one probe per question; four probes cost more than the work they checked.
+- **The Hermes checkout's git hooks need `source ./activate` first.** lefthook's
+  pre-commit and pre-push abort with "git hook needs the Hermes dev environment", and the
+  commit or push fails while the shell prints hook warnings and exits 0 through a pipe.
+  Always confirm with `git log --oneline -1` and the remote sha, never with the command's
+  apparent success. Pushing a personal fork past a pre-existing-failure gate is
+  legitimate with `--no-verify`, but say which checks failed and which of them are yours.
 
 - **Headless auto-denies tools.** Without `--yolo` (or an allow-rule in the
   agy `settings.json`) every tool that would need a permission prompt is

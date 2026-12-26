@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""paid-surface-check: name the workstream briefs that carry no routing decision.
+
+Chris pays for ChatGPT, Gemini and Antigravity already. Work that is bulk,
+batched or repo-scale belongs on one of those surfaces; the OpenRouter meter is
+for interactive turns and tool loops they cannot serve (doctrine.md,
+`## Paid surfaces before the meter`; the commands are in the skill
+`paid-surfaces-first`).
+
+A workstream's brief is written by a coordinator, and that is where read-heavy
+work gets assigned to the meter. So the check reads the last N days of
+session_model_usage and the brief (the workstream's first user message) across
+every profile, and reports how many briefs named a surface. A brief that names
+none is the leak: the work runs wherever the coordinator's own turns run.
+
+A brief is a workstream brief when it opens with the generated preamble
+("You're working on a task for <bot>, who coordinates ..."). Each finding also
+carries a shape hint (read-heavy, bulk or interactive) from the session's
+input:output ratio and read/write tool mix, so the coordinator can see which
+ones a plan surface could take.
+
+WHY NOT "first ten tool calls are all reads"
+  Measured 2026-12-23: that rule fires on 0 of 156 sessions in seven days,
+  because `terminal` and `execute_code` dominate every session's tool sequence
+  and are neither read nor write. The ceiling is zero, so the rule is dead.
+  The missing surface line is the signal with a real ceiling: 47 of the 49
+  workstream briefs over $0.10 in the measured week named none.
+
+EXIT
+  0  every workstream brief above the floor named a surface (or none to check)
+  1  findings: briefs above the floor that name no surface
+  2  could not look (no readable state.db)
+
+USAGE
+  paid-surface-check                      last 7 days, floor $0.10
+  paid-surface-check --days 14 --floor 0.25
+  paid-surface-check --brief /tmp/brief.md    lint one brief before it is sent
+  echo "$brief" | paid-surface-check --brief -
+"""
+from __future__ import annotations
+
+import argparse
+import glob
+import os
+import re
+import sqlite3
+import sys
+import time
+
+HERMES = os.path.expanduser("~/.hermes")
+
+READ = frozenset((
+    "read_file", "search_files", "web_search", "web_extract", "skill_view",
+    "work_read", "work_list", "session_search", "vision_analyze",
+    "browser_snapshot", "browser_get_images", "browser_vision",
+    "memory_tencentdb_memory_search", "memory_tencentdb_conversation_search",
+    "tool_search", "tool_describe", "mcp__codegraph__codegraph_explore",
+))
+WRITE = frozenset((
+    "patch", "write_file", "skill_manage", "mcp__foundry__create_actor_item",
+))
+# The generated preamble every coordinator-written workstream brief opens with.
+PREAMBLE = re.compile(r"^You're working on a task for .{0,60}?who coordinates", re.I)
+# A brief that names the routing decision carries one of these.
+SURFACE = re.compile(
+    r"paid-surfaces-first|codex exec|codex-cli|\bagy-run\b|\bagy\b|"
+    r"ask (chatgpt|gemini)|plan surface|paid surface|surface:",
+    re.I,
+)
+# Words that mark work a plan surface could take (used by --brief).
+MOVABLE = re.compile(
+    r"\b(read|review|audit|sweep|survey|summari[sz]e|transcribe|scan|"
+    r"migrate|refactor|rename|research|compare|inventory|extract|"
+    r"every file|all files|whole repo|the repo|codebase)\b",
+    re.I,
+)
+
+IO_RATIO = 6.0        # input:output at or above this is a reading shape
+READ_SHARE = 0.06     # read tools as a share of all tool calls
+WRITE_SHARE = 0.12    # write tools as a share of all tool calls
+
+BRIEF_LINE = (
+    "Surface: repo read via codex exec (read-only); repo-scale change via\n"
+    "  bin/agy-run; one-off questions via bin/ask chatgpt|gemini. Interactive\n"
+    "  chat and tool loops stay on the meter. See skill paid-surfaces-first."
+)
+
+
+def databases():
+    dbs = [os.path.join(HERMES, "state.db")]
+    dbs += sorted(glob.glob(os.path.join(HERMES, "profiles", "*", "state.db")))
+    return [d for d in dbs if os.path.isfile(d)]
+
+
+def profile_of(path):
+    parts = path.split(os.sep)
+    if "profiles" in parts:
+        return parts[parts.index("profiles") + 1]
+    return "default"
+
+
+def connect(path):
+    con = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
+    con.row_factory = sqlite3.Row
+    return con
+
+
+def first_brief(con, session_id):
+    row = con.execute(
+        "SELECT content FROM messages WHERE session_id=? AND role='user' "
+        "ORDER BY timestamp, id LIMIT 1", (session_id,)).fetchone()
+    return (row["content"] if row and row["content"] else "")
+
+
+def tool_mix(con, session_id):
+    counts = {}
+    for row in con.execute(
+            "SELECT tool_name, COUNT(*) c FROM messages WHERE session_id=? "
+            "AND tool_name IS NOT NULL GROUP BY tool_name", (session_id,)):
+        counts[row["tool_name"]] = row["c"]
+    return counts
+
+
+def shape_hint(row, mix):
+    """read-heavy, bulk or interactive: a hint from the session's shape."""
+    total = sum(mix.values()) or 1
+    read = sum(c for t, c in mix.items() if t in READ)
+    write = sum(c for t, c in mix.items() if t in WRITE)
+    ior = row["in_tok"] / max(row["out_tok"], 1)
+    if write / total >= WRITE_SHARE:
+        return "bulk"
+    if ior >= IO_RATIO and read / total >= READ_SHARE:
+        return "read-heavy"
+    return "interactive"
+
+
+def scan(days, floor):
+    cutoff = time.time() - days * 86400
+    sessions, unreadable = [], []
+    for db in databases():
+        prof = profile_of(db)
+        try:
+            con = connect(db)
+            for row in con.execute(
+                    "SELECT s.id, s.title, s.source, "
+                    "COALESCE(SUM(u.input_tokens),0) in_tok, "
+                    "COALESCE(SUM(u.output_tokens),0) out_tok, "
+                    "COALESCE(SUM(u.estimated_cost_usd),0) cost "
+                    "FROM sessions s LEFT JOIN session_model_usage u "
+                    "ON u.session_id=s.id "
+                    "WHERE s.started_at>=? OR s.last_activity_at>=? "
+                    "GROUP BY s.id", (cutoff, cutoff)):
+                if row["cost"] < floor:
+                    continue
+                d = dict(row)
+                d["profile"] = prof
+                d["brief"] = first_brief(con, row["id"])
+                d["workstream"] = bool(PREAMBLE.search(d["brief"][:400]))
+                d["surface"] = bool(SURFACE.search(d["brief"][:6000]))
+                d["hint"] = shape_hint(d, tool_mix(con, row["id"]))
+                sessions.append(d)
+            con.close()
+        except sqlite3.Error as exc:
+            unreadable.append("%s: %s" % (prof, exc))
+    return sessions, unreadable
+
+
+def report(sessions):
+    total = sum(d["cost"] for d in sessions)
+    ws = [d for d in sessions if d["workstream"]]
+    flagged = [d for d in ws if not d["surface"]]
+    print("paid-surface-check: %d sessions over the floor, $%.2f total" % (len(sessions), total))
+    print("  workstream briefs (coordinator-written): %d, $%.2f" % (len(ws), sum(d["cost"] for d in ws)))
+    print("  of those, naming a surface: %d, $%.2f"
+          % (len(ws) - len(flagged), sum(d["cost"] for d in ws if d["surface"])))
+    if not flagged:
+        print("paid-surface-check: every workstream brief above the floor named a surface")
+        return 0
+    print()
+    print("Findings: workstream briefs with no surface line (hint = the work's shape):")
+    for d in sorted(flagged, key=lambda x: -x["cost"])[:25]:
+        print("  %6.3f  %-11s %-9s  %s"
+              % (d["cost"], d["hint"], d["profile"], (d["title"] or "(untitled)")[:44]))
+    print()
+    by_hint = {}
+    for d in flagged:
+        by_hint[d["hint"]] = by_hint.get(d["hint"], 0.0) + d["cost"]
+    print("  %d of %d workstream briefs named no surface; $%.2f of the window's spend"
+          % (len(flagged), len(ws), sum(d["cost"] for d in flagged)))
+    for hint in ("read-heavy", "bulk", "interactive"):
+        if hint in by_hint:
+            print("    hint %-11s $%7.2f" % (hint, by_hint[hint]))
+    print()
+    print("  Fix: a brief carries the routing decision. Add to every brief:")
+    for line in BRIEF_LINE.splitlines():
+        print("    " + line)
+    return 1
+
+
+def lint_brief(text):
+    if not text.strip():
+        print("paid-surface-check: empty brief", file=sys.stderr)
+        return 2
+    has_surface = bool(SURFACE.search(text))
+    looks_movable = bool(MOVABLE.search(text))
+    if looks_movable and not has_surface:
+        print("paid-surface-check: FAIL: this brief reads as movable work and names no surface.")
+        print("  Add a line naming where the work runs, for example:")
+        for line in BRIEF_LINE.splitlines():
+            print("    " + line)
+        return 1
+    if has_surface:
+        print("paid-surface-check: OK: the brief names a surface.")
+    else:
+        print("paid-surface-check: OK: no movable-work signal; stays on the meter.")
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description="flag workstream briefs that carry no routing decision")
+    ap.add_argument("--days", type=float, default=7.0)
+    ap.add_argument("--floor", type=float, default=0.10, help="ignore sessions cheaper than this")
+    ap.add_argument("--brief", help="lint one brief file ('-' reads stdin) and exit")
+    args = ap.parse_args()
+
+    if args.brief:
+        if args.brief == "-":
+            return lint_brief(sys.stdin.read())
+        if not os.path.isfile(args.brief):
+            print("paid-surface-check: no such brief: %s" % args.brief, file=sys.stderr)
+            return 2
+        with open(args.brief, encoding="utf-8", errors="replace") as fh:
+            return lint_brief(fh.read())
+
+    if not databases():
+        print("paid-surface-check: no state.db found", file=sys.stderr)
+        return 2
+    sessions, unreadable = scan(args.days, args.floor)
+    rc = report(sessions)
+    if unreadable:
+        for line in unreadable:
+            print("paid-surface-check: could not read %s" % line, file=sys.stderr)
+        if rc == 0:
+            return 2
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
