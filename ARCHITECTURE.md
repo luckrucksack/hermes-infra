@@ -8,7 +8,7 @@
 > database. Not the design of the system (an architecture document) and not the
 > record of why a choice was made (an ADR, architecture decision record): the live
 > inventory of what exists, where it runs, what version it is, and who updates it.
-> Generated 2026-12-25 16:40 PST on Chriss-MacBook-Air.
+> Generated 2026-12-25 16:43 PST on Chriss-MacBook-Air.
 > Every fact below was read from the running machine, not from memory.
 > Hand-maintained content is limited to what a probe cannot know: the one-line
 > purpose under each bot, and each component's source/updater line.
@@ -18,8 +18,18 @@
 - macOS 27.0.1 on arm64, host `Chriss-MacBook-Air`, user `chriscoon`
 - Hermes Agent **v1.1.1 (2026.9.24)** · stable · local `4f19896848cf`
 - Install: `/Users/chriscoon/.hermes/hermes-agent` (git)
-- Disk: 71Gi used of 108Gi, 8.2Gi available (90%) — read 16:40 PST; free space moves on its own (purgeable), so this is a reading, not a budget
+- Disk: 71Gi used of 108Gi, 8.4Gi available (90%) — read 16:43 PST; free space moves on its own (purgeable), so this is a reading, not a budget
 - **11 bot profiles** (see the roster below)
+
+## Peer host
+
+The second machine in the fleet, probed from here over SSH. Its own live
+inventory is the `ARCHITECTURE.md` in its own `~/.hermes`.
+
+- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 23 hours, 57 minutes
+- Disk: 18G of 468G, 427G free (4% used)
+- Hermes: Hermes Agent v1.1.1 (2026.9.24) · stable · local 4f19896848cf
+- Gateway `:8642` **up** · DNS `:53` **up** · Logged out.
 
 ## Bot roster
 
@@ -60,7 +70,7 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 112 · .env keys: 40 · SOUL.md: yes
-- Session store: 74M
+- Session store: 75M
 - Plugins on: `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
 
 ### `daily-briefing`
@@ -173,7 +183,7 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `ai.hermes.gateway` — running (pid 74663) · last exit 75 (EX_TEMPFAIL by design: the gateway's own restart request, not a fault)
 - `ai.hermes.inline-comments` — running (pid 8785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `ai.hermes.webui` — running (pid 84716)
-- `com.hermes.arch-watch` — running (pid 83329)
+- `com.hermes.arch-watch` — running (pid 85793)
 - `com.hermes.bedit-view` — running (pid 98149)
 - `com.hermes.camofox` — running (pid 9843)
 - `com.hermes.daily-digest` — loaded, last exit 0
@@ -186,6 +196,7 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `com.hermes.gh-ci-watch` — running (pid 98164)
 - `com.hermes.llm-router` — running (pid 13813) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `com.hermes.memory-dream` — loaded, last exit 0
+- `com.hermes.peer-health` — loaded, last exit 1
 - `com.hermes.searxng` — running (pid 73803)
 - `com.hermes.skills-links` — loaded, last exit 0
 - `com.hermes.stack-update` — loaded, last exit 1
@@ -332,6 +343,7 @@ Scripts in `~/.hermes/scripts`:
 - `notify.sh` — one short line to his phone, or a macOS banner if that path is down.
 - `oas-book-nordic.py` — Book all Wed/Sun OAS Community Nordic (Mt Bachelor, with Transportation) dates
 - `oas-nordic-sundays-calendar.py` — Add the 2027 booked OAS Nordic Sundays to Calendar.app (calendar 'Calendar').
+- `peer-health.sh` — is the peer host alive? Speak only when the answer changes.
 - `port-up` — is this port answering, on every address its service may bind?
 - `post-update-land.sh` — land a restarted gateway on the new code WITHOUT cutting a
 - `reclaim-state-db.sh` — One-shot reclaim: return state.db's free pages to the OS.

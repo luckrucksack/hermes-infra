@@ -658,6 +658,42 @@ def probe_disk() -> str:
             f"reading, not a budget")
 
 
+# The peer host. This Mac is one of two machines, and a CMDB that lists one of
+# them is half a CMDB. One SSH round trip with a short timeout; a peer that does
+# not answer is recorded as unavailable with the reason rather than omitted,
+# because absence has to read as absence.
+PEER_HOST = "192.168.86.181"
+PEER_USER = "chriscoon"
+
+
+def probe_peer() -> dict:
+    """What the peer host is, seen from here. Never raises: an unreachable peer
+    is a recorded fact, not an omission."""
+    key = str(Path.home() / ".ssh" / "hermes_b100_ed25519")
+    remote = """
+echo "host=$(hostname)"
+echo "kernel=$(uname -sr)"
+echo "uptime=$(uptime -p 2>/dev/null || uptime)"
+echo "disk=$(df -h / | tail -1 | awk '{print $3" of "$2", "$4" free ("$5" used)"}')"
+echo "hermes=$(~/.local/bin/hermes --version 2>/dev/null | head -1)"
+echo "gateway=$(ss -tln | grep -q ':8642 ' && echo up || echo down)"
+echo "dns=$(ss -tln | grep -q ':53 ' && echo up || echo down)"
+echo "tailscale=$(tailscale status 2>&1 | head -1)"
+"""
+    out = run(
+        ["ssh", "-i", key, "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
+         "-o", "ConnectTimeout=6", f"{PEER_USER}@{PEER_HOST}", remote],
+        timeout=20,
+    )
+    if out is None:
+        return {"address": PEER_HOST, "reachable": False, "reason": "no answer within 20s"}
+    facts = {k: v for k, v in (ln.split("=", 1) for ln in out.splitlines() if "=" in ln)}
+    if "host" not in facts:
+        first = (out.strip().splitlines() or ["no output"])[0][:160]
+        return {"address": PEER_HOST, "reachable": False, "reason": first}
+    return {"address": PEER_HOST, "reachable": True, **facts}
+
+
 def probe_bespoke() -> dict:
     """The hand-built layer: the things an update can break without touching config.
 
@@ -847,6 +883,21 @@ def render(state: dict) -> str:
     a(f"- Install: `{HERMES}/hermes-agent` (git)")
     a(f"- Disk: {state['disk']}")
     a(f"- **{len(bots)} bot profiles** (see the roster below)")
+    a("")
+
+    peer = state.get("peer") or {}
+    a("## Peer host")
+    a("")
+    a("The second machine in the fleet, probed from here over SSH. Its own live")
+    a("inventory is the `ARCHITECTURE.md` in its own `~/.hermes`.")
+    a("")
+    if not peer.get("reachable"):
+        a(f"- `{peer.get('address', '?')}` — **unavailable**: {peer.get('reason', 'no answer')}")
+    else:
+        a(f"- `{peer['address']}` — {peer.get('host', '?')}, {peer.get('kernel', '?')}, {peer.get('uptime', '?')}")
+        a(f"- Disk: {peer.get('disk', '?')}")
+        a(f"- Hermes: {peer.get('hermes', '?')}")
+        a(f"- Gateway `:8642` **{peer.get('gateway', '?')}** · DNS `:53` **{peer.get('dns', '?')}** · {peer.get('tailscale', '?')}")
     a("")
 
     a("## Bot roster")
@@ -1535,6 +1586,7 @@ def main() -> int:
         "launchd_files": probe_launchd_files(),
         "cron": probe_cron_all(),
         "disk": probe_disk(),
+        "peer": probe_peer(),
         "software": probe_software(),
         "clients": probe_clients(),
         "plugin_installs": probe_plugin_installs(),

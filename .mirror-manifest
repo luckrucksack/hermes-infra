@@ -102,6 +102,7 @@ scripts/notify-push.py
 scripts/notify.sh
 scripts/oas-book-nordic.py
 scripts/oas-nordic-sundays-calendar.py
+scripts/peer-health.sh
 scripts/port-up
 scripts/post-update-land.sh
 scripts/reclaim-state-db.sh
