@@ -1,0 +1,9 @@
+ui_meta:
+  hermes-bots:
+    imageKind: photo
+    custom: true
+    created: 1794773081228
+    title: Music
+    color: hsl(0 68% 58%)
+_ui_meta_revisions:
+  hermes-bots: 1

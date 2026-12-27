@@ -8,7 +8,7 @@
 > database. Not the design of the system (an architecture document) and not the
 > record of why a choice was made (an ADR, architecture decision record): the live
 > inventory of what exists, where it runs, what version it is, and who updates it.
-> Generated 2026-12-27 10:28 PST on Chriss-MacBook-Air.
+> Generated 2026-12-27 11:54 PST on Chriss-MacBook-Air.
 > Every fact below was read from the running machine, not from memory.
 > Hand-maintained content is limited to what a probe cannot know: the one-line
 > purpose under each bot, and each component's source/updater line.
@@ -18,7 +18,7 @@
 - macOS 27.0.1 on arm64, host `Chriss-MacBook-Air`, user `chriscoon`
 - Hermes Agent **v1.1.1 (2026.9.24)** · stable · local `4f19896848cf`
 - Install: `/Users/chriscoon/.hermes/hermes-agent` (git)
-- Disk: 72Gi used of 108Gi, 6.0Gi available (93%) — read 10:28 PST; free space moves on its own (purgeable), so this is a reading, not a budget
+- Disk: 72Gi used of 108Gi, 4.8Gi available (94%) — read 11:54 PST; free space moves on its own (purgeable), so this is a reading, not a budget
 - **11 bot profiles** (see the roster below)
 
 ## Peer host
@@ -26,7 +26,7 @@
 The second machine in the fleet, probed from here over SSH. Its own live
 inventory is the `ARCHITECTURE.md` in its own `~/.hermes`.
 
-- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 2 days, 17 hours, 42 minutes
+- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 2 days, 19 hours, 7 minutes
 - Disk: 19G of 468G, 426G free (5% used)
 - Hermes: Hermes Agent v1.1.1 (2026.9.24) · stable · local 4f19896848cf
 - Gateway `:8642` **up** · DNS `:53` **up** · Logged out.
@@ -39,7 +39,7 @@ own `config.yaml`; `inherited` means it uses the root profile's model.
 ### `default`
 Root profile and the main chat surface. Owns the shared services (gateway, webui, dashboard, memory store, LLM router, camofox, searxng) and the fleet-wide cron roster.
 
-- Model: `google/gemini-1.5-flash` via `openrouter`
+- Model: `deepseek/deepseek-v4.1-flash:free` via `openrouter`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 114 · .env keys: 54 · SOUL.md: yes
 - Session store: 946M
@@ -47,8 +47,7 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 
 ### `ai-study-research-and-tutoring`
 
-- Model: `nvidia/nemotron-3.5-lightning:free` via `openrouter`
-- Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
+- Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 107 · .env keys: 40 · SOUL.md: yes
 - Session store: 11M
@@ -65,8 +64,7 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 
 ### `bosgame-b1`
 
-- Model: `nvidia/nemotron-3.5-lightning:free` via `openrouter`
-- Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
+- Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 112 · .env keys: 40 · SOUL.md: yes
 - Session store: 81M
@@ -161,10 +159,10 @@ names and treats as that profile's own fact, ahead of any configured port. A new
 profile or a moved port shows up here with no edit, which is why the ports are
 not listed above.
 
-6 of 11 up right now.
+7 of 11 up right now.
 
 - `default` — `memory-tdai` — **:8420** UP
-- `ai-study-research-and-tutoring` — `ai-study-research-and-tutoring-memory` — **:8431** down
+- `ai-study-research-and-tutoring` — `ai-study-research-and-tutoring-memory` — **:8431** UP
 - `book-editor` — `book-editor-memory` — **:8433** down
 - `bosgame-b1` — `bosgame-b1-memory` — **:8434** UP
 - `daily-briefing` — `daily-briefing-memory` — **:8435** UP
@@ -181,11 +179,11 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `ai.hermes.gateway` — running (pid 36350) · last exit 75 (EX_TEMPFAIL by design: the gateway's own restart request, not a fault)
 - `ai.hermes.inline-comments` — running (pid 8785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `ai.hermes.webui` — running (pid 84716)
-- `com.hermes.arch-watch` — running (pid 94984)
+- `com.hermes.arch-watch` — running (pid 6412)
 - `com.hermes.bedit-view` — running (pid 98149)
 - `com.hermes.camofox` — running (pid 42159)
 - `com.hermes.daily-digest` — loaded, last exit 0
-- `com.hermes.disk-guard` — loaded, last exit 0
+- `com.hermes.disk-guard` — loaded, last exit 1
 - `com.hermes.doctrine-gate` — loaded, last exit 0
 - `com.hermes.doctrine-links` — loaded, last exit 0
 - `com.hermes.foundryvtt` — running (pid 36597)
@@ -277,7 +275,7 @@ Not part of Hermes core: nothing here is restored by an update, so each line is 
 
 - **:8420 embedding-key failover** — LOADED
   - module: `/Users/chriscoon/.hermes/scripts/tencentdb-embed-failover.mjs` · NODE_OPTIONS declared in: `start-tencentdb-gateway.sh`
-  - proof: marker `~/.hermes/run/embed-failover/<pid>.json` for a live gateway pid (gateway pids 2858, 2874, 55571, 73298, 73316, 78839, 86404, 86421, 94665, 94681, 94860, 94877; markers 2858, 2874, 2875, 73298, 73316, 73317, 86404, 86421, 86422, 94665, 94681, 94682, 94860, 94877, 94878)
+  - proof: marker `~/.hermes/run/embed-failover/<pid>.json` for a live gateway pid (gateway pids 2495, 2509, 2858, 2874, 55571, 73298, 73316, 78839, 86404, 86421, 94665, 94681, 94860, 94877; markers 2495, 2509, 2510, 2858, 2874, 2875, 73298, 73316, 73317, 86404, 86421, 86422, 94665, 94681, 94682, 94860, 94877, 94878)
 - **Auxiliary rail** — 14 aux slots in the default profile on gemini/gemini-3.1-flash-lite (11), llamacpp/qwen2.5-1.5b-instruct (1), nous/upstage/solar-mini-4-5:free (1), openrouter/nvidia/nemotron-3.5-lightning:free (1); google provider plugin: `/Users/chriscoon/.hermes/plugins/google`. The declared rail and any profile that differs: `fleet-check --only rail`
 - **Dashboard chat routing** — `dashboard.sessions: legacy`
 - **Plugins on:** `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`

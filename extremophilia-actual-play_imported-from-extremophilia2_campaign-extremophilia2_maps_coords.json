@@ -1,0 +1,147 @@
+{
+  "lec_221_breckenridge": {
+    "lat": 46.5864581,
+    "lon": -112.0367341,
+    "zoom": 16,
+    "query": "221 Breckenridge Street, Helena, MT 59601",
+    "matched": "221, Breckenridge Street, Last Chance Gulch, Helena, Lewis and Clark County, Montana, 59601, United States",
+    "map": "/Users/chriscoon/ttrpg_gm/campaigns/extremophilia/maps/lec_221_breckenridge.png",
+    "tiles": 9
+  },
+  "coroner_111_n_rodney": {
+    "lat": 46.5858374,
+    "lon": -112.0345143,
+    "zoom": 16,
+    "query": "111 North Rodney Street, Helena, MT 59601",
+    "matched": "111, North Rodney Street, Last Chance Gulch, Helena, Lewis and Clark County, Montana, 59601, United States",
+    "map": "/Users/chriscoon/ttrpg_gm/campaigns/extremophilia/maps/coroner_111_n_rodney.png",
+    "tiles": 9
+  },
+  "st_peters_hospital": {
+    "lat": 46.5829747,
+    "lon": -111.9966801,
+    "zoom": 15,
+    "query": "2475 Broadway, Helena, MT 59601",
+    "matched": "Saint Peter's Health, 2475, East Broadway Street, Capitol Hill, Helena, Lewis and Clark County, Montana, 59601, United States",
+    "map": "/Users/chriscoon/ttrpg_gm/campaigns/extremophilia/maps/st_peters_hospital.png",
+    "tiles": 9
+  },
+  "helena_airport": {
+    "lat": 46.6063969,
+    "lon": -111.9827445,
+    "zoom": 13,
+    "query": "Helena Regional Airport, MT",
+    "matched": "Helena Regional Airport, B Street, Helena, Lewis and Clark County, Montana, 59620, United States",
+    "map": "/Users/chriscoon/ttrpg_gm/campaigns/extremophilia/maps/helena_airport.png",
+    "tiles": 9
+  },
+  "deq_1520_e_6th": {
+    "lat": 46.587298,
+    "lon": -112.0342975,
+    "zoom": 15,
+    "query": "1520 East 6th Avenue, Helena, MT",
+    "matched": "East 6th Avenue, Last Chance Gulch, Helena, Lewis and Clark County, Montana, 59624, United States",
+    "map": "/Users/chriscoon/ttrpg_gm/campaigns/extremophilia/maps/deq_1520_e_6th.png",
+    "tiles": 9
+  },
+  "mt_highway_patrol": {
+    "lat": 46.5913972,
+    "lon": -111.9935096,
+    "zoom": 15,
+    "query": "2550 Prospect Avenue, Helena, MT",
+    "matched": "2550, Prospect Avenue, Helena, Lewis and Clark County, Montana, 59601, United States",
+    "map": "/Users/chriscoon/ttrpg_gm/campaigns/extremophilia/maps/mt_highway_patrol.png",
+    "tiles": 9
+  },
+  "york_bar": {
+    "lat": 46.72207,
+    "lon": -111.75188,
+    "zoom": 15,
+    "query": "York Bar, York, Montana",
+    "matched": "York Bar, York Road, York, Lewis and Clark County, Montana"
+  },
+  "york_area": {
+    "lat": 46.7216047,
+    "lon": -111.7519263,
+    "zoom": 13,
+    "query": "York, Lewis and Clark County, Montana",
+    "matched": "York, Lewis and Clark County, Montana, United States",
+    "map": "/Users/chriscoon/ttrpg_gm/campaigns/extremophilia/maps/york_area.png",
+    "tiles": 9
+  },
+  "clancy": {
+    "lat": 46.4649011,
+    "lon": -111.9866584,
+    "zoom": 13,
+    "query": "Clancy, Montana",
+    "matched": "Clancy, Jefferson County, Montana, 59638, United States",
+    "map": "/Users/chriscoon/ttrpg_gm/campaigns/extremophilia/maps/clancy.png",
+    "tiles": 9
+  },
+  "east_helena": {
+    "lat": 46.5895782,
+    "lon": -111.914593,
+    "zoom": 13,
+    "query": "East Helena, Montana",
+    "matched": "East Helena, Lewis and Clark County, Montana, United States",
+    "map": "/Users/chriscoon/ttrpg_gm/campaigns/extremophilia/maps/east_helena.png",
+    "tiles": 9
+  },
+  "devils_tower": {
+    "lat": 44.5898033,
+    "lon": -104.7151634,
+    "zoom": 12,
+    "query": "Devils Tower National Monument, Wyoming",
+    "matched": "Devils Tower National Monument, Crook County, Wyoming, 82714, United States",
+    "map": "/Users/chriscoon/ttrpg_gm/campaigns/extremophilia/maps/devils_tower.png",
+    "tiles": 9
+  },
+  "malmstrom": {
+    "lat": 47.5048651,
+    "lon": -111.1785139,
+    "zoom": 12,
+    "query": "Malmstrom Air Force Base, Montana",
+    "matched": "Malmstrom Air Force Base, Perimeter Road, Malmstrom Air Force Base, Cascade County, Montana, 59402, United States",
+    "map": "/Users/chriscoon/ttrpg_gm/campaigns/extremophilia/maps/malmstrom.png",
+    "tiles": 9
+  },
+  "fort_harrison_va": {
+    "lat": 46.61748,
+    "lon": -112.09709,
+    "zoom": 14,
+    "query": "Fort Harrison, Montana",
+    "matched": "Fort Harrison complex, Helena (VA medical center 1892 Williams St; MT National Guard)"
+  },
+  "helena_overview": {
+    "lat": 46.5927425,
+    "lon": -112.036277,
+    "zoom": 12,
+    "query": "Helena, Montana",
+    "matched": "Helena, Lewis and Clark County, Montana, United States",
+    "map": "/Users/chriscoon/ttrpg_gm/campaigns/extremophilia/maps/helena_overview.png",
+    "tiles": 9
+  },
+  "green_box_hanging_tree": {
+    "lat": 46.47,
+    "lon": -111.9975,
+    "zoom": 14,
+    "query": "(approximate) Hanging Tree Gulch, west of Clancy MT; road name not in Nominatim",
+    "matched": "anchored to Clancy / Hanging Tree Gulch, Lewis and Clark County",
+    "map": "/Users/chriscoon/ttrpg_gm/campaigns/extremophilia/maps/green_box_hanging_tree.png"
+  },
+  "benthic_site": {
+    "lat": 46.7925,
+    "lon": -111.663,
+    "zoom": 13,
+    "query": "(fictional installation) off York-Nelson Road, Big Belt foothills, ~30 km NE of Helena by road",
+    "matched": "anchored to real York Road / Nelson Road corridor NE of York, MT",
+    "map": "/Users/chriscoon/ttrpg_gm/campaigns/extremophilia/maps/benthic_site.png"
+  },
+  "oakland_pit": {
+    "lat": 46.6,
+    "lon": -111.87,
+    "zoom": 13,
+    "query": "(fictional pit) Helena Valley Southeast flats, ~12 km east of Helena",
+    "matched": "Marlin Court, Lewis and Clark County, MT 59635"
+  }
+}

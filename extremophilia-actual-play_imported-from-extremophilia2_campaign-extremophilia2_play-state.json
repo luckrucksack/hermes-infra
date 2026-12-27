@@ -1,0 +1,18 @@
+{
+  "scenario": "extremophilia",
+  "day": 1,
+  "clock": "15:00",
+  "date": "2026-12-08",
+  "facts": [
+    "briefed"
+  ],
+  "visited": [
+    "briefing"
+  ],
+  "resolved": [],
+  "log": [
+    "day 1 15:00: visited briefing",
+    "day 1: briefing delivered at Malmstrom (case officer Kephart, invented), theater-of-mind session, no Foundry scene activated"
+  ],
+  "saved": "2026-12-12T22:55:51"
+}

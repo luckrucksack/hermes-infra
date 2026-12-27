@@ -1,0 +1,44 @@
+[
+  {
+    "filename": "AI-Collaboration-and-Hermes-Setup.md",
+    "summary": "Details preferences for DeepSeek models via OpenRouter, shift to v4 Pro, and plan for Google Gemini research prompt within AI‑GM framework.",
+    "heat": 6,
+    "created": "2026-10-20T03:11:56.575Z",
+    "updated": "2026-10-27T18:41:15.361Z"
+  },
+  {
+    "filename": "AI-Dungeon-Master-System.md",
+    "summary": "Chris Coon builds a self-hosted multi-agent AI Dungeon Master (Hermes Agent + paid Foundry VTT, TencentDB four-layer memory, Markitdown PDF ingestion), his own GitHub repo open to forking, and is drafting a Hermes subreddit post to show the project off.",
+    "heat": 10,
+    "created": "2026-08-13T23:36:42.548Z",
+    "updated": "2026-10-23T20:57:53.386Z"
+  },
+  {
+    "filename": "Hermes-WebUI-Development.md",
+    "summary": "Chris Coon maintains hermes-webui (~/hermes-webui), his own WebUI front-end handling session management and Telegram integration; on 2026-10-10 he fixed duplicate sidebar conversations at the source, tests green, not yet deployed.",
+    "heat": 1,
+    "created": "2026-10-10T15:45:36.136Z",
+    "updated": "2026-10-10T15:45:36.136Z"
+  },
+  {
+    "filename": "Office-Interaction-Log.md",
+    "summary": "Record of a brief office encounter where the user retrieved a paper, queried about a phone call, and documented the instructions found.",
+    "heat": 1,
+    "created": "2026-10-27T18:58:02.634Z",
+    "updated": "2026-10-27T18:58:02.634Z"
+  },
+  {
+    "filename": "TTRPG-Campaign-Convergence.md",
+    "summary": "Play log for Chris Coon's AI-run Delta Green \"Convergence\" in eastern Tennessee — Agent Jouse trades lone-wolf instinct for a wary pact with Sheriff Oakley, then works a water-contamination thread toward dam caretaker and board chairman Merle Barn.",
+    "heat": 12,
+    "created": "2026-09-29T16:55:06.705Z",
+    "updated": "2026-10-25T14:24:26.481Z"
+  },
+  {
+    "filename": "TTRPG-FoundryVTT-Setup.md",
+    "summary": "Chris Coon self-hosts Foundry VTT and steers a long, modular AI-GM prompt corpus with a verbatim \"Prohibited Clichés\" blacklist; he wants novel-like dialogue, honest consequences, player-owned choices, and scene-to-scene bridges that make every transition followable.",
+    "heat": 17,
+    "created": "2026-08-06T01:00:56.080Z",
+    "updated": "2026-10-25T01:55:24.317Z"
+  }
+]

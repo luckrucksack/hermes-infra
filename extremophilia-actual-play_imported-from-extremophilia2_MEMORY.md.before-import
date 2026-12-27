@@ -1,0 +1,39 @@
+Hermex→webui :8787 (launchd ai.hermes.webui); daily chat :9119 (Webapp).
+§
+Browser: camofox (stealth FF :9377, launchd), headless default; health-check first.
+§
+Output: no tables; TLDR first, TEACHABLE MOMENT last; rank picks, never a menu; cap 'not X, it's Y'; rewrites: ai-writing-tells; report only what matters.
+§
+Web: searxng :8080 (.pth → ~/.hermes/searxng-src; delete → silent death); ddgs fallback; trafilatura — after update reinstall into every installs/*/environments/*/venv, not tools/lib; launchd 78 + empty logs = bad path.
+§
+Model: 5 profiles: 1017 (OR/DeepInfra) → glm-5.3-flash → deepseek-flash; router :8430 same order. reasoning=high; Max/Ultra no gain.
+§
+Gemini rail (profiles/music/GEMINI-RAIL.md): aux slots Gemini-first, OR fallback; free key 20 req/day PER MODEL; AI Pro quota only via solstice OAuth; meters cron 464dff1f707c (monthly) + 73705b154b5a (weekly drift); fleet aux rollout pending.
+§
+timeout → ~/.hermes/bin/timeout (gtimeout); never wrap servers; wrapping strips the TCC grant, so permissioned commands run unwrapped.
+§
+ttrpg ~/ttrpg_gm: Foundry :30000 (node@24, setup.sh build); MCP only in ttrpg.
+§
+SSDI = profile ssdi (advocate SOUL+skill); case ~/ssdi_case; mem :8420.
+§
+Cron = LAST resort: fix now, don't poll; recurring needs sign-off.
+§
+Autonomy: gates = credentials + upstream-Nous PRs; host-local: just do it, report after; irreversible/cross-system: ask; failure→halt+surface.
+§
+Hermes tracks STABLE; update --no-gateway-restart (in-session restart blocked → hand user cmd); restart gateways after update; PATH ~/.hermes/bin.
+§
+sudo passwordless; TCC blocks root; FDA verified (gateway python can drive Safari/Mail; /usr/bin/python3 blocked); screencap.sh blocked → computer_use.
+§
+Disk: delete dead weight, don't shuttle; iCloud ok for reused.
+§
+~/.hermes/config.yaml: patch/write_file refuse → `hermes config set k v`; provider switch clears base_url/api_mode.
+§
+CI: gh-ci-triage + ci-decide (~/.hermes/bin); model = evidence, action in code.
+§
+Voice: TTS=edge free; STT=faster-whisper medium + domain prompt, 600s idle unload. HF cache: du on models-- lies — use du -shL.
+§
+Conduit: hermex-push off (double-notified every turn end); Conduit collapses per chat.
+§
+`agy` (~/.local/bin, self-updates) headless ok (-p --output-format json); `agy models` = entitlement test (Hydrogen-only = wrong account or Pro trial); `agy usage` = buckets.
+§
+Retry rule: 3 genuine attempts on one approach (a mechanism, not a timeout tweak), then stop, state what they proved, change the assumption or surface the wall. Retry buys transient faults only; never spend metered quota re-proving a known failure.

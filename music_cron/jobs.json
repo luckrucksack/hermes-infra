@@ -1,0 +1,60 @@
+{
+  "jobs": [
+    {
+      "id": "73705b154b5a",
+      "name": "Memory store — embedding key + vector coverage",
+      "prompt": "",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": "gemini_drift.py",
+      "no_agent": true,
+      "monitor_script": null,
+      "monitor_url": null,
+      "monitor_state": null,
+      "context_from": null,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 8 * * 1",
+        "display": "0 8 * * 1"
+      },
+      "schedule_display": "0 8 * * 1",
+      "repeat": {
+        "times": null,
+        "completed": 3
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-12-07T01:41:04.927535-08:00",
+      "next_run_at": "2026-12-28T08:00:00-08:00",
+      "last_run_at": "2026-12-21T08:01:00.643298-08:00",
+      "last_status": "error",
+      "last_error": "Script exited with code 1\nstdout:\nMEMORY STORE — 1 problem(s), 2026-12-21\n  • embeddings: L1 vectors 1411/1571 (89%) — coverage below 90%",
+      "last_delivery_error": null,
+      "last_delivery_unverified": null,
+      "last_failure": {
+        "at": "2026-12-21T08:01:00.643298-08:00",
+        "detail": "Script exited with code 1\nstdout:\nMEMORY STORE — 1 problem(s), 2026-12-21\n  • embeddings: L1 vectors 1411/1571 (89%) — coverage below 90%"
+      },
+      "failure_streak": 1,
+      "deliver": "bot-chat:music",
+      "origin": null,
+      "enabled_toolsets": null,
+      "workdir": null,
+      "failure_deliver": "bot-chat:music",
+      "fire_claim": null,
+      "last_dispatch": {
+        "scheduled_at": "2026-12-21T08:00:00-08:00",
+        "dispatched_at": "2026-12-21T08:00:57.748557-08:00",
+        "lateness_seconds": 57.7,
+        "kind": "on_time"
+      },
+      "last_run_silent": false
+    }
+  ],
+  "updated_at": "2026-12-21T19:20:14.934278-08:00"
+}
