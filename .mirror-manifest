@@ -311,6 +311,7 @@ profiles/ttrpg/skills/ttrpg/ttrpg-campaign-tools.md
 profiles/ttrpg/skills/web/browser-site-login/SKILL.md
 runbooks/bosgame-b100-provisioning.md
 runbooks/recovery-baseline.md
+scripts/agy-context-sync.py
 scripts/apply-local-patches.sh
 scripts/arch-watch.sh
 scripts/calendar-add-events.py

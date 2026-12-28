@@ -8,7 +8,7 @@
 > database. Not the design of the system (an architecture document) and not the
 > record of why a choice was made (an ADR, architecture decision record): the live
 > inventory of what exists, where it runs, what version it is, and who updates it.
-> Generated 2026-12-28 00:42 PST on Chriss-MacBook-Air.
+> Generated 2026-12-28 02:34 PST on Chriss-MacBook-Air.
 > Every fact below was read from the running machine, not from memory.
 > Hand-maintained content is limited to what a probe cannot know: the one-line
 > purpose under each bot, and each component's source/updater line.
@@ -18,7 +18,7 @@
 - macOS 27.0.1 on arm64, host `Chriss-MacBook-Air`, user `chriscoon`
 - Hermes Agent **v1.1.1 (2026.9.24)** · stable · local `4f19896848cf`
 - Install: `/Users/chriscoon/.hermes/hermes-agent` (git)
-- Disk: 74Gi used of 108Gi, 5.0Gi available (94%) — read 00:42 PST; free space moves on its own (purgeable), so this is a reading, not a budget
+- Disk: 74Gi used of 108Gi, 5.3Gi available (94%) — read 02:34 PST; free space moves on its own (purgeable), so this is a reading, not a budget
 - **9 bot profiles** (see the roster below)
 
 ## Peer host
@@ -26,7 +26,7 @@
 The second machine in the fleet, probed from here over SSH. Its own live
 inventory is the `ARCHITECTURE.md` in its own `~/.hermes`.
 
-- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 3 days, 7 hours, 55 minutes
+- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 3 days, 9 hours, 47 minutes
 - Disk: 19G of 468G, 426G free (5% used)
 - Hermes: Hermes Agent v1.1.1 (2026.9.24) · stable · local 4f19896848cf
 - Gateway `:8642` **up** · DNS `:53` **up** · Logged out.
@@ -41,15 +41,15 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
 - Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 113 · .env keys: 54 · SOUL.md: yes
-- Session store: 968M
+- Skills: 114 · .env keys: 54 · SOUL.md: yes
+- Session store: 977M
 - Plugins on: `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`
 
 ### `book-editor`
 
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
 - Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 107 · .env keys: 40 · SOUL.md: yes
+- Skills: 108 · .env keys: 40 · SOUL.md: yes
 - Session store: 121M
 - Plugins on: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
 
@@ -57,7 +57,7 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
 - Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 111 · .env keys: 40 · SOUL.md: yes
+- Skills: 113 · .env keys: 40 · SOUL.md: yes
 - Session store: 81M
 - Plugins on: `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
 
@@ -66,7 +66,7 @@ Calls Chris every morning at 07:00 Pacific with a spoken briefing built from Cal
 
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
 - Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 97 · .env keys: 42 · SOUL.md: yes
+- Skills: 98 · .env keys: 42 · SOUL.md: yes
 - Session store: 27M
 - Plugins on: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
 
@@ -74,7 +74,7 @@ Calls Chris every morning at 07:00 Pacific with a spoken briefing built from Cal
 
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
 - Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 119 · .env keys: 41 · SOUL.md: yes
+- Skills: 121 · .env keys: 41 · SOUL.md: yes
 - Session store: 2.6M
 - Plugins on: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
 
@@ -83,7 +83,7 @@ Delta Green GM, the live play bot for the Extremophilia campaign. Fidelity first
 
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
 - Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 117 · .env keys: 46 · SOUL.md: yes
+- Skills: 118 · .env keys: 46 · SOUL.md: yes
 - Session store: 74M
 - Plugins on: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
 
@@ -92,7 +92,7 @@ DJ set maker and mashup products (~/workspace/dj-set-maker) plus the YouTube Mus
 
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
 - Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 112 · .env keys: 40 · SOUL.md: yes
+- Skills: 113 · .env keys: 40 · SOUL.md: yes
 - Session store: 268M
 - Plugins on: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
 
@@ -156,12 +156,12 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `ai.hermes.inline-comments` — running (pid 8785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `ai.hermes.webui` — running (pid 84716)
 - `application.com.nousresearch.hermes.65681826.65683185` — running (pid 47796)
-- `com.hermes.arch-watch` — running (pid 5518)
+- `com.hermes.arch-watch` — running (pid 71747)
 - `com.hermes.bedit-view` — running (pid 98149)
 - `com.hermes.camofox` — running (pid 42159)
 - `com.hermes.daily-digest` — loaded, last exit 0
-- `com.hermes.disk-guard` — loaded, last exit 1
-- `com.hermes.doctrine-gate` — loaded, last exit 2
+- `com.hermes.disk-guard` — loaded, last exit 0
+- `com.hermes.doctrine-gate` — loaded, last exit 0
 - `com.hermes.doctrine-links` — loaded, last exit 0
 - `com.hermes.foundryvtt` — running (pid 36597)
 - `com.hermes.gh-ci-discover` — loaded, last exit 0
@@ -171,7 +171,7 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `com.hermes.memory-dream` — loaded, last exit 0
 - `com.hermes.peer-health` — loaded, last exit 1
 - `com.hermes.searxng` — running (pid 39898)
-- `com.hermes.skills-links` — loaded, last exit 1
+- `com.hermes.skills-links` — loaded, last exit 0
 - `com.hermes.stack-update` — loaded, last exit 1
 - `com.hermes.tencentdb-gateway` — running (pid 2858) · last exit 1
 - `com.hermes.ttrpg-events` — running (pid 48147) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
@@ -277,6 +277,7 @@ Local patch series (`~/.hermes/patches`, re-applied after an update by `apply-lo
 
 Scripts in `~/.hermes/scripts`:
 
+- `agy-context-sync.py` — Materialise recent Hermes conversations as markdown for readers outside Hermes.
 - `apply-local-patches.sh` — put this checkout's local fixes back after `hermes update`.
 - `arch-watch.sh` — keep ~/.hermes/ARCHITECTURE.md true without anyone remembering.
 - `calendar-add-events.py` — Add Chris's appointments to Calendar.app, idempotently.
@@ -430,13 +431,13 @@ Helpers in `~/.hermes/bin`:
 
 ## Skills and plugins
 
-- Root skills: 113
-- `book-editor`: 107
-- `bosgame-b1`: 111
-- `daily-briefing`: 97
-- `eberron-campaign`: 119
-- `extremophilia-actual-play`: 117
-- `music`: 112
+- Root skills: 114
+- `book-editor`: 108
+- `bosgame-b1`: 113
+- `daily-briefing`: 98
+- `eberron-campaign`: 121
+- `extremophilia-actual-play`: 118
+- `music`: 113
 - `ssdi`: 35
 - `ttrpg`: 67
 - Plugin directories: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `memory_tencentdb`, `model-providers`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`

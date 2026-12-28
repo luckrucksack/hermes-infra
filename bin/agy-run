@@ -23,6 +23,17 @@
 #   --timeout SECS    default 1800
 #   --quota           print remaining quota and exit
 #   --raw             print agy's raw stdout instead of the decoded summary
+#   --no-fleet        do not add the fleet read scope (it is added by default)
+#   --no-context      do not refresh the conversation export first
+#
+# By default every run reads the whole fleet, so a brief can point at any of it
+# without --dir. This is scope, not security: measured 2026-12-28 on agy 1.6.4,
+# a run read a file that was in no added dir, because nonWorkspaceFileAccessPolicy
+# is ALLOW, so every readable file on the machine is in reach whatever this list
+# says. The credential stores are left out and the preamble tells agy to leave
+# them alone, but that is an instruction, not a barrier. Setting that policy to
+# ASK would make the omission a real boundary. See the antigravity-delegation
+# skill.
 
 set -uo pipefail
 AGY="$HOME/.local/bin/agy"
@@ -31,8 +42,57 @@ LEDGER="$HOME/.hermes/logs/agy-runs.log"
 
 [ -x "$AGY" ] || { echo "agy-run: $AGY not found" >&2; exit 1; }
 
+SYNC="$HOME/.hermes/scripts/agy-context-sync.py"
+
+# Everything the fleet owns, minus the credential stores and the runtime caches
+# (~/.hermes/tools, node, venvs, cache, backups, state). This list is scope, not
+# security: agy reads outside it while nonWorkspaceFileAccessPolicy is ALLOW.
+FLEET_ROOTS=(
+  "$HOME/.hermes/skills"          "$HOME/.hermes/skills-canonical"
+  "$HOME/.hermes/docs"            "$HOME/.hermes/bin"
+  "$HOME/.hermes/scripts"         "$HOME/.hermes/profiles"
+  "$HOME/.hermes/cron"            "$HOME/.hermes/logs"
+  "$HOME/.hermes/memories"        "$HOME/.hermes/notes"
+  "$HOME/.hermes/plans"           "$HOME/.hermes/reports"
+  "$HOME/.hermes/retros"          "$HOME/.hermes/research"
+  "$HOME/.hermes/runbooks"        "$HOME/.hermes/hermes-infra"
+  "$HOME/.hermes/conduit"         "$HOME/.hermes/kanban"
+  "$HOME/.hermes/practice"        "$HOME/.hermes/webui"
+  "$HOME/.hermes/plugins"         "$HOME/.hermes/hooks"
+  "$HOME/.hermes/desktop-plugins" "$HOME/.hermes/dashboard-themes"
+  "$HOME/.hermes/transcripts"     "$HOME/.hermes/attachments"
+  "$HOME/.hermes/exports"         "$HOME/Transcripts"
+  "$HOME/workspace"
+)
+
+read -r -d '' PREAMBLE <<'PREAMBLE_EOF' || true
+This machine runs the Hermes Agent fleet. Its whole corpus is readable to you; the
+map below says where each part lives.
+
+Read first, both are short and current:
+  ~/.hermes/ARCHITECTURE.md   live inventory: every service, port, bot, model, cron job
+  ~/.hermes/doctrine.md       the rules this fleet works by
+
+Where things live:
+  ~/.hermes/skills, ~/.hermes/skills-canonical   procedures, loaded on demand
+  ~/.hermes/docs                                 working notes and research
+  ~/.hermes/bin, ~/.hermes/scripts               the fleet's own tools
+  ~/.hermes/profiles/<bot>/                      each bot's SOUL.md, skills, cron, memories
+  ~/.hermes/logs, reports, retros, plans         what has been run and what came of it
+  ~/.hermes/hermes-infra                         the published mirror, pushed to GitHub
+  ~/.hermes/exports/conversations/               recent conversations as markdown, redacted
+  ~/Transcripts, ~/workspace                     transcripts and projects
+
+Out of scope, do not read, print or commit: ~/.hermes/auth.json, credentials/,
+secret-vault/, vault/, config.yaml, api_keys_reference.md, google_client_secret.json,
+state.db, sessions/. If a task seems to need one of those, say so rather than
+opening it.
+
+Work from the files. Name the path a claim came from.
+PREAMBLE_EOF
+
 DIRS=(); PROMPT=""; BRIEF=""; MODE="accept-edits"; MODEL=""; EFFORT=""
-YOLO=0; TIME_LIMIT=1800; RAW=0
+YOLO=0; TIME_LIMIT=1800; RAW=0; FLEET=1; CONTEXT=1
 
 if [ "${1:-}" = "--quota" ]; then exec "$AGY" usage; fi
 
@@ -47,6 +107,8 @@ while [ $# -gt 0 ]; do
     --timeout)    TIME_LIMIT="$2"; shift 2;;
     --yolo)       YOLO=1; shift;;
     --raw)        RAW=1; shift;;
+    --no-fleet)   FLEET=0; shift;;
+    --no-context) CONTEXT=0; shift;;
     *) echo "agy-run: unknown flag $1" >&2; exit 2;;
   esac
 done
@@ -56,6 +118,14 @@ if [ -n "$BRIEF" ]; then
   PROMPT="$(cat "$BRIEF")"
 fi
 [ -n "$PROMPT" ] || { echo "agy-run: need --prompt or --brief-file" >&2; exit 2; }
+
+if [ $FLEET -eq 1 ]; then
+  if [ $CONTEXT -eq 1 ] && [ -x "$SYNC" ]; then
+    python3 "$SYNC" --quiet || echo "agy-run: context sync failed, continuing" >&2
+  fi
+  for d in "${FLEET_ROOTS[@]}"; do [ -d "$d" ] && DIRS+=("$d"); done
+fi
+PROMPT="$PREAMBLE"$'\n\n---\n\n'"$PROMPT"
 
 ARGS=(-p "$PROMPT" --output-format json --mode "$MODE")
 for d in "${DIRS[@]:-}"; do [ -n "$d" ] && ARGS+=(--add-dir "$d"); done

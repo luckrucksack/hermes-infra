@@ -17,14 +17,16 @@ metadata:
 change to `agy-run`, which is this skill.
 
 Hand repo-scale work to Google Antigravity's CLI so it spends Google credits
-instead of OpenRouter credit. Verified 2026-12-21 against agy 1.6.1.
+instead of OpenRouter credit. Verified 2026-12-21 against agy 1.6.1; the read
+scope re-verified 2026-12-28 against agy 1.6.4.
 
 ## When to use
 
 Same triggers as `opencode-delegation`: repo-scale change, mechanical sweep,
 multi-file migration, long iteration loop, or the user says to use Antigravity
-or its credits. Do NOT delegate conversation-dependent decisions: agy sees none
-of this chat.
+or its credits. Conversation-dependent decisions are possible now, but indirect:
+agy reads redacted exports of recent sessions rather than the live chat, so it can
+miss the last few turns. Brief it with what matters instead of assuming it knows.
 
 ## How the two are connected (and what is impossible)
 
@@ -67,6 +69,24 @@ are passed through.
 limit remaining with reset timestamps. Check it before a big sweep and after
 one, rather than trusting a monthly total.
 
+## The default read scope
+
+`agy-run` reads the whole fleet without being told to. Every run adds the roots in
+`FLEET_ROOTS` (`~/.hermes/skills`, `skills-canonical`, `docs`, `bin`, `scripts`,
+`profiles`, `logs`, `reports`, `retros`, `research`, `runbooks`, `hermes-infra`,
+`exports`, `~/Transcripts`, `~/workspace`, and the rest) and prepends a preamble
+naming `~/.hermes/ARCHITECTURE.md` and `~/.hermes/doctrine.md` as the first reads.
+`--no-fleet` drops the scope; `--no-context` keeps it but skips the conversation
+refresh.
+
+Conversations are readable too. agy cannot see a live chat, so
+`~/.hermes/scripts/agy-context-sync.py` exports the ten most recent sessions into
+`~/.hermes/exports/conversations/` as markdown through `hermes sessions export`,
+which redacts by default (measured on a 651-message session: 25 `[REDACTED]`
+markers, zero surviving keys). The newest session is re-exported every run because
+it is still growing; the rest are written once. The directory sits outside
+`hermes-infra` and is not in the mirror's copy list, so it cannot be pushed.
+
 ## Pitfalls (all measured)
 
 - **Plan mode cannot deliver a file.** With `--mode plan --yolo`, agy runs read-only
@@ -98,8 +118,16 @@ one, rather than trusting a monthly total.
   and a command wrapped in a missing timeout binary returns exit 0 with no
   output, which reads exactly like a clean negative result. Use the wrapper,
   which has the right path baked in.
-- **Work is scoped by `--add-dir`, not by the caller's cwd.**
-- Files the run touches outside the added dirs are refused.
+- **`--add-dir` scopes what a run is told about, not what it can open.** Measured
+  2026-12-28 on agy 1.6.4: a run read `~/.hermes/agy-scope-canary.txt`, which is in
+  no added dir, and returned its contents. The boundary the 2026-12-21 measurement
+  saw is gone, because `nonWorkspaceFileAccessPolicy` is `ALLOW` in
+  `~/.gemini/config/config.json`. That setting takes `ALLOW`, `ASK` or `DENY`
+  (`AGENT_SETTING_POLICY_*` in the binary, with an
+  `adminControls.outsideWorkspaceFileAccessPolicy` override). `ASK` restores the old
+  behaviour and makes the added dirs a real boundary again, at the cost of a prompt
+  in interactive use. Until it is set, treat `--add-dir` as a convenience and every
+  readable file on the machine as in scope.
 
 ## Brief discipline
 
