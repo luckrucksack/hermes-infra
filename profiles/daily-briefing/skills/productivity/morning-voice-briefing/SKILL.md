@@ -86,6 +86,30 @@ when it had to — better than a silent morning with no ring.
 - The fallback must never paste the user's raw `last_user` text into the script: it is often
   a pasted prompt or a wall of caps. Use the session title, and skip `(untitled)`.
 
+## A guard that fires must not cost him the call
+
+- A non-zero exit from `brief.py` is fatal to the delivery: the runner starts no turn, so the
+  only notice is a line in the job's chat, which nobody reads at seven in the morning. A guard
+  that repaired the script has succeeded, so it exits 0. Exit 4 means the script is *still*
+dishonest after the repair, and the delivered text then says a line was dropped — never a
+  silent exit. One caught word once killed a whole briefing this way (2026-12-16).
+- The judge is a check, not a gate. When it cannot run, the deterministic honesty check in
+  `honesty.py` stands in, the call goes out, and the run says so in the log *and* in its own
+  output. Never cancel the call because a guard could not run — and record the reason, not just
+  the exception type: three bare `RuntimeError`s is what made 2026-12-14 unreadable.
+- Append the run's own words about the run — "I could not check this list", the dropped-line
+  clause — *after* the honesty check, never before: a clause added first is a sentence the check
+  can cut everything else around, leaving a call that says nothing but the disclaimer.
+- Budgets, not timeouts: the writer and the judge each get one budget across all their models
+  (`llm.writer_budget_s`, `llm.judge_budget_s`), so three unreachable models cost one stage, not
+  three. `TIMING:` in the run's output says where the seconds went.
+- A per-source timeout built on a thread pool is not a timeout: `ThreadPoolExecutor.__exit__`
+  joins the worker, so a source stuck where a socket timeout cannot reach (DNS, a locked sqlite
+  read) holds `collect()` open regardless — the 2026-12-20 run sat two hours eleven minutes and
+  wrote no packet at all. Run each source on a daemon thread and abandon it at the deadline.
+- The wrapper holds the outer wall clock (`BRIEF_MAX_S`, 300s): a data step that cannot finish in
+  minutes is killed, the phone is pushed, and the run names the stage that hung.
+
 ## Plumbing gotchas
 
 - System python has no CA bundle: call OpenRouter with `curl --data-binary @file`.

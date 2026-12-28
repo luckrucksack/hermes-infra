@@ -44,7 +44,7 @@ The running adventure's general outline lives in the world as a **GM-only
 journal**, currently `Adventure Outline: Convergence (GM)`. It is the
 steer-by map kept on hand while play runs: the adventure's shape, its clocks,
 what the story needs, and where the natural nudges sit when play drifts
-(`ttrpg-narrator.md` → "Adventure Stewardship & Executive Direction"). Read it
+(`ttrpg-voice.md` → "Adventure stewardship"). Read it
 (`search_journals` → `get_journal`) before running, the way a dossier is read
 before voicing, and keep it in view as play goes.
 

@@ -1,6 +1,6 @@
 # Voice cards on the Big Five
 
-The reference behind the per-character voice cards in `ttrpg-dialogue-craft.md`.
+The reference behind the per-character voice cards in `ttrpg-voice.md`.
 Read it when you are scoring a new character or revising an old one. The card
 itself is short; this is where the detail lives.
 

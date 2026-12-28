@@ -1,0 +1,59 @@
+{
+  "jobs": [
+    {
+      "id": "515e356811a7",
+      "name": "Tailscale login reminder (hermina)",
+      "prompt": "Remind Chris that the Tailscale login for hermina is still pending, and do NOT run `tailscale up` again: it would replace the login link he asked to keep open. First check `tailscale status` on this Mac. If hermina is listed, tell him the box is on the tailnet and remind him to tick the route 192.168.86.0/24 and the exit node under Machines, hermina, Edit route settings, then stop. If it is not listed, confirm the pending attempt is still alive with `ssh -i ~/.ssh/hermes_b100_ed25519 -o ConnectTimeout=8 chriscoon@192.168.86.181 'pgrep -af \"tailscale up\"; tail -c 400 /tmp/ts-up.log'`, report the login URL it holds and say the link is still open. Only if that attempt is gone and the node is still logged out, start one with `sudo nohup tailscale up --accept-dns=false --advertise-exit-node --advertise-routes=192.168.86.0/24 --hostname=hermina --ssh > /tmp/ts-up.log 2>&1 &` and give him the new URL, saying plainly that the old one is dead. Keep it under ten lines.",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "monitor_script": null,
+      "monitor_url": null,
+      "monitor_state": null,
+      "context_from": null,
+      "schedule": {
+        "kind": "once",
+        "run_at": "2026-12-23T14:00:00-08:00",
+        "display": "once at 2026-12-23 14:00"
+      },
+      "schedule_display": "once at 2026-12-23 14:00",
+      "repeat": {
+        "times": 1,
+        "completed": 1
+      },
+      "enabled": false,
+      "state": "completed",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-12-23T04:08:20.072746-08:00",
+      "next_run_at": null,
+      "last_run_at": "2026-12-23T14:01:02.170139-08:00",
+      "last_status": "delivery_failed",
+      "last_error": null,
+      "last_delivery_error": "no delivery target resolved for deliver=all",
+      "last_delivery_unverified": null,
+      "last_failure": null,
+      "failure_streak": 0,
+      "deliver": "all",
+      "origin": null,
+      "enabled_toolsets": [
+        "terminal"
+      ],
+      "workdir": null,
+      "timezone": "America/Los_Angeles",
+      "run_claim": null,
+      "fire_claim": null,
+      "last_run_silent": false,
+      "canonical_completions": [
+        "f7b088a4670c4d2fb8f4ff85b2b45b00"
+      ],
+      "last_delivery_reached_none": true,
+      "last_delivery_reached_none_execution_id": "f7b088a4670c4d2fb8f4ff85b2b45b00"
+    }
+  ],
+  "updated_at": "2026-12-23T14:01:03.510105-08:00"
+}

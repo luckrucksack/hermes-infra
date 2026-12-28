@@ -3,7 +3,10 @@
 
 Run it from the repo root. It copies the surface that is *ours* — the config,
 the instruction corpus, our own bin/ and scripts/, and the skills we authored —
-and leaves everything the updater owns where it is.
+and leaves everything the updater owns where it is. Alongside the flat files it
+copies each profile's BOT.md and cron declarations, which are the hand-written
+half of a bot: the generated SOUL.md is built from doctrine.md plus that BOT.md,
+so the repo ships the source rather than the composition.
 
 What is deliberately not copied, and why:
 
@@ -55,6 +58,24 @@ FLAT = [
 # runbooks are the instructions a fresh machine is rebuilt from, so a clone that
 # lacked them would lack the procedure it was cloned for.
 TREES = ["bin", "scripts", "runbooks"]
+
+# Per-profile declarations, copied from ~/.hermes/profiles/<name>/. Named files
+# rather than a walk of the profile directory: a walk would start picking up
+# memories/, auth.json, state.db and caches the moment one of them appeared, and
+# the point of naming them is that this list cannot grow a leak by accident.
+#
+# SOUL.md and ARCHITECTURE.md are deliberately absent. Both are generated, the
+# first from doctrine.md plus the profile's BOT.md and the second fleet-wide, so
+# copying them would publish a build artifact, eight times over.
+PROFILE_DEFS = ("BOT.md",)
+PROFILE_CRON = "cron/jobs.json"
+# Authored content that lives only in a profile. A profile-local skill is not in
+# skills-canonical (djset-tutor and the ttrpg references are examples), so
+# without these two trees the repo would be missing them and --prune would delete
+# the only copy outside the live home. Skills that are symlinks into
+# skills-canonical are not walked: os.walk does not follow directory symlinks, so
+# each canonical skill is recorded once, at its canonical path.
+PROFILE_TREES = ("skills", "scripts")
 
 SKIP_DIRS = {
     "node_modules", "__pycache__", ".venv", "venv", ".git", ".mypy_cache",
@@ -109,15 +130,20 @@ KEEP = {
     # declares, and the paths recovery skips.
     "config/skills-register.json",
     "config/recovery-excludes.txt",
+    # A worked example of the job format, written by hand for the README. The
+    # live declarations sit beside it as cron/jobs.json.
+    "cron/jobs.example.json",
 }
-# Directories written by hand that a mirror run never produces. A tracked file
-# missing from the manifest is normally an orphan from an older copy strategy,
-# which is what --prune is for; these are not orphans and must survive it.
-# cron/ holds cron *definitions* (declarations), not runtime state, which is why
-# it stays while <profile>_cron/ dumps from the flattened era do not.
+# Directories written by hand that a mirror run never produces, because here the
+# repo is the source rather than a copy of one. A tracked file missing from the
+# manifest is normally an orphan from an older copy strategy, which is what
+# --prune is for; these are not orphans and must survive it.
+#
+# profiles/ and cron/ are deliberately not in this list: both have a producer
+# above, so anything tracked under them that the mirror did not write is a
+# leftover from the hand-dump era and should be pruned.
 KEEP_PREFIX = (
-    "docs/", "install/", "cron/", "conduit/", "tv/", "patches/", "plugins/",
-    "profiles/",
+    "docs/", "install/", "conduit/", "tv/", "patches/", "plugins/",
 )
 
 # Text is normalised on the way in: trailing whitespace stripped, line endings
@@ -274,6 +300,100 @@ def main() -> int:
                 if dest_rel in REDACT:
                     data = redact(dest_rel, data.decode("utf-8", "replace"))
                 place(dest_rel, data)
+
+    def copy_tree(root: pathlib.Path, dest_prefix: str) -> None:
+        """Copy an authored tree, with the same skips the top-level trees get."""
+        nonlocal skipped
+        for dirpath, dirnames, filenames in os.walk(root):
+            rel_dir = pathlib.Path(dirpath).relative_to(root)
+            # Dot entries are the updater's and the curator's bookkeeping that
+            # lives inside a skills directory: .archive/, .locks/, .curator_*,
+            # .usage.json, .bundled_manifest. hermes-agent/ is a per-profile copy
+            # of the updater-owned package, and DESCRIPTION.md is upstream's
+            # category blurb. None of it is authored here and none of it belongs
+            # in a public snapshot.
+            dirnames[:] = [
+                d for d in dirnames
+                if d not in SKIP_DIRS and d not in blocked
+                and not d.startswith(".") and d != "hermes-agent"
+            ]
+            for name in filenames:
+                if name.startswith(".") or name == "DESCRIPTION.md":
+                    skipped += 1
+                    continue
+                rel = rel_dir / name
+                if not want(rel, blocked):
+                    skipped += 1
+                    continue
+                src = pathlib.Path(dirpath) / name
+                try:
+                    if src.stat().st_size > MAX_BYTES:
+                        skipped += 1
+                        continue
+                    data = src.read_bytes()
+                except OSError as e:
+                    print(f"mirror: unreadable {src}: {e}", file=sys.stderr)
+                    skipped += 1
+                    continue
+                if data[:4] in (b"\x7fELF", b"\xca\xfe\xba\xbe", b"\xcf\xfa\xed\xfe"):
+                    skipped += 1
+                    continue
+                dest_rel = f"{dest_prefix}{rel}"
+                if dest_rel in REDACT:
+                    data = redact(dest_rel, data.decode("utf-8", "replace"))
+                place(dest_rel, data)
+
+    # .gitignore has to name every profile that may be published, because gitignore
+    # cannot re-include a file whose parent directory is excluded. An unnamed
+    # profile is therefore silently unpublishable rather than an error, which is
+    # how ssdi went missing from the repo. Check the two lists against each other
+    # here, where the publish policy lives, so the next one is not silent.
+    live_profiles = sorted(
+        p.name for p in (SRC / "profiles").glob("*")
+        if p.is_dir() and not p.name.startswith(".")
+    )
+    gitignore = (pathlib.Path(__file__).resolve().parent / ".gitignore").read_text(
+        encoding="utf-8", errors="replace"
+    )
+    named = set(re.findall(r"^!profiles/([^/*]+)/$", gitignore, re.M))
+    for name in live_profiles:
+        if name not in named:
+            print(
+                f"mirror: WARNING profile {name!r} is not named in .gitignore, so "
+                f"nothing under it can be committed. Add '!profiles/{name}/' to the "
+                f"profiles block.",
+                file=sys.stderr,
+            )
+    for name in sorted(named - set(live_profiles)):
+        print(
+            f"mirror: WARNING .gitignore names profile {name!r}, which does not exist "
+            f"under {SRC / 'profiles'}. Remove the line.",
+            file=sys.stderr,
+        )
+
+    for profile in sorted((SRC / "profiles").glob("*")):
+        if not profile.is_dir() or profile.name.startswith("."):
+            continue
+        for name in PROFILE_DEFS:
+            src = profile / name
+            if src.is_file():
+                rel = f"profiles/{profile.name}/{name}"
+                place(rel, redact(rel, src.read_text(encoding="utf-8", errors="replace")))
+        cron = profile / PROFILE_CRON
+        if cron.is_file():
+            rel = f"profiles/{profile.name}/{PROFILE_CRON}"
+            place(rel, redact(rel, cron.read_text(encoding="utf-8", errors="replace")))
+        for tree in PROFILE_TREES:
+            root = profile / tree
+            if root.is_dir():
+                copy_tree(root, f"profiles/{profile.name}/{tree}/")
+
+    fleet_cron = SRC / "cron" / "jobs.json"
+    if fleet_cron.is_file():
+        place(
+            "cron/jobs.json",
+            redact("cron/jobs.json", fleet_cron.read_text(encoding="utf-8", errors="replace")),
+        )
 
     if args.prune:
         tracked = subprocess.run(

@@ -85,5 +85,5 @@ not before every call.
   enumerate these external files; loading by name is the check.
 - **Adding a doctrine file is a sweep, not a single write.** The set is
   enumerated by hand in `README.md`, `bot/README.md`, `docs/index.md`,
-  `STATUS.md`, and the current architecture doc; refresh them all in the same
+  `docs/status.md`, and the current architecture doc; refresh them all in the same
   pass, or stale rosters linger.

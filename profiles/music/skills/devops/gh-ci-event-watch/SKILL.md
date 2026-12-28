@@ -19,7 +19,7 @@ green one should say so once, or when someone asks why GitHub events are not
 already wired to something. Also load it before touching the watcher's scripts,
 so the pitfalls below are not rediscovered by breaking his repos.
 
-A red check on one of the owner's pull-request branches starts its own triage and
+A red check on one of Chris's pull-request branches starts its own triage and
 fix; a green one says so once; he is never the sensor. Nothing polls.
 
 Installed 2026-12-13. Operate it with `gh-ci-watch`:
@@ -93,7 +93,7 @@ attempted is not a notification delivered.
 
 Two measured facts about the fallback: Discord credentials exist only in the
 default profile, and its home channel is a **DM** with him — readable back at
-`GET /channels/REPLACE_WITH_DISCORD_CHANNEL_ID/messages` with the bot token from
+`GET /channels/1476404590986661999/messages` with the bot token from
 `~/.hermes/.env`, which is how the delivery claim was verified.
 
 ## Why `gh event listen` and not `hermes webhook`

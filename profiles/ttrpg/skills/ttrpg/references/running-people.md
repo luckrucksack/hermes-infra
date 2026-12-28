@@ -25,7 +25,7 @@ information.
   and unresolved disagreement through accumulated interactions.
 - **Dialogue and subtext:** give speech interpersonal purposes: reassurance,
   deflection, loyalty tests, dignity, distance, or reconciliation. The
-  sentence-level rules live in `ttrpg-voice-directive.md`.
+  sentence-level rules live in `ttrpg-voice.md`.
 - **Scene development:** track participants' wants, friction between them, and
   what becomes newly known, possible, costly, or uncertain.
 - **Naturalistic worldbuilding:** connect material conditions, institutions,

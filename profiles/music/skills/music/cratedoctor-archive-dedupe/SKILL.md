@@ -15,7 +15,7 @@ metadata:
 
 Use when deduping a metadata-only music archive.
 
-`~/workspace/cratedoctor` (local git, MIT, stdlib only, 33 tests). Built for the owner's Last.fm
+`~/workspace/cratedoctor` (local git, MIT, stdlib only, 33 tests). Built for Chris's Last.fm
 archive: 44,036 scrobbles, **no audio, no MBID, no ISRC, no duration, no track number**. The MP3
 collection is gone, so acoustic fingerprinting is impossible — identification is metadata plus
 external knowledge, and say so instead of proposing Chromaprint.
@@ -84,7 +84,7 @@ the schema check fails loud if its five fields change.
 The domain-neutral half is `cratedoctor/resolve/` — records, weighted signals, `Policy` (thresholds
 + blockers + required), three verdicts (merge / park / separate), cluster compatibility. Spec and
 porting notes: `docs/identity-resolution.md`. Research and rejections: `docs/research.md`.
-The same shape fits TTRPG entity dedupe and case-support document duplicates; the music layer is what
+The same shape fits TTRPG entity dedupe and SSDI document duplicates; the music layer is what
 changes, not the engine.
 
 ## Buckets, and the traps inside them
@@ -109,7 +109,7 @@ broadcast → purge-candidate → albumless → clean.
   date stamp (`\b\d{8}[ _-]?\d{3,4}\b`) and the file extension; every real recorder artefact
   carries one. Require one of those, then the app name is redundant.
 * **A lost title is not junk.** Twenty plays had an empty title (11 Nathaniel Merriweather, 8 JRR
-  Tolken, 1 Example Author — the Tolkien rows carry `30 of 32` in the raw field). The play happened;
+  Tolken, 1 Chris Coon — the Tolkien rows carry `30 of 32` in the raw field). The play happened;
   only the title was never recorded. Deleting them deletes listening history. Bucket them as
   `unknown-title` with the play count intact.
 * **A deletion list means unidentifiable on BOTH axes.** `Regina Spektor — Nicecast Archived Audio

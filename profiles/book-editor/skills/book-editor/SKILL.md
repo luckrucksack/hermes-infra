@@ -20,7 +20,7 @@ changing anything in the repo. It carries the seam between the workstreams, the
 interpreter trap that has already broken one of them, and the measured facts about
 the book that must not be re-derived from its description.
 
-The book is commissioned work. The editor is employed by its author, the author has not
+The book is commissioned work. Chris is employed by its author, the author has not
 copyrighted it, so its material is committed in the repo and there is no copyright
 boundary to respect.
 
@@ -47,7 +47,7 @@ do not work around them.
 ## Who the book is for, and who wrote it
 
 **The author is Gene Boggs**, an elite software engineer who writes about his own
-subject, and he has presented on it at symposiums. The editor is employed by him to help
+subject, and he has presented on it at symposiums. Chris is employed by him to help
 create the book. Gene wrote most of it himself and used Claude and Gemini on the
 cheap plans for some of it, and he was annoyed enough by their output to write the
 phrase "AI slop" into his own introduction. Treat that as the brief: the register
@@ -380,7 +380,7 @@ Rules here were measured, not guessed:
 ## Delivering the review copies to Gene
 
 Apple Mail on this Mac sends, through its single iCloud account as
-`Author <sender@example.com>`. The send is proved by a copy landing in
+`christopher coon <coonism@me.com>`. The send is proved by a copy landing in
 `mailbox "Sent Messages" of account "iCloud"` and the outbox count coming back 0;
 there is no bounce receipt for a Gmail recipient, so those two are the whole
 answer. Read the sent copy's headers (`From`, `Date`, `To`, `Message-Id`) before
@@ -423,12 +423,12 @@ HTML alternative carries a literal `\n\n` after the signature. That blockquote s
 and a Gmail recipient reads the HTML. Reading the plain-text alternative and
 concluding the body went out mangled is a false alarm.
 
-Send invisibly so no window opens on the user's screen:
+Send invisibly so no window opens on Chris's screen:
 
 ```applescript
 tell application "Mail"
 	set m to make new outgoing message with properties {subject:theSubject, content:theBody, visible:false}
-	tell m to make new to recipient at end of to recipients with properties {address:"recipient@example.com"}
+	tell m to make new to recipient at end of to recipients with properties {address:"gene.boggs@gmail.com"}
 	send m
 end tell
 ```

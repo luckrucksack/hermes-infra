@@ -25,35 +25,37 @@ embedding-server/
 checkpoints/
 cron/*
 !cron/jobs.example.json
+!cron/jobs.json
 audio_cache/
 cache/
 __pycache__/
 *.pyc
 .history
 
-# Profiles: publish only sanitized SOUL.md, authored local skills, scripts, and cron templates
+# Profiles: publish authored content only — each profile's BOT.md, its local
+# skills and scripts, and its cron declarations. The name list is load-bearing:
+# gitignore cannot re-include a file whose parent directory is excluded, so a
+# profile has to be named here to be publishable at all. mirror-to-infra.py
+# checks this list against the live profiles on every run and says so when one is
+# missing, because the failure is otherwise silent: ssdi was absent from this list
+# while two profiles that no longer exist were still in it.
 profiles/*
-!profiles/ai-study-research-and-tutoring/
 !profiles/book-editor/
 !profiles/bosgame-b1/
 !profiles/daily-briefing/
 !profiles/eberron-campaign/
 !profiles/extremophilia-actual-play/
-!profiles/machinery/
 !profiles/music/
+!profiles/ssdi/
 !profiles/ttrpg/
 profiles/*/*
-!profiles/*/SOUL.md
+!profiles/*/BOT.md
 !profiles/*/skills/
 !profiles/*/scripts/
 !profiles/*/cron/
 profiles/*/cron/*
+!profiles/*/cron/jobs.json
 !profiles/*/cron/jobs.example.json
-profiles/*/state.db*
-profiles/*/.env*
-profiles/*/cache/
-profiles/*/node/
-profiles/*/logs/
 
 # Collector state
 .inbox-collector-state.json

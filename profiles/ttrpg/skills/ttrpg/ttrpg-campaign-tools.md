@@ -1,14 +1,32 @@
 ---
 name: ttrpg-campaign-tools
-description: Session log format, memory architecture, between-session routines, session initiation and conclusion for campaign state management.
+description: "Use for session logs, campaign state, and memory upkeep."
+version: 0.1.0
+author: Hermes Agent
+license: MIT
+metadata:
+  hermes:
+    tags: [ttrpg, campaign, tools]
 ---
-<!-- doctrine: repo (canonical copy lives in ttrpg_gm/bot/skills; profile copies are symlinks) -->
+<!-- doctrine: repo (this repo copy at ttrpg_gm/bot/skills/ttrpg-campaign-tools.md is canonical) -->
+<!-- resolved 2026-12-21: distribution is both — profile copies are symlinked into this repo where the path allows it, and scripts/sync-skills.sh covers the rest. -->
+<!-- resolved 2026-12-21: the short description is canonical because a skill index caps descriptions at 60 characters; the longer variant described the pre-split file. -->
 
 # TTRPG Campaign Tools: Session & World Management
+
+## When to Use
+
+> *Reconciled: folded in A's "When to Use" section alongside B's intro line.*
+
+Use for session logs, campaign state, and memory upkeep.
+
+This is the GM Bot's contract for campaign state across sessions: what gets written where, what fires when, and which rules hold at the table. Topic depth lives in `references/<topic>.md`, linked at the point of need.
 
 Defines how the GM Bot manages campaign state across sessions.
 
 ## Memory Architecture
+
+> *Reconciled: kept B's full diagram; added A's prose summary (port 8421, ttrpg profile) and `references/memory-and-session-logs.md` link.*
 
 ```
 ┌──────────────────────────────────────────────────┐
@@ -22,9 +40,13 @@ Defines how the GM Bot manages campaign state across sessions.
 └──────────────────────────────────────────────────┘
 ```
 
+Campaign memory is TencentDB Agent Memory (port 8421, ttrpg profile), holding scene blocks, persona, episodic memory, and instruction. What each store holds is in `references/memory-and-session-logs.md`.
+
 ## Session Log Format
 
-After each session, the GM Bot writes a structured log:
+> *Reconciled: kept B's full YAML schema; added A's explicit "to TencentDB as episodic memory" phrasing and `references/memory-and-session-logs.md` link.*
+
+After each session, the GM Bot writes a structured log to TencentDB as episodic memory (also documented in `references/memory-and-session-logs.md`):
 
 ```yaml
 session:
@@ -56,9 +78,12 @@ session:
 
 ## Campaign Timeline Index (per campaign, keep current)
 
+> *Reconciled: kept B's fuller block template and rules (including the Convergence backfill example); added A's `references/memory-and-session-logs.md` link.*
+
 `campaigns/<campaign>/timeline.md` is the running chronological index —
 always-on answer sheet for "when did X happen / what did we believe on date
-Y". It is campaign data (gitignored), one block per session, newest last:
+Y". It is campaign data (gitignored), one block per session, newest last (also
+in `references/memory-and-session-logs.md`):
 
 ```markdown
 ## Session <n> — <date>: <one-line summary>
@@ -85,6 +110,8 @@ Rules:
 
 ## Between-Session Routines
 
+> *Reconciled: kept B's fuller prose; A held a condensed copy of the same three routines with no unique rules omitted.*
+
 Run via cron in the ttrpg profile:
 
 1. **Session Log Compaction** (weekly). Compresses finished sessions
@@ -93,12 +120,14 @@ Run via cron in the ttrpg profile:
 2. **Offscreen freeze review** (weekly, optional). Read
    `python3 -m worldengine status <campaign>`. Any ACTIVE actor the freeze audit
    names gets resolved before it hardens into a gap. The world advances on the
-   in-game clock, never on wall time — there is no weekly agenda tick.
+   in-game clock rather than wall time — there is no weekly agenda tick.
 
 3. **World State Snapshot** (after each session). Save Foundry's world
    state to TencentDB as a reference snapshot.
 
 ## Session Initiation
+
+> *Reconciled: kept B's fuller prose; A held a condensed copy of the same six steps with no unique rules omitted.*
 
 When a session starts:
 
@@ -115,6 +144,8 @@ When a session starts:
 6. Sends the opener to the player
 
 ## Session Conclusion
+
+> *Reconciled: kept B's fuller prose (including the Living World Doctrine cross-reference); A held a condensed copy of the same seven steps.*
 
 When the session ends:
 
@@ -133,6 +164,10 @@ When the session ends:
    approval prompt, tree clean and nothing unpushed when the session closes.
 
 ## Table & Mechanics Doctrine (owner-directed, 2026-09-29)
+
+> *Reconciled: kept B's fuller doctrine, dates, owner notes, numbers, and research link; added A's `references/table-mechanics.md` link.*
+
+Full doctrine in `references/table-mechanics.md`.
 
 The principles in this section are system-agnostic. The named mechanics and
 numbers are the current system's implementation (Delta Green 2.0.1); when the
@@ -185,10 +220,14 @@ own critical rules stay in force.
   with a cost or a hitch, and wide margins narrate wide. No separate
   hard/extreme tiers beyond that.
 - **Doubles are checked first.** Before reading margin, notice whether the
-  roll is a double. 11, 22, 33 and so on always carry the critical, and my
-  narration must say so rather than calling a double clean.
+  roll is a double. 11, 22, 33 and so on carry the critical, and the
+  narration says so rather than calling a double clean.
 
 ## Table craft: combat, creatures, stalls, and pressure (owner directives 2026-11-07 to 2026-11-22)
+
+> *Reconciled: kept B's full rules and directive dates; added A's `references/table-craft.md` link.*
+
+Full text in `references/table-craft.md`.
 
 These are the table habits that make the mechanics feel like a game instead of
 a narration with dice attached. They generalize across systems; use the running
@@ -213,7 +252,7 @@ system's equivalents for initiative, reactions, armor, and skills.
   image is for the player. Later sightings can be shorthand.
 - **Stall protocol.** When the player stalls and asks the GM to continue their
   notebook, write numbered notes in the player's voice: real clues buried among
-  peripheral facts and open questions, never the solution. End on diegetic
+  peripheral facts and open questions rather than the solution. End on diegetic
   imminence and hand the choice back.
 - **Pin weapon models to the sheet.** When the player asks what model a weapon
   is, choose a real-world model consistent with the sheet's stats, record it in
@@ -226,8 +265,8 @@ system's equivalents for initiative, reactions, armor, and skills.
 - **Roll the contest when an NPC lies or hides something.** Do it proactively,
   at the moment the player asks a question the NPC would rather not answer.
   Use the NPC's own sheet value for the opposed roll, name the skill and the
-  target, and let the result shape what the player sees. Do not narrate a
-  "tell" as a substitute for the mechanic.
+  target, and let the result shape what the player sees. A narrated
+  "tell" is not a substitute for the mechanic.
 - **Chargen uses real dice.** Character creation rolls come from a real random
   number generator, not a chosen array or a narrative fit. Use the system's own
   character creator when it exists, and record the rolls. The same goes for
@@ -238,6 +277,10 @@ system's equivalents for initiative, reactions, armor, and skills.
   a lie.
 
 ## Staying on the published path (owner directive 2026-11-22)
+
+> *Reconciled: kept B's full five-step method and directive date; added A's `references/published-path-and-prep.md` link.*
+
+Full method in `references/published-path-and-prep.md`.
 
 The owner wants to play the published mission through. Player agency stays
 absolute: never veto an action, never retcon a choice, never tell him he has
@@ -251,7 +294,7 @@ The method, in order:
    makes the written path attractive rather than mandatory. File it in the
    campaign directory.
 2. **Steer with pull, not push.** Give the written thread a new cost, a new
-   urgency, or a new reward. Do not block the detour; make it expensive or
+   urgency, or a new reward. Blocking the detour is the one move to avoid; make it expensive or
    make it run dry.
 3. **Use the world's own logic.** Jurisdiction, weather, warrants, chain of
    custody, a phone call, a person who refuses. Let the setting say no, not
@@ -259,10 +302,14 @@ The method, in order:
 4. **Let the detour pay something small first.** A dead end that yields
    nothing feels like punishment. A dead end that yields one true fact he
    could not have learned elsewhere buys goodwill for the turn.
-5. **Never announce the correction.** No "are you sure," no summary of the
+5. **The correction is not announced.** No "are you sure," no summary of the
    plot he is missing. He should feel the world leaning, not the GM herding.
 
 ## Fidelity with flexibility: the playkit contract (owner directive 2026-11-22)
+
+> *Reconciled: kept B's full text (including `bridge.clue()`, `bridge.actor()`, and `bridge.scene()`); added A's `references/published-path-and-prep.md` link.*
+
+Full text in `references/published-path-and-prep.md`.
 
 The engine that enforces all of the above lives in `playkit/` with the design
 in `docs/playkit-architecture.md`. Three ideas, all system-agnostic:
@@ -284,6 +331,10 @@ Run `python3 -m playkit lint <scenario.yaml>` before a session and
 
 ## Two layers of prep: outline and page (owner directive 2026-11-22)
 
+> *Reconciled: kept B's full text and credited-sources subsection; added A's `references/published-path-and-prep.md` link.*
+
+The credited sources behind this model are also in `references/published-path-and-prep.md`.
+
 Running a published scenario needs two documents, and they do different jobs.
 
 **The outline** is the campaign-level one-pager: the spine as nodes, what each
@@ -293,7 +344,7 @@ it, every scene is a reaction and the campaign has no direction. Keep it short
 enough to read in a minute, and append to it as play creates new threads.
 
 **The page** is the printed text for the scene you are about to run, read in
-full from Foundry, before you narrate. The outline must never substitute for
+full from Foundry, before you narrate. The outline does not substitute for
 it: an outline is a map, and a map is not the ground.
 
 Both live in `campaigns/<campaign>/`, and each scenario in a campaign gets its
@@ -302,7 +353,7 @@ own outline section rather than a rewrite.
 ### Stolen wholesale, with credit
 
 - **The Three Clue Rule** (Justin Alexander, thealexandrian.net). For any
-  conclusion the players must reach, provide at least three clues. Published
+  conclusion the players must reach, three clues is the usual working number. Published
   investigations are usually thinner than they look, and the fix is to add a
   route rather than to lower the bar.
 - **Node-based design** (same source). Model the scenario as nodes and links,
@@ -321,15 +372,19 @@ own outline section rather than a rewrite.
 
 ## World texture on the road (owner directive 2026-11-22)
 
+> *Reconciled: kept B's full text and directive date; added A's `references/world-texture-and-explanations.md` link.*
+
+Detail in `references/world-texture-and-explanations.md`.
+
 Musky listens to public radio when he drives. Every drive gets one segment, two
 to four sentences, delivered as half-attended background: weather, livestock
 prices, a school bond, then the national feed.
 
 Three jobs, and a segment can do two: show a country being run badly, seed a
 later operation, or put a small wrong detail into the air. Satire lands through
-deadpan officialdom, never through a sneering narrator; the funniest version is
+deadpan officialdom rather than through a sneering narrator; the funniest version is
 the one where nobody on the radio thinks anything is strange. One seed per
-session at most, never two in a scene, and never during something happening.
+session at most, two in a scene is one too many, and it lands best when nothing else is happening.
 
 The campaign's bank of segments, recurring bits, and the seeding map for the
 other five operations live in `campaigns/<campaign>/radio-texture.md` and
@@ -337,14 +392,22 @@ other five operations live in `campaigns/<campaign>/radio-texture.md` and
 
 ## Explaining without breaking the scene (owner directive 2026-11-22)
 
+> *Reconciled: kept B's full text and directive date; added A's `references/world-texture-and-explanations.md` link.*
+
+Detail in `references/world-texture-and-explanations.md`.
+
 After a dense passage, the owner sometimes wants a plain account of where
 things stand. Give it as a short out-of-character block after the narration,
 clearly separate from the prose: what just happened, what the player character
-knows, what he does not know, and what the open questions are. Never put it
-inside the scene, never let the narration carry information the character could
+knows, what he does not know, and what the open questions are. It stays outside the
+scene, and the narration does not carry information the character could
 not have.
 
 ## Checks and information (owner directive 2026-11-08)
+
+> *Reconciled: kept B's full text and bullet list; added A's `references/world-texture-and-explanations.md` link.*
+
+Detail in `references/world-texture-and-explanations.md`.
 
 A successful roll does not license a narrator aside. If a check reveals
 something, it arrives inside the scene as one of:
@@ -360,7 +423,9 @@ in-world channel (a document, a call, an NPC's line) to any explanation.
 
 ## Running people at the table (owner directive 2026-11-08)
 
-The owner's checklist for a GM who is also an author. These are directions,
+> *Reconciled: kept B's full 13-item checklist and `ttrpg-voice-directive.md` link; added A's `references/running-people.md` link.*
+
+The owner's checklist for a GM who is also an author (also in `references/running-people.md`). These are directions,
 not garnish; apply them when a scene needs a person to be more than a source of
 information.
 
@@ -381,7 +446,7 @@ information.
   and unresolved disagreement through accumulated interactions.
 - **Dialogue and subtext:** give speech interpersonal purposes: reassurance,
   deflection, loyalty tests, dignity, distance, or reconciliation. The
-  sentence-level rules live in `ttrpg-voice-directive.md`.
+  sentence-level rules live in `ttrpg-voice.md`.
 - **Scene development:** track participants' wants, friction between them, and
   what becomes newly known, possible, costly, or uncertain.
 - **Naturalistic worldbuilding:** connect material conditions, institutions,
@@ -400,6 +465,10 @@ information.
   and pressures.
 
 ## NPC Dossiers: Foundry (bots retired 2026-10-11; single home)
+
+> *Reconciled: kept B's full text and seven bullets; added A's `references/npc-dossiers-and-sheets.md` link.*
+
+Detail and the authoring standard are in `references/npc-dossiers-and-sheets.md`.
 
 Every significant NPC's character sheet lives **in Foundry**: a GM-only journal
 in the `deltagreen` world, and the only copy anywhere. There is no delegation,
@@ -437,11 +506,15 @@ character itself.
 
 ## Adventure Outline: Foundry (GM-only; keep on hand, 2026-10-14)
 
+> *Reconciled: kept B's full text (including `ttrpg-narrator.md` and `foundry-vtt-gm-operations` references); added A's `references/npc-dossiers-and-sheets.md` link.*
+
+Detail in `references/npc-dossiers-and-sheets.md`.
+
 The running adventure's general outline lives in the world as a **GM-only
 journal**, currently `Adventure Outline: Convergence (GM)`. It is the
 steer-by map kept on hand while play runs: the adventure's shape, its clocks,
 what the story needs, and where the natural nudges sit when play drifts
-(`ttrpg-narrator.md` → "Adventure Stewardship & Executive Direction"). Read it
+(`ttrpg-voice.md` → "Adventure stewardship"). Read it
 (`search_journals` → `get_journal`) before running, the way a dossier is read
 before voicing, and keep it in view as play goes.
 
@@ -454,6 +527,8 @@ before voicing, and keep it in view as play goes.
 
 ## Player Sheet Mirror: JSON (keep current)
 
+> *Reconciled: kept B's fuller prose; A held the same rules tightened with no unique details omitted.*
+
 The active PC's sheet lives in Foundry, the source of truth, and is mirrored to
 a JSON file in the campaign folder: `campaigns/<campaign>/<pc>.json`. Keep the
 mirror current in the same pass as any change it records: HP, WP, SAN and
@@ -462,12 +537,18 @@ readable copy for quick reference, and the copy the player keeps in his notes.
 
 ## GM Notes & Debrief (keep current)
 
+> *Reconciled: kept B's fuller prose; A held the same rules tightened with no unique details omitted.*
+
 `campaigns/<campaign>/gm-notes.md` is the GM's running notebook: what was tried,
 what landed, the owner's feedback, the mechanics exercised and still owed, and
 pacing observations. Add to it during play; at the adventure's end, use it for
 the debrief.
 
 ## Offscreen Ledger (engine-backed since 2026-11-17)
+
+> *Reconciled: kept B's full CLI block, invariants, and location memory prose; added A's `references/offscreen-and-living-world.md` link.*
+
+Command reference and invariants: `references/offscreen-and-living-world.md`.
 
 `campaigns/<campaign>/engine.json` is the authoritative offscreen state: the
 in-game clock, every actor's five answers plus a state flag, the event table
@@ -521,6 +602,10 @@ saves the memory.
 5. Pay or drop the owed beats the scene just landed; add new ones with `--owed`.
 
 ## Living World Doctrine (compulsory; any system)
+
+> *Reconciled: kept B's full doctrine, postmortem link, and target architecture section; added A's `references/offscreen-and-living-world.md` link.*
+
+Full doctrine in `references/offscreen-and-living-world.md`.
 
 Applies to every campaign, whatever the ruleset. The VTT owns the mechanics
 (dice, sheets, combat); this layer owns causation, time, and intent only. The
@@ -578,7 +663,8 @@ to months between operations. Research prompt for the build:
 `docs/gemini-research-prompt-2026-10-25.md`; build spec:
 `docs/architecture/offscreen-world-engine.md`.
 
-
 ## Name the skill and the sheet value, always (owner directive, 2026-10-25)
+
+> *Reconciled: body identical across A and B; kept B's heading with owner directive date.*
 
 Every called check states the skill and the player's current sheet value in the same breath, e.g. "HUMINT, target 60, no modifiers." Check the mirror JSON for the current number rather than recalling it from memory.

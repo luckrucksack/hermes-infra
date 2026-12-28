@@ -29,15 +29,14 @@ HERMES = os.path.expanduser("~/.hermes")
 
 def env_has_embedding_key():
     """True when the shared .env holds a non-empty Gemini key (the embedding calls need it)."""
-    env_path = os.path.join(HERMES, ".env")
-    if not os.path.isfile(env_path):
-        return False
-    with open(env_path, errors="ignore") as fh:
-        for line in fh:
+    try:
+        for line in open(os.path.join(HERMES, ".env"), errors="ignore"):
             s = line.strip()
             if s.startswith(("GEMINI_API_KEY=", "GOOGLE_API_KEY=")):
                 if s.split("=", 1)[1].strip().strip('"').strip("'"):
                     return True
+    except FileNotFoundError:
+        pass
     return False
 
 
