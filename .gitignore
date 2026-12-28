@@ -72,3 +72,10 @@ install/netboot/run/
 
 # Vendored third-party docs dumps: not our work, and full of key-shaped strings
 **/llms-txt.md
+
+# Flattened profile dumps of .env files. A path-flattening dump writes
+# profiles/<name>/.env as <name>_.env and profiles/<name>/_env, and the *.env
+# rule above misses both. Real keys live in ~/.hermes/profiles/<name>/.env.
+*_env
+*_.env
+*_env.*
