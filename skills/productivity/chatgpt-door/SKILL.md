@@ -96,6 +96,12 @@ each candidate rather than the whole transcript.
   and says so. Opening the ChatGPT/Codex app, or letting the Codex CLI run,
   refreshes `auth.json`; `ask chatgpt` only reads it and does not. Never copy the
   token anywhere to work around a stale one.
+- **A long conversation is a parent chain as deep as its message count.** The
+  node walk recursed once per message, so a long thread died with a
+  `RecursionError` traceback instead of the documented exit 4. The walk is
+  iterative now; keep it that way. Found on the 304-message thread "Review Hermes
+  Fleet", which is 2.4 MB read whole: slice the region you need (`sed -n`) before
+  putting a big thread into any context.
 
 ## Report shape
 

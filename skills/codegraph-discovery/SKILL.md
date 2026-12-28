@@ -18,6 +18,12 @@ one), answer discovery questions — "who calls X", "what breaks if X changes",
   re-open those files.
 - Fall back to grep/read only if the tool returns nothing useful, or the repo
   has no `.codegraph/` index.
+- When the result is large and you want only part of it, drive the CLI from
+  `execute_code` instead of the tool: `codegraph explore <query>` prints the
+  same output as `codegraph_explore` (verified in `codegraph --help`), and the
+  kernel has `terminal` but no MCP tools, so slicing there is the only way to
+  keep the rest out of context. Same idea as Anthropic's
+  code-execution-with-MCP: filter in the program, return the five lines.
 
 This is a scoped trial rule for measuring the tool's value, not doctrine, and
 not a fleet-wide habit.

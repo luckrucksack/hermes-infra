@@ -317,14 +317,16 @@ to retrieval.
 <!-- ROUTING:START (generated from ~/.hermes/config.yaml by gen-architecture.py; do not edit) -->
 ## The rail, as built
 
-Generated from `~/.hermes/config.yaml` (sha256 `ddde34b7907b`) by `gen-architecture.py`; a rebuild rewrites this block, so do not edit inside it.
+Generated from `~/.hermes/config.yaml` (sha256 `47ff1c62208c`) by `gen-architecture.py`; a rebuild rewrites this block, so do not edit inside it.
 
 - Main: `openrouter` / `deepseek/deepseek-v4.1-flash`
 - Aliases: none
 - Main fallback chain (5 legs): `nous` / `upstage/solar-mini-4-5:free` -> `gemini` / `gemini-3.1-flash-lite` -> `nvidia` / `nvidia/nemotron-3.5-lightning-30b-a3b` -> `openrouter` / `nvidia/nemotron-3.5-lightning:free` -> `groq` / `openai/gpt-oss-120b`
 - Auxiliary slots: 14
-  - `openrouter` / `deepseek/deepseek-v4.1-flash` (11): approval, curator, kanban_decomposer, mcp, monitor, profile_describer, skills_hub, triage_specifier, tts_audio_tags, vision, web_extract
-  - `nous` / `upstage/solar-mini-4-5:free` (3): background_review, compression, title_generation
-- Auxiliary fallback chain (every slot, 5 legs): `nous` / `upstage/solar-mini-4-5:free` -> `gemini` / `gemini-3.1-flash-lite` -> `nvidia` / `nvidia/nemotron-3.5-lightning-30b-a3b` -> `openrouter` / `nvidia/nemotron-3.5-lightning:free` -> `groq` / `openai/gpt-oss-120b`
-- Profile differences: machinery leaves 4 aux slot(s) unset: approval, background_review, curator, web_extract
+  - `gemini` / `gemini-3.1-flash-lite` (11): compression, curator, kanban_decomposer, mcp, monitor, profile_describer, skills_hub, triage_specifier, tts_audio_tags, vision, web_extract
+  - `llamacpp` / `qwen2.5-1.5b-instruct` (1): title_generation
+  - `nous` / `upstage/solar-mini-4-5:free` (1): background_review
+  - `openrouter` / `nvidia/nemotron-3.5-lightning:free` (1): approval
+- Auxiliary fallback chain (every slot, 4 legs): `nous` / `upstage/solar-mini-4-5:free` -> `nvidia` / `nvidia/nemotron-3.5-lightning-30b-a3b` -> `openrouter` / `nvidia/nemotron-3.5-lightning:free` -> `groq` / `openai/gpt-oss-120b`
+- Profile differences: none
 <!-- ROUTING:END -->

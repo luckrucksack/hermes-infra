@@ -33,6 +33,8 @@ RULES (apply, never equality)
                a skill loaded twice under one name in one profile
     services   a declared job not running, a retired job running, a running
                com.hermes/ai.hermes job that is neither in the intent nor retired
+               a host with no launchctl (the box) reports the service group as
+               cannot-check and still runs the other groups
     rail       each aux slot against aux-rail-policy.json (as before)
 
     Nothing here compares the machine to a snapshot of the machine. The only
@@ -64,6 +66,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from datetime import datetime
@@ -271,7 +274,15 @@ def observe(root: Path, yaml, probe) -> dict:
     }
 
 
-def launchd_labels() -> set[str]:
+def launchd_labels() -> set[str] | None:
+    """The loaded ``com.hermes``/``ai.hermes`` labels, or None where this host has no launchctl.
+
+    None is "cannot look", never "nothing is loaded": on a Linux host (the box) there is no
+    launchd, and answering with an empty set would read every declared job as down. A
+    launchctl that exists and fails is still a die — that is a broken probe, not an absent one.
+    """
+    if shutil.which("launchctl") is None:
+        return None
     try:
         out = subprocess.run(["launchctl", "list"], capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -335,7 +346,7 @@ class Finding:
         return f"{head}  {self.detail}".rstrip()
 
 
-def check(decl: dict, obs: dict[str, dict], roots: dict[str, Path], labels: set[str],
+def check(decl: dict, obs: dict[str, dict], roots: dict[str, Path], labels: set[str] | None,
           probe, yaml, reg: dict, state: dict) -> list[Finding]:
     f: list[Finding] = []
     dprof = decl.get("profiles") or {}
@@ -419,22 +430,25 @@ def check(decl: dict, obs: dict[str, dict], roots: dict[str, Path], labels: set[
     retired = {(e.get("label") if isinstance(e, dict) else e)
                for e in ((decl.get("retired") or {}).get("services") or []) if e}
     retired = {l for l in retired if l}
-    for label, spec in sorted(dsvc.items()):
-        want = (spec.get("expect") or "loaded").lower()
-        is_loaded = label in labels
-        if want == "loaded" and not is_loaded:
-            f.append(Finding("service down", spec["_profile"], label, "declared loaded, not in launchctl"))
-        if want == "unloaded" and is_loaded:
-            f.append(Finding("service unexpected", spec["_profile"], label, "declared unloaded, is loaded"))
-        port = spec.get("port")
-        if port and want == "loaded" and is_loaded and not probe.port_up(int(port)):
-            f.append(Finding("service down", spec["_profile"], f"{label}:{port}",
-                             "loaded but the port does not answer"))
-    for label in sorted(retired):
-        if label in labels:
-            f.append(Finding("service retired", "-", label, "retired in fleet.yaml, but loaded"))
-    for label in sorted(labels - set(dsvc) - retired):
-        f.append(Finding("service undeclared", "-", label, "loaded, not in fleet.yaml and not retired"))
+    # A host without launchctl (the box) cannot look at services: skip the label comparisons
+    # rather than reading every declared job as down. main() prints the cannot-check line.
+    if labels is not None:
+        for label, spec in sorted(dsvc.items()):
+            want = (spec.get("expect") or "loaded").lower()
+            is_loaded = label in labels
+            if want == "loaded" and not is_loaded:
+                f.append(Finding("service down", spec["_profile"], label, "declared loaded, not in launchctl"))
+            if want == "unloaded" and is_loaded:
+                f.append(Finding("service unexpected", spec["_profile"], label, "declared unloaded, is loaded"))
+            port = spec.get("port")
+            if port and want == "loaded" and is_loaded and not probe.port_up(int(port)):
+                f.append(Finding("service down", spec["_profile"], f"{label}:{port}",
+                                 "loaded but the port does not answer"))
+        for label in sorted(retired):
+            if label in labels:
+                f.append(Finding("service retired", "-", label, "retired in fleet.yaml, but loaded"))
+        for label in sorted(labels - set(dsvc) - retired):
+            f.append(Finding("service undeclared", "-", label, "loaded, not in fleet.yaml and not retired"))
 
     # ---- Auxiliary rail: one declaration for the whole fleet, diffed against every live profile.
     # The policy names the rail each auxiliary.<slot> must match; a slot may differ only by being
@@ -442,6 +456,7 @@ def check(decl: dict, obs: dict[str, dict], roots: dict[str, Path], labels: set[
     rail_decl = decl.get("aux_rail") or {}
     pol_path = Path(os.path.expanduser(str(rail_decl.get("policy") or RAIL_POLICY)))
     rail, exceptions = {}, {}
+    pol: dict = {}
     if pol_path.is_file():
         try:
             pol = json.loads(pol_path.read_text(encoding="utf-8"))
@@ -555,7 +570,10 @@ def main() -> int:
         if not decl_path.is_file():
             die(f"no declaration at {decl_path}")
         decl = yaml.safe_load(decl_path.read_text(encoding="utf-8")) or {}
-        return propose(decl, launchd_labels(), probe)
+        labels = launchd_labels()
+        if labels is None:
+            die("no launchctl on this host, so there is no service diff to propose")
+        return propose(decl, labels, probe)
 
     if not decl_path.is_file():
         die(f"no declaration at {decl_path}. fleet.yaml is the intent: list the services the "
@@ -574,9 +592,13 @@ def main() -> int:
     stamp = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
     dprof = len(decl.get("profiles") or {})
     dsvc = sum(len((p or {}).get("services") or []) for p in (decl.get("profiles") or {}).values())
+    agents = len(labels) if labels is not None else 0
     head = (f"fleet-check {stamp} — {len(findings)} finding(s); "
-            f"declared {dprof} profiles / {dsvc} services; observed {len(roots)} profiles / {len(labels)} agents")
+            f"declared {dprof} profiles / {dsvc} services; observed {len(roots)} profiles / {agents} agents")
     print(head)
+    if labels is None:
+        print("  service group: cannot check — no launchctl on this host (Linux); the profile, "
+              "skill and rail groups still ran")
     if str(decl_path) != str(DECL):
         print(f"  (reading {decl_path})")
     if findings and not args.quiet:

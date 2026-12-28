@@ -44,7 +44,36 @@ Note: the **WebUI stale watchdog** is *not* a cron — it runs as launchd `com.h
 - Pre-commit hook runs `gitleaks protect --staged` — a secret can't land here
 - ttrpg-profile material stays out of this repo (isolation policy)
 
+## Publishing (the mirror)
+
+The mirror is generated, never dumped by hand. From the repo root:
+
+```bash
+python3 mirror-to-infra.py --prune --dry-run   # review what would change
+python3 mirror-to-infra.py --prune             # apply
+git add -A && git commit && git push
+```
+
+No scheduler and no cron: the mirror is refreshed at the moment it is published,
+because publishing is the only moment its staleness matters. A hand dump is what
+produced the flattened `<profile>_<path>` files and the `<profile>_memories/`,
+`<profile>_cron/`, `.pyc`, log and plugin-backup trees pruned on 2026-12-28; the
+mirror never produces those, and `--prune` is the thing that removes them.
+
+Hand-written surfaces the mirror does not generate are listed in `KEEP` and
+`KEEP_PREFIX` inside `mirror-to-infra.py`. Add one there rather than to the tree,
+or the next `--prune` deletes it.
+
 ## Maintenance log
+
+- 2026-12-28 — the flattened dump from the hand-copy era is gone: 3,088 tracked
+  paths pruned (888 stale index / 3,690 tree → 602). `mirror-to-infra.py` is now
+  the only path into the repo, and `KEEP`/`KEEP_PREFIX` gained the hand-written
+  surfaces a bare `--prune` would otherwise have deleted (`THIRD-PARTY-SKILLS.md`,
+  `config/skills-register.json`, `config/recovery-excludes.txt`, and the `cron/`,
+  `conduit/`, `tv/`, `patches/`, `plugins/`, `profiles/` directories). The repo
+  has a remote again (`luckrucksack/hermes-infra`), so the 2026-12-20 note below
+  saying it has none no longer holds.
 
 - 2026-12-20 — mirror gap closed: `scripts/update-watch.sh`, `scripts/post-update-land.sh` and
   `bin/canary` were carrying the post-update landing fixes and were in no mirror. Added as

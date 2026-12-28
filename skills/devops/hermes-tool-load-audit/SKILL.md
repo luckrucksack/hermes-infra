@@ -25,7 +25,12 @@ the van and gets fetched (`tool_search` → `tool_describe` → `tool_call`) whe
 
 ## Measure, don't estimate
 
-Run `scripts/surface_probe.py` with the bootstrapped runtime (plain `python3` cannot import
+First line, no bootstrap, no API call: `hermes prompt-size --json` prints the fixed budget for a
+fresh session — system prompt chars/bytes, skills index, memory, user profile, tool count and
+tool-schema JSON bytes, plus the stable/context/volatile tiers. Cheap enough to run before any
+hypothesis; the probe below is for per-tool detail.
+
+Then, per tool, run `scripts/surface_probe.py` with the bootstrapped runtime (plain `python3` cannot import
 `ruamel` / `hermes_bootstrap`):
 
 ```bash
@@ -57,6 +62,11 @@ Check a new measurement against this before hunting for fat that isn't there:
   (513 tok) · camofox 10 (186) · utility 10 (177).
 - 30-day usage: camofox/browser_* 0, todo 0, cronjob 0, discord 3 all-time, process_manage 1,
   conduit/work 0. Heavy belt tools: terminal 5454, execute_code 1168, tool_call 764, patch 500.
+
+Re-measured 2026-12-25 (`hermes prompt-size --json`, cli, default profile): 20 tools /
+28,276 schema bytes; system prompt 42,547 chars (stable 27,589 · volatile 14,956 · context 0);
+skills index 8,237; memory 2,819; profile 1,631. Same belt size, so a jump in the schema number
+is a real change, not drift.
 
 So a complaint of "too many tools" usually means the *van's listing* (44 names in every
 prompt), not the belt. Trim the listing only by disabling a whole toolset, the defer list
@@ -99,6 +109,10 @@ Token bytes are the weakest lever. On a cached prefix (this home: ~87k cached in
 2. Duplicate storms: same tool, same arguments, twice in a row (`computer_use` captures,
    `browser_snapshot`) means the loop lost track of what it already had.
 3. Cold prefixes per subagent: every child re-pays prompt + belt (~15k) before working.
+4. Round trips the kernel cannot collapse: `execute_code` exposes only the seven names in
+   `SANDBOX_ALLOWED_TOOLS` (`tools/code_execution_tool.py`, stubs in `_TOOL_STUBS`), so deferred
+   and MCP tools (`tool_call`, camofox, conduit) are NOT callable from a script and a 20-step
+   sweep stays 20 round trips. Prove it in-kernel: `hasattr(hermes_tools, 'tool_call')` is False.
 
 Report those with counts from the log, not adjectives.
 

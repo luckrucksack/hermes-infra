@@ -1,1 +1,0 @@
-Chris's standing rule (2026-12-07, all of Hermes): a failure is usually a failed configuration, not a verdict on the class — scope negative claims to their evidence and re-test in new configurations rather than letting them harden into law.

@@ -113,6 +113,31 @@ Reading the pack list is not proof. Read the bytes back
 something from it. The first catches corruption, the second catches a repository
 that is intact and useless.
 
+## A SQLite tier cannot stream its way out of staging, and `.dump` is the one form that can
+
+`.backup` and `VACUUM INTO` both need a **seekable** destination. Measured
+2026-12-25: `sqlite3 "file:$db?mode=ro" ".backup /dev/stdout"` fails with
+`Error: cannot open "/dev/stdout"`, and a FIFO fails the same way because the
+backup API writes pages at offsets. So a tier that stages a consistent database
+copy has no stdout form, and "stop staging" is not available for it as a tweak.
+
+The one streamable form is `.dump`: it runs inside a single transaction, needs no
+seekable file, and pipes straight into `restic backup --stdin --stdin-filename
+<name>`. Measured here: `machinery/state.db` streamed with the free-space pair
+unchanged (7.56 -> 7.56 GiB), the dump ran about 1.1x the database on disk
+(121 MB -> 140 MB, 940 MB -> 1026 MB), and restic stored it about 4.8x smaller
+(710 KiB -> 147 KiB).
+
+That is a **design change, not a floor correction**, and the cost is the reason:
+the artifact becomes SQL text, so the restore is `sqlite3 new.db < dump.sql`
+rather than a file copy; one `--stdin` invocation is one snapshot, so N stores
+become N snapshots and `forget --group-by tags` needs a per-store tag instead of
+one tier tag; the stream is single-threaded text generation; and the restore path
+must be drilled before it is trusted. Correcting the staging constant instead does
+not rescue it: the real staging here measured **1.7 GiB** (not the 3 GiB the
+constant assumes), so the tier still wants 9.7 GiB against a container ceiling near
+9.5.
+
 ## Drive uploads through rclone's shared client_id
 
 Set `--drive-upload-cutoff` **above** the restic pack size so each pack goes up as

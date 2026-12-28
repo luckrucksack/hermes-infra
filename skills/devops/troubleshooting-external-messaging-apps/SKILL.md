@@ -245,9 +245,30 @@ long, and the mobile connector logs `clients=0[]`. Push notifications still work
 because they take a different road, gateway -> relay (`push.milim.dev`) -> APNs,
 which is what makes a total link failure look like a board bug.
 
-Fix: Tailscale on on the phone (toggle off/on, confirm the same account). No
-host-side action. Only when the link is UP and boards still fail do you reach
+Fix, and check BOTH ends. The Mac's Tailscale stops the same way and looks
+identical from the phone, so never conclude "phone-side" from the phone alone.
+- Phone: Tailscale on, same account (toggle off/on).
+- Mac: `tailscale status` says `Tailscale is stopped`, `ifconfig` has no
+  `inet 100.x` address, and `~/.hermes/logs/gateway.log` repeats
+  `Could not bind <tailscale-ip>:8642: could not bind on any address` every
+  300 s. The API server binds ONLY that one address, so a stopped Tailscale on
+  the Mac takes Conduit down while push notifications still flow. Bring it back
+  with `tailscale up`, then confirm `inet 100.x` is present and the API server
+  binds (`lsof -nP -iTCP:8642 -sTCP:LISTEN` shows the tailnet address).
+Only when the link is UP on both ends and boards still fail do you reach
 for the app's own Diagnostics trace (the freeze section above).
+
+**The Mac end is now watched**, so this failure announces itself instead of
+waiting to be noticed. `scripts/peer-health.sh` (the 900 s
+`com.hermes.peer-health` job, same tick as the disk guard) checks the local
+tailnet address, the API bind and the gateway PID, runs `tailscale up` when the
+address is gone, and speaks once per episode and once on recovery. A run that
+had to heal the link always speaks, so a flapping Tailscale cannot be fixed
+quietly. It rides the existing job because a new launchd job cannot be loaded
+from inside the supervised gateway: `launchctl submit`/`bootstrap` is blocked
+there by design ("do this from a separate shell outside the gateway"), and the
+block is not to be worked around by another verb or by hiding it in a script.
+When a check needs a timer, extend an already-loaded job.
 
 ## Anti-Patterns: What NOT To Do
 

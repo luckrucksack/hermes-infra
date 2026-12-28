@@ -1,36 +1,35 @@
 {
  "_what": "Declared auxiliary rail for the whole fleet. `fleet-check --only rail` diffs every profile's live auxiliary.<slot> provider+model against `rail`; a slot listed in `exceptions` may differ, and must say why. `rail-apply` materialises this file into every profile, so the declaration is the source of truth and the 150 slot entries in the profile configs are a cache of it rather than the other way round.",
- "_updated": "2026-12-21",
- "_authority": "Routing constitution, 2026-12-20 (user instruction, W111): the primary is unchanged — deepseek/deepseek-v4.1-flash on OpenRouter in the main model and in every auxiliary slot. Behind it sits a five-deep fallback chain, one free provider per leg: nous (upstage/solar-mini-4-5:free), gemini (gemini-3.1-flash-lite), nvidia (nvidia/nemotron-3.5-lightning-30b-a3b), openrouter (nvidia/nemotron-3.5-lightning:free — $0, so a dry balance cannot take it out) and groq (openai/gpt-oss-120b). This supersedes the 2026-12-17 one-model rule, which left the fleet a single leg on the primary's own provider and cost twenty minutes of silence when that balance hit zero.",
+ "_updated": "2026-12-26",
+ "_authority": "Chris's instruction, 2026-12-26: 'Welp, we're about out of credits. Put everything on free models.' and 'Just put everything on free. Can't spend another dime.' THE MAIN CHAT MODEL IS NO LONGER EXEMPT: the fleet's primary is now openrouter/nvidia/nemotron-3.5-lightning:free, every profile's primary and every session pin moved with it, and this file plus free-rail.json now declare a free-only fleet. This supersedes the 2026-12-25 W18 rail, which governed auxiliary slots only and deliberately left the paid primary in place.",
+ "_shape": "local first where the host can do the work, a free leg next, and no paid leg in the chain at all (see `_no_paid_leg`). Every leg answers $0. Order: (1) the host's own llama.cpp server, declared as the bare `llamacpp` alias, which resolves to a managed or detected llama-server on the machine running the gateway and is 'unavailable' where none is running; (2) the free provider legs below.",
+ "_local_ceiling": "Measured 2026-12-25 on the box (N100, 4 cores, Qwen2.5-1.5B-Instruct Q4_K_M, llama.cpp b13714, 4 threads): a 129-token title prompt answers in 2.0s (68 tok/s prefill, 21 tok/s decode); a 3.1k-token summarise prompt takes 61s; a 12.5k-token one takes 7m23s. Compression payloads in this fleet run 127-667 KB (30k-170k tokens), i.e. hours locally. So local is wired for title_generation ONLY, and every other slot stays on the free hosted legs.",
+ "_no_paid_leg": "The chain carries no paid leg, deliberately, and as of 2026-12-26 neither does anything else in the fleet. The native DeepSeek account sits at -$0.02 and OpenRouter holds $2.50, so a paid leg anywhere is a silent-spend path with no headroom. `fleet-check --only rail` refuses a provider named twice in one chain, so the free OpenRouter leg is the only OpenRouter leg. A free leg that fails is visible in the log and costs a title or a compaction, never money. `bin/model-rail` now enforces the free-only rule against free-rail.json rather than pinning one id.",
  "rail": {
-  "provider": "openrouter",
-  "model": "deepseek/deepseek-v4.1-flash"
+  "provider": "gemini",
+  "model": "gemini-3.1-flash-lite"
  },
  "exceptions": {
+  "title_generation": {
+   "provider": "llamacpp",
+   "model": "qwen2.5-1.5b-instruct",
+   "_why": "The one slot the always-on box can serve itself: 2.0s for a title prompt (measured above). A bare `llamacpp` provider resolves to that host's own llama-server and reads as unavailable where none runs, so the Mac (no local model loaded) falls through to the free legs with no per-machine declaration. The most frequent idle call therefore leaves the cloud entirely on the machine that is always on."
+  },
+  "approval": {
+   "provider": "openrouter",
+   "model": "nvidia/nemotron-3.5-lightning:free",
+   "_why": "Was the one deliberately paid slot until 2026-12-26, on the argument that a wrong APPROVE executes a shell command. The paid leg is now unreachable (no funds), so leaving it there would mean every gated command burns a failed call before falling through. Moved to the fleet's free primary. The safety argument still stands and is a live risk: a weaker model may APPROVE what the stronger one would have ESCALATED, so an ESCALATE verdict is the safe default and a free leg that answers APPROVE on something unusual deserves a second look."
+  },
   "background_review": {
    "provider": "nous",
    "model": "upstage/solar-mini-4-5:free",
-   "_why": "Chris's call, 2026-12-21 (W112). background_review and compression are 15.1% of the fleet's estimated spend and both are plain text-in/text-out work with no tool use, so they run on the free leg. Edit this file and run `rail-apply --apply` to reverse."
-  },
-  "compression": {
-   "provider": "nous",
-   "model": "upstage/solar-mini-4-5:free",
-   "_why": "Chris's call, 2026-12-21 (W112), same reasoning as background_review. Watch summary quality: compression output feeds session memory."
-  },
-  "title_generation": {
-   "provider": "nous",
-   "model": "upstage/solar-mini-4-5:free",
-   "_why": "Mechanical, no quality risk, and it keeps the free-leg path exercised."
+   "_why": "Chris's call, 2026-12-21 (W112), unchanged: plain text-in/text-out work with no tool use. The slot is disabled in config (enabled: false), so it only matters if it is turned back on."
   }
  },
  "fallback_chain": [
   {
    "provider": "nous",
    "model": "upstage/solar-mini-4-5:free"
-  },
-  {
-   "provider": "gemini",
-   "model": "gemini-3.1-flash-lite"
   },
   {
    "provider": "nvidia",
@@ -47,10 +46,10 @@
  ],
  "fallback_legs": [
   "nous",
-  "gemini",
   "nvidia",
   "openrouter",
   "groq"
  ],
- "_fallback_legs_what": "Providers an auxiliary slot's fallback_chain may use: the five free fallback providers of the 2026-12-20 five-deep chain, in leg order. The 2026-12-17 one-model rule restricted this to OpenRouter alone; that left the fleet with no leg the primary's provider could not take down with it. A leg outside this set is drift even when the slot's primary provider/model is right."
+ "_fallback_legs_what": "Providers an auxiliary slot's fallback_chain may use, in leg order, and each may appear once. All four are free; the paid primary is deliberately absent (see `_no_paid_leg`). `gemini` is no longer listed here because it is the rail's primary now. Reachability measured 2026-12-25 with a one-line chat probe: from the Mac every leg answers (nous 1.34s, gemini 0.61s, nvidia 0.41s, openrouter:free 1.35s, groq 0.51s); from the box only gemini and openrouter authenticate, because its .env has no NOUS/NVIDIA/GROQ keys, so nous, nvidia and groq are skipped there and the box's free path is gemini -> openrouter:free. A leg that cannot authenticate on a machine is skipped, never retried.",
+ "_chain_what": "The chain is what runs when the slot's primary fails, in order. nous first (it authenticates only on the Mac's default profile), then nvidia, then the OpenRouter :free leg (the one free leg that works on both machines and the only one that survives a dry OpenRouter balance), then groq last: its free tier caps at 8000 tokens/min and these payloads reach hundreds of KB, so it will 413 on the big ones rather than serve them."
 }

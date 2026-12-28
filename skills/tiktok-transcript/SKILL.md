@@ -92,6 +92,11 @@ for the same video were compared and agree on content.
   once before relying on the fallback. Disk is tight on this Mac, so the script deletes
   all media after each video and keeps only the transcript. Use `--keep` only when
   debugging.
+- Run this from the `terminal` tool, never from `execute_code`: the kernel's `PATH`
+  lacks `~/.local/bin`, so `yt-dlp` looks missing and the run dies with "yt-dlp is
+  missing" even though it is installed.
+- Check `~/Transcripts/` for the source URL first. The same link asked twice writes a
+  second file, so remove the duplicate you just made instead of leaving two copies.
 
 ## Errors you will see
 

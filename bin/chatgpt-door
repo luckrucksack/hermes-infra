@@ -134,13 +134,20 @@ def blocks_of(conv):
             roots.append(nid)
     order, seen = [], set()
 
-    def walk(nid):
-        if nid in seen:
-            return
-        seen.add(nid)
-        order.append(nid)
-        for kid in children.get(nid, []):
-            walk(kid)
+    def walk(start):
+        # Iterative on purpose: a long conversation is a parent chain as deep
+        # as its message count, and recursion blew Python's limit at ~1000
+        # nodes (RecursionError, a traceback instead of the documented exit 4).
+        stack = [start]
+        while stack:
+            nid = stack.pop()
+            if nid in seen:
+                continue
+            seen.add(nid)
+            order.append(nid)
+            kids = children.get(nid)
+            if kids:
+                stack.extend(reversed(kids))
 
     for nid in sorted(roots):
         walk(nid)

@@ -41,6 +41,10 @@ set +a
 # the deadline: 25 * (6-1) = 125s held back, leaving leg 1 a 100s cap inside the 225s chain
 # deadline (gateway TDAI_LLM_TIMEOUT_MS is 240s). At the old RESERVE=60 a 6-leg chain held
 # back 300s > the deadline and the loop broke before trying any provider.
-export LLM_ROUTER_CHAIN="openrouter:deepseek/deepseek-v4.1-flash,nous:upstage/solar-mini-4-5:free,gemini:gemini-3.1-flash-lite,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b,openrouter:nvidia/nemotron-3.5-lightning:free,groq:openai/gpt-oss-120b"
+# 2026-12-27 (user instruction): "i just wANT DEEPSEEK 4.1 in all off them."
+# OpenRouter balance verified at ~$22.06 ($170 credits / $147.94 used). Put
+# openrouter:deepseek/deepseek-v4.1-flash as leg 1; keep the 5 free legs from
+# different providers behind it so memory extraction still survives a blip.
+export LLM_ROUTER_CHAIN="openrouter:deepseek/deepseek-v4.1-flash,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b,nous:upstage/solar-mini-4-5:free,gemini:gemini-3.1-flash-lite,openrouter:nvidia/nemotron-3.5-lightning:free,groq:openai/gpt-oss-120b"
 export LLM_ROUTER_RESERVE=25
 exec "$HOME/.hermes/hermes-agent/venv/bin/python3" "$HOME/.hermes/scripts/llm-router.py"

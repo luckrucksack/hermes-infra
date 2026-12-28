@@ -102,11 +102,23 @@ KEEP = {
     # The clone entry point: written by hand, run on a fresh box, never produced
     # by a mirror run. Without this line `--prune` deletes it.
     "provision.sh",
+    # The inventory of third-party skills and where each came from. Written by
+    # hand from reading them; no live source to copy.
+    "THIRD-PARTY-SKILLS.md",
+    # Hand maintained, no live counterpart: the register of skills this fleet
+    # declares, and the paths recovery skips.
+    "config/skills-register.json",
+    "config/recovery-excludes.txt",
 }
 # Directories written by hand that a mirror run never produces. A tracked file
 # missing from the manifest is normally an orphan from an older copy strategy,
 # which is what --prune is for; these are not orphans and must survive it.
-KEEP_PREFIX = ("docs/", "install/")
+# cron/ holds cron *definitions* (declarations), not runtime state, which is why
+# it stays while <profile>_cron/ dumps from the flattened era do not.
+KEEP_PREFIX = (
+    "docs/", "install/", "cron/", "conduit/", "tv/", "patches/", "plugins/",
+    "profiles/",
+)
 
 # Text is normalised on the way in: trailing whitespace stripped, line endings
 # unified to LF, exactly one final newline. Without this the repo slowly fills

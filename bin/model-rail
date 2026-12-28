@@ -1,26 +1,29 @@
 #!/usr/bin/env python3
-"""model-rail — prove the fleet runs exactly one DeepSeek model id.
+"""model-rail — prove no configured model slot can bill.
 
-The fleet once drifted onto a dated snapshot (`...-flash-1017`) in every config
-and in the declared rail at the same time, so `fleet-check` stayed green while
-the wrong model served every turn: a declaration that agrees with the drift
-cannot catch the drift. This check holds the pin itself.
+Until 2026-12-26 the invariant was "exactly one pinned DeepSeek id everywhere"
+and this check held that pin. A pin check cannot see a paid slot added beside
+the pin, and on 2026-12-26 Chris moved the fleet to a free-only rail that
+rotates across several free providers on purpose, so the check now asks the
+money question instead: for every model-bearing slot in every live config, is
+the (provider, model) pair on the free allowlist in `free-rail.json`?
 
-Exit 0 = one id, everywhere. Exit 1 = a finding, printed with its file and key.
-Exit 2 = could not look (a config failed to parse, or no rail found).
+A slot whose provider is not on the allowlist is a finding even when the model
+looks free, because an unknown provider is an unknown bill.
+
+Exit 0 = every slot is free. Exit 1 = a slot that can bill, with its file and
+key. Exit 2 = could not look (a config failed to parse, or no rail found).
 """
 from __future__ import annotations
 
 import glob
+import json
 import os
-import re
 import sys
 
-CANON = "deepseek/deepseek-v4.1-flash"
 HOME = os.path.expanduser("~")
 HERMES = os.path.join(HOME, ".hermes")
-DATED = re.compile(r"^deepseek/(?!%s$).*deepseek.*-\d{4}$" % re.escape(CANON.split("/")[-1]))
-DEESEEKISH = re.compile(r"deepseek", re.I)
+RAIL_PATH = os.path.join(HERMES, "free-rail.json")
 
 
 def load_yaml(path):
@@ -37,59 +40,92 @@ def load_yaml(path):
         sys.exit(2)
 
 
-MODEL_KEYS = {"model", "main", "default", "fallbacks", "primary", "secondary",
-              "aux_model", "small", "large", "fast", "slow", "embedding",
-              "summarizer", "compressor", "vision", "stt", "tts"}
+def load_rail():
+    try:
+        with open(RAIL_PATH, encoding="utf-8") as fh:
+            return json.load(fh)
+    except Exception as exc:  # noqa: BLE001
+        print(f"model-rail: cannot check, {RAIL_PATH} does not parse: {exc}", file=sys.stderr)
+        sys.exit(2)
 
 
-def walk_models(node, path="", last_key=""):
-    """Yield (key_path, value) only for strings that sit under a model-bearing key."""
+def judge(rail, provider, model):
+    """Reason this (provider, model) pair can bill, or None when it is free."""
+    if model in rail["paid_ids"]:
+        return f"'{model}' is a known paid id"
+    rule = rail["free_providers"].get(provider)
+    if rule is None:
+        return f"provider '{provider}' is not on the free allowlist (unknown bill)"
+    if rule.get("kind") == "free-ids-only" and not model.endswith(":free"):
+        return f"'{model}' on provider '{provider}' is not a ':free' id"
+    return None
+
+
+def slots(node, path=""):
+    """Yield (key_path, provider, model) for every model-bearing dict."""
     if isinstance(node, dict):
+        prov, mod = node.get("provider"), node.get("model")
+        # The main chat slot names its model `default` (model.default beside
+        # model.provider), so a `model`-only lookup never saw the one slot that
+        # actually bills the account. Fall back to `default` before judging.
+        if not (isinstance(mod, str) and mod):
+            mod = node.get("default")
+        if isinstance(prov, str) and prov and isinstance(mod, str) and mod:
+            yield path, prov, mod
         for k, v in node.items():
-            yield from walk_models(v, f"{path}.{k}" if path else str(k), str(k))
+            yield from slots(v, f"{path}.{k}" if path else str(k))
     elif isinstance(node, list):
         for i, v in enumerate(node):
-            yield from walk_models(v, f"{path}[{i}]", last_key)
-    elif isinstance(node, str) and DEESEEKISH.search(node):
-        key_hits = last_key in MODEL_KEYS or last_key.endswith("_model")
-        if key_hits and "/" in node:
-            yield path, node
+            yield from slots(v, f"{path}[{i}]")
 
 
 def main() -> int:
+    rail = load_rail()
     findings = []
     seen = 0
 
-    rail = os.path.join(HERMES, "fleet.yaml")
-    if not os.path.exists(rail):
-        print("model-rail: cannot check, no fleet.yaml", file=sys.stderr)
-        return 2
-
-    targets = [rail]
-    targets += [os.path.join(HERMES, "config.yaml")]
+    targets = [os.path.join(HERMES, "config.yaml")]
     targets += sorted(glob.glob(os.path.join(HERMES, "profiles", "*", "config.yaml")))
     targets += sorted(glob.glob(os.path.join(HERMES, "profiles", "*", "profile.yaml")))
 
     for path in targets:
         if not os.path.exists(path):
             continue
-        data = load_yaml(path)
-        for key, value in walk_models(data):
+        for key, prov, mod in slots(load_yaml(path)):
             seen += 1
-            if value != CANON:
-                findings.append((path, key, value))
+            why = judge(rail, prov, mod)
+            if why:
+                findings.append((path, key, prov, mod, why))
+
+    # A cron job's bare `model` carries no provider, so judge it against the
+    # declared free ids and the paid list instead of a pair.
+    jobs_path = os.path.join(HERMES, "cron", "jobs.json")
+    if os.path.exists(jobs_path):
+        data = load_yaml(jobs_path) or {}
+        jobs = data.get("jobs", []) if isinstance(data, dict) else data
+        for i, job in enumerate(jobs if isinstance(jobs, list) else []):
+            if not isinstance(job, dict):
+                continue
+            value = job.get("model")
+            if isinstance(value, str) and value:
+                seen += 1
+                if value in rail["paid_ids"]:
+                    findings.append((jobs_path, f"jobs[{i}].model (job {job.get('id','?')})",
+                                     "-", value, "known paid id"))
+                elif value not in rail["free_ids"]:
+                    findings.append((jobs_path, f"jobs[{i}].model (job {job.get('id','?')})",
+                                     "-", value, "not a declared free id"))
 
     rel = lambda p: p.replace(HOME, "~")  # noqa: E731
     if findings:
-        print(f"model-rail: {len(findings)} off-pin model id(s) — the pin is {CANON}")
-        for path, key, value in findings:
-            print(f"  {rel(path)}: {key} = {value}")
-        print("Fix the rail first (aux-rail-policy.json for aux slots, each profile's "
-              "config.yaml for the main model), then the live configs, or the next sync "
-              "re-applies it.")
+        print(f"model-rail: {len(findings)} slot(s) that can bill")
+        for path, key, prov, mod, why in findings:
+            print(f"  {rel(path)}: {key} = {prov}/{mod} — {why}")
+        print("Fix the declaration first (free-rail.json), then the live configs, "
+              "or the next rail-apply re-applies the old one.")
         return 1
 
-    print(f"model-rail: pin holds — {seen} model id(s) across {len(targets)} file(s), all {CANON}")
+    print(f"model-rail: free holds — {seen} model slot(s) across {len(targets)} config(s), none can bill")
     return 0
 
 

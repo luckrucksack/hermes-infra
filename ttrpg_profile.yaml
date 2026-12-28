@@ -1,9 +1,0 @@
-description: 'AI Dungeon Master — runs the TTRPG campaign: Foundry VTT bridge (:30000),
-  campaign repo ~/ttrpg_gm, isolated TencentDB memory store (:8421).'
-description_auto: false
-ui_meta:
-  hermes-bots:
-    created: 1782887754100
-    title: AI Game Master
-_ui_meta_revisions:
-  hermes-bots: 1

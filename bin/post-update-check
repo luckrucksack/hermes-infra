@@ -333,7 +333,25 @@ sect "5b. Web extraction end to end (plugin lives outside the checkout)"
 # module path changed with it. Being *discovered* by the plugin manager is not the same
 # as importing cleanly from the flat path and answering a real request — so this loads
 # it in a fresh interpreter, calls the real register() contract, and extracts a live page.
-TR=$(env -u PYTHONPATH "$H/hermes-agent/venv/bin/python" - "$H" <<'PYEOF'
+#
+# The interpreter is part of the check. The live tool runs under the agent's own runtime
+# (~/.hermes/tools/python-3.1*/bin/python3); the checkout venv is a *second* runtime with
+# its own site-packages. Checking only the venv read green on 2026-12-25 while web_extract
+# was dead, because trafilatura was missing from the agent runtime. Both are named now, and
+# the end-to-end extract runs on the agent runtime.
+LIVE_PY=$(ls -d "$H"/tools/python-3.1*/bin/python3 2>/dev/null | head -1)
+[ -x "$LIVE_PY" ] || LIVE_PY="$H/hermes-agent/venv/bin/python"
+FIRST=1
+for PY in "$LIVE_PY" "$H/hermes-agent/venv/bin/python"; do
+  [ -x "$PY" ] || continue
+  V=$(env -u PYTHONPATH "$PY" -c 'import trafilatura;print(trafilatura.__version__)' 2>/dev/null | tail -1)
+  if [ -z "$V" ]; then
+    if [ "$FIRST" = 1 ]; then bad "trafilatura missing from the agent runtime ($PY) — web_extract is dead; run: $PY -m pip install trafilatura"
+    else warn "trafilatura missing from the checkout venv ($PY)"; fi
+  else ok "trafilatura $V in $PY"; fi
+  FIRST=0
+done
+TR=$(env -u PYTHONPATH "$LIVE_PY" - "$H" <<'PYEOF'
 import importlib.util, sys, traceback
 H = sys.argv[1]
 sys.path.insert(0, f"{H}/hermes-agent")

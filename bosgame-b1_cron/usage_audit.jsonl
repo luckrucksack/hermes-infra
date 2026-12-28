@@ -1,1 +1,0 @@
-{"ts": "2026-12-23T22:01:00.349Z", "job_id": "515e356811a7", "fire_id": "45533bea3a7d47dd9ab12d99cf97bd9b", "prompt_tokens": 25811, "completion_tokens": 489, "total_tokens": 26300, "response_silent": false, "deliver_target": "all", "model": "deepseek/deepseek-v4.1-flash", "duration_ms": 7634, "error": null}

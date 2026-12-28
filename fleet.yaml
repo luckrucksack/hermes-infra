@@ -25,7 +25,9 @@ version: 2
 aux_rail:
   # The declared rail lives in the policy file: one provider/model every aux slot must
   # match, plus named exceptions. fleet-check diffs each profile's live slots against it.
-  policy: /Users/chriscoon/.hermes/aux-rail-policy.json
+  # `~/` rather than an absolute path: the same declaration ships to the Mac and the box,
+  # where the home directory differs and an absolute path reads as a missing policy.
+  policy: ~/.hermes/aux-rail-policy.json
 
 # Jobs retired on purpose. A retired label that comes back is a finding, because
 # something — a plist, a launchctl bootout, an update — put it back.
