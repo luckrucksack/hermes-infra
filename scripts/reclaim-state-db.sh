@@ -54,5 +54,13 @@ echo "dashboard http: $(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http
 echo "df after:  $(free_gib)"
 echo "== reclaim end $(date '+%F %T %Z') =="
 if [ -z "$(health)" ]; then
-  osascript -e 'display notification "state.db reclaim finished but the gateway is not answering" with title "Hermes reclaim: gateway down"'
+  # Headless-first: the macOS notification this used to post needs a logged-in
+  # GUI session, which is the one thing a screenless host does not have. notify
+  # reaches him through Discord (no window needed) and only falls back to the
+  # banner when display.mac_notifications is on.
+  if [ -f "$H/.hermes/scripts/notify.sh" ]; then
+    # shellcheck source=/dev/null
+    . "$H/.hermes/scripts/notify.sh"
+    notify "Hermes reclaim: gateway down" "state.db reclaim finished but the gateway is not answering"
+  fi
 fi
