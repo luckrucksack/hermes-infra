@@ -8,7 +8,7 @@
 > database. Not the design of the system (an architecture document) and not the
 > record of why a choice was made (an ADR, architecture decision record): the live
 > inventory of what exists, where it runs, what version it is, and who updates it.
-> Generated 2026-12-28 23:49 PST on Chriss-MacBook-Air.
+> Generated 2026-12-29 00:11 PST on Chriss-MacBook-Air.
 > Every fact below was read from the running machine, not from memory.
 > Hand-maintained content is limited to what a probe cannot know: each bot's
 > purpose and the machine it belongs to (both declared in `fleet.yaml`), and
@@ -19,7 +19,7 @@
 - macOS 27.0.1 on arm64, host `Chriss-MacBook-Air`, user `chriscoon`
 - Hermes Agent **v1.1.1 (2026.9.24)** · stable · local `4f19896848cf`
 - Install: `/Users/chriscoon/.hermes/hermes-agent` (git)
-- Disk: 66Gi used of 108Gi, 11Gi available (86%) — read 23:49 PST; free space moves on its own (purgeable), so this is a reading, not a budget
+- Disk: 66Gi used of 108Gi, 11Gi available (86%) — read 00:11 PST; free space moves on its own (purgeable), so this is a reading, not a budget
 - **5 bot profiles** (see the roster below)
 
 ## Peer host
@@ -30,7 +30,7 @@ hostname reads `hermina`. This document is generated on one of the two, and the
 section below describes the other; the peer's own live inventory is the
 `ARCHITECTURE.md` in its own `~/.hermes`.
 
-- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 4 days, 7 hours, 2 minutes
+- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 4 days, 7 hours, 24 minutes
 - Disk: 21G of 468G, 423G free (5% used)
 - Hermes: Hermes Agent v1.1.1 (2026.9.24) · stable · local 4f19896848cf
 - Gateway `:8642` **up** · DNS `:53` **up** · 100.93.246.24   hermina             luckyrucksack@  linux  -
@@ -49,7 +49,7 @@ to in its own `config.yaml`, and `inherited` means it uses the root profile's mo
 Root profile and the main chat surface. Owns the shared services (gateway, webui, dashboard, memory store, LLM router, camofox, searxng) and the fleet-wide cron roster.
 
 - Machine: `both`
-- Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
+- Model: `deepseek/deepseek-v4.1-flash-1214` via `openrouter`
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 114 · .env keys: 54 · SOUL.md: yes
@@ -60,7 +60,7 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 General-purpose bot, named for hermina's hardware. A second copy exists on the Mac today and its placement is under review, so this row reads box until that is decided.
 
 - Machine: `box`
-- Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
+- Model: `deepseek/deepseek-v4.1-flash-1214` via `openrouter`
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 113 · .env keys: 40 · SOUL.md: yes
@@ -71,7 +71,7 @@ General-purpose bot, named for hermina's hardware. A second copy exists on the M
 Eberron campaign GM, a sealed world of its own, entered from the phone.
 
 - Machine: `mac`
-- Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
+- Model: `deepseek/deepseek-v4.1-flash-1214` via `openrouter`
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 121 · .env keys: 41 · SOUL.md: yes
@@ -82,7 +82,7 @@ Eberron campaign GM, a sealed world of its own, entered from the phone.
 Delta Green GM, the live play bot for the Extremophilia campaign. Fidelity first, Foundry as table, owner directives.
 
 - Machine: `mac`
-- Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
+- Model: `deepseek/deepseek-v4.1-flash-1214` via `openrouter`
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 118 · .env keys: 46 · SOUL.md: yes
@@ -93,12 +93,12 @@ Delta Green GM, the live play bot for the Extremophilia campaign. Fidelity first
 AI Game Master for the TTRPG campaign. Foundry VTT bridge on :30000, campaign repo ~/ttrpg_gm, isolated memory store.
 
 - Machine: `mac`
-- Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
+- Model: `deepseek/deepseek-v4.1-flash-1214` via `openrouter`
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 67 · .env keys: 38 · SOUL.md: yes
 - Session store: 158M
-- Plugins on: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
+- Plugins on: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `session-handoff`, `web-trafilatura`, `weixin`
 
 ## Services
 
@@ -139,9 +139,9 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `ai.hermes.inline-comments` — running (pid 8785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `ai.hermes.webui` — running (pid 84716)
 - `application.com.nousresearch.hermes.65681826.65683185` — running (pid 47796)
-- `com.hermes.arch-watch` — running (pid 52847)
+- `com.hermes.arch-watch` — loaded, last exit 0
 - `com.hermes.bedit-view` — running (pid 98149)
-- `com.hermes.camofox` — running (pid 42159)
+- `com.hermes.camofox` — running (pid 58337)
 - `com.hermes.daily-digest` — loaded, last exit 0
 - `com.hermes.disk-guard` — loaded, last exit 0
 - `com.hermes.doctrine-gate` — loaded, last exit 0
@@ -150,7 +150,7 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `com.hermes.gh-ci-discover` — loaded, last exit 0
 - `com.hermes.gh-ci-handle` — loaded, last exit 0
 - `com.hermes.gh-ci-watch` — running (pid 98164)
-- `com.hermes.llm-router` — running (pid 24862) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
+- `com.hermes.llm-router` — running (pid 60593) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `com.hermes.memory-dream` — loaded, last exit 0
 - `com.hermes.peer-health` — loaded, last exit 0
 - `com.hermes.searxng` — running (pid 39898)
@@ -236,7 +236,7 @@ Not part of Hermes core: nothing here is restored by an update, so each line is 
 
 - **:8420 embedding-key failover** — LOADED
   - module: `/Users/chriscoon/.hermes/scripts/tencentdb-embed-failover.mjs` · NODE_OPTIONS declared in: `start-tencentdb-gateway.sh`
-  - proof: marker `~/.hermes/run/embed-failover/<pid>.json` for a live gateway pid (gateway pids 26474, 26489, 39208, 39222, 55571, 73298, 73316, 78839, 83139, 83153; markers 26474, 26489, 26490, 39208, 39222, 39223, 73298, 73316, 73317, 83139, 83153, 83154)
+  - proof: marker `~/.hermes/run/embed-failover/<pid>.json` for a live gateway pid (gateway pids 26474, 26489, 55571, 73298, 73316, 78839, 83139, 83153; markers 26474, 26489, 26490, 73298, 73316, 73317, 83139, 83153, 83154)
 - **Auxiliary rail** — 14 aux slots in the default profile on gemini/gemini-3.1-flash-lite (11), llamacpp/qwen2.5-1.5b-instruct (1), nous/upstage/solar-mini-4-5:free (1), openrouter/nvidia/nemotron-3.5-lightning:free (1); google provider plugin: `/Users/chriscoon/.hermes/plugins/google`. The declared rail and any profile that differs: `fleet-check --only rail`
 - **Dashboard chat routing** — `dashboard.sessions: legacy`
 - **Plugins on:** `adaptive-router`, `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `model-providers/antigravity-acp`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`

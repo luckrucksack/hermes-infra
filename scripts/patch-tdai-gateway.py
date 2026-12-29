@@ -8,7 +8,7 @@ import re
 import sys
 
 ROUTER = "http://127.0.0.1:8430/v1"
-MODEL = "deepseek/deepseek-v4.1-flash"   # the one cheap paid leg the router pins
+MODEL = "deepseek/deepseek-v4.1-flash-1214"   # the one cheap paid leg the router pins
 TIMEOUT_MS = "60000"                     # was 240000; router chain deadline is 45s
 
 

@@ -182,18 +182,24 @@ Chris's pair: run it and report what happened before trusting it.
 - Documentation describing the machinery is not evidence that it works on these two
   machines. Exercise it and report what happened.
 
-## Chris's own pair, as last measured (2026-12-25)
+## Chris's own pair, as last measured (2026-12-29)
 
-- The Mac (`Chriss-MacBook-Air`) runs the fleet: all 11 profiles, the only Discord
-  and Telegram tokens, the dashboard, webui, searxng, camofox, the LLM router and
-  Foundry. The box (`hermina`, 192.168.86.181) serves 8 profiles over `api_server`
-  only, plus AdGuard Home, Unbound and the speech-to-text.
-- Half-migrated: the seven non-TTRPG profiles exist on both machines while the plan
-  requires one host per bot. The cutover has not run; the three tabletop bots
-  (`ttrpg`, `eberron-campaign`, `extremophilia-actual-play`) stay on the Mac.
-- No peer is registered in either direction, nothing schedules the corpus mirror,
-  the box was off the tailnet, and the Mac's off-machine backup was five days stale
-  with no state tier.
+- The Mac (`Chriss-MacBook-Air`) runs the root profile plus the three tabletop bots
+  (`ttrpg`, `eberron-campaign`, `extremophilia-actual-play`), and holds the only
+  Discord and Telegram tokens, the dashboard, webui, searxng, camofox, the LLM
+  router and Foundry. It still carries one clone, `bosgame-b1`, whose declared home
+  is the box; that clone is being retired.
+- The box (`hermina`, 192.168.86.181) runs the root profile plus the seven non-TTRPG
+  bots (`ai-study-research-and-tutoring`, `book-editor`, `bosgame-b1`,
+  `daily-briefing`, `machinery`, `music`, `ssdi`) over `api_server`, plus AdGuard
+  Home, Unbound, Tailscale and the speech-to-text, each a systemd user service.
+- Placement is declared, never inferred: `machine:` (`mac`, `box` or `both`) plus a
+  purpose sentence per profile in `fleet.yaml`, printed in the `ARCHITECTURE.md`
+  roster and enforced by `fleet-check`. `clone-check` passes on both machines (Mac
+  5 profiles, box 7). No name exists on both machines except the one clone above;
+  the four non-TTRPG profiles that used to sit on the Mac (`music`, `book-editor`,
+  `daily-briefing`, `ssdi`) were retired and archived on the box on 2026-12-28.
+- No peer is registered in either direction and nothing schedules the corpus mirror.
 - Reports: `~/.hermes/profiles/bosgame-b1/cache/w17-audit.md` (our measured state,
   eight fragilities ranked) and `cache/w16-research.md` (what the outside world
   does, with sources).

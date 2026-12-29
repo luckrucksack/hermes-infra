@@ -8,7 +8,7 @@
 #
 # 2026-12-28 (W21): ONE chooser on both machines. Policy = free legs first, one
 # cheap paid leg last (Chris's fleet rule: local -> free -> paid last). The
-# memory gateway pins deepseek/deepseek-v4.1-flash in its request, so extraction
+# memory gateway pins deepseek/deepseek-v4.1-flash-1214 in its request, so extraction
 # runs the paid leg first and never waits on a free leg; every other caller gets
 # the free-first order.
 #
@@ -23,7 +23,7 @@ set +a
 
 # Free legs first, the one cheap paid leg last. Groq's 8k TPM rejects long memory
 # prompts, so it sits last among the free legs.
-export LLM_ROUTER_CHAIN="nous:upstage/solar-mini-4-5:free,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b,openrouter:nvidia/nemotron-3.5-lightning:free,groq:openai/gpt-oss-120b,openrouter:deepseek/deepseek-v4.1-flash"
+export LLM_ROUTER_CHAIN="nous:upstage/solar-mini-4-5:free,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b,openrouter:nvidia/nemotron-3.5-lightning:free,groq:openai/gpt-oss-120b,openrouter:deepseek/deepseek-v4.1-flash-1214"
 export LLM_ROUTER_TIMEOUT=15     # per attempt: a leg silent this long is dead
 export LLM_ROUTER_DEADLINE=45    # whole chain: never wait a minute for a fallback
 export LLM_ROUTER_RESERVE=5      # held back per later leg, so a stall can't starve them

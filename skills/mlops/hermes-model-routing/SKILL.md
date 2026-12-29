@@ -324,9 +324,9 @@ to retrieval.
 <!-- ROUTING:START (generated from ~/.hermes/config.yaml by gen-architecture.py; do not edit) -->
 ## The rail, as built
 
-Generated from `~/.hermes/config.yaml` (sha256 `2c792402cef2`) by `gen-architecture.py`; a rebuild rewrites this block, so do not edit inside it.
+Generated from `~/.hermes/config.yaml` (sha256 `1684eba00e36`) by `gen-architecture.py`; a rebuild rewrites this block, so do not edit inside it.
 
-- Main: `openrouter` / `deepseek/deepseek-v4.1-flash`
+- Main: `openrouter` / `deepseek/deepseek-v4.1-flash-1214`
 - Aliases: none
 - Main fallback chain (5 legs): `nous` / `upstage/solar-mini-4-5:free` -> `gemini` / `gemini-3.1-flash-lite` -> `nvidia` / `nvidia/nemotron-3.5-lightning-30b-a3b` -> `openrouter` / `nvidia/nemotron-3.5-lightning:free` -> `groq` / `openai/gpt-oss-120b`
 - Auxiliary slots: 14

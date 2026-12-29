@@ -123,7 +123,7 @@ if len(CHAIN) < 2:
 def chain_for(payload):
     """Per-request leg order. A request that names a model present in the chain
     gets that leg FIRST with the rest behind it: the memory gateway pins
-    deepseek/deepseek-v4.1-flash, the one cheap paid leg, so extraction never
+    deepseek/deepseek-v4.1-flash-1214, the one cheap paid leg, so extraction never
     waits on a free leg. Every other caller gets the free-first chain order."""
     want = str(payload.get("model") or "").strip()
     pinned = [e for e in CHAIN if e[1] == want] if want else []

@@ -41,6 +41,11 @@ if [ "$ok" -ne 1 ]; then
   exit 1
 fi
 
+if [ "${RETIRE_VERIFY_ONLY:-0}" = "1" ]; then
+  log "retire: verify-only run, nothing deleted"
+  exit 0
+fi
+
 # ---- 2. delete, with the supported command (rm alone does not stick: the
 # generator re-creates the directory from its own state, and the gateway adds a lock)
 log "retire: deleting the Mac's profile with hermes profile delete -y bosgame-b1"

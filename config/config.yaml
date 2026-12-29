@@ -1,6 +1,6 @@
 model:
   aliases: {}
-  default: deepseek/deepseek-v4.1-flash
+  default: deepseek/deepseek-v4.1-flash-1214
   provider: openrouter
   base_url: ''
 fallback_providers:
@@ -904,6 +904,14 @@ _left_core_installed:
 provider_routing:
   models:
     deepseek/deepseek-v4.1-flash:
+      only:
+        - DeepInfra
+      ignore:
+        - deepinfra/fp8/priority
+        - relace/prime
+        - parasail/fast
+        - crusoe/fp8/fast
+    deepseek/deepseek-v4.1-flash-1214:
       only:
         - DeepInfra
       ignore:
