@@ -8,7 +8,7 @@
 > database. Not the design of the system (an architecture document) and not the
 > record of why a choice was made (an ADR, architecture decision record): the live
 > inventory of what exists, where it runs, what version it is, and who updates it.
-> Generated 2026-12-28 22:29 PST on Chriss-MacBook-Air.
+> Generated 2026-12-28 22:33 PST on Chriss-MacBook-Air.
 > Every fact below was read from the running machine, not from memory.
 > Hand-maintained content is limited to what a probe cannot know: the one-line
 > purpose under each bot, and each component's source/updater line.
@@ -18,7 +18,7 @@
 - macOS 27.0.1 on arm64, host `Chriss-MacBook-Air`, user `chriscoon`
 - Hermes Agent **v1.1.1 (2026.9.24)** · stable · local `4f19896848cf`
 - Install: `/Users/chriscoon/.hermes/hermes-agent` (git)
-- Disk: 67Gi used of 108Gi, 9.9Gi available (88%) — read 22:29 PST; free space moves on its own (purgeable), so this is a reading, not a budget
+- Disk: 66Gi used of 108Gi, 11Gi available (87%) — read 22:33 PST; free space moves on its own (purgeable), so this is a reading, not a budget
 - **9 bot profiles** (see the roster below)
 
 ## Peer host
@@ -26,7 +26,7 @@
 The second machine in the fleet, probed from here over SSH. Its own live
 inventory is the `ARCHITECTURE.md` in its own `~/.hermes`.
 
-- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 4 days, 5 hours, 43 minutes
+- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 4 days, 5 hours, 46 minutes
 - Disk: 21G of 468G, 424G free (5% used)
 - Hermes: Hermes Agent v1.1.1 (2026.9.24) · stable · local 4f19896848cf
 - Gateway `:8642` **up** · DNS `:53` **up** · 100.93.246.24   hermina             luckyrucksack@  linux  -
@@ -52,12 +52,9 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 
 ### `book-editor`
 
-- Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
-- Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
-- Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 108 · .env keys: 40 · SOUL.md: yes
-- Session store: 121M
-- Plugins on: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
+- Model: `inherited` via `inherited`
+- Memory caps: MEMORY ? / USER ? chars
+- Skills: 0 · .env keys: 0 · SOUL.md: yes
 
 ### `bosgame-b1`
 
@@ -71,12 +68,9 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 ### `daily-briefing`
 Calls Chris every morning at 07:00 Pacific with a spoken briefing built from Calendar, agent conversations, Gemini and Messages.
 
-- Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
-- Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
-- Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 98 · .env keys: 42 · SOUL.md: yes
-- Session store: 27M
-- Plugins on: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
+- Model: `inherited` via `inherited`
+- Memory caps: MEMORY ? / USER ? chars
+- Skills: 0 · .env keys: 0 · SOUL.md: yes
 
 ### `eberron-campaign`
 
@@ -100,22 +94,16 @@ Delta Green GM, the live play bot for the Extremophilia campaign. Fidelity first
 ### `music`
 DJ set maker and mashup products (~/workspace/dj-set-maker) plus the YouTube Music bridge. Apple Music is permanently banned here.
 
-- Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
-- Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
-- Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 113 · .env keys: 40 · SOUL.md: yes
-- Session store: 268M
-- Plugins on: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
+- Model: `inherited` via `inherited`
+- Memory caps: MEMORY ? / USER ? chars
+- Skills: 0 · .env keys: 0 · SOUL.md: yes
 
 ### `ssdi`
 SSDI/SSI advocate: claim and appeal strategy, SSA forms, medical evidence, deadline tracking, hearing prep.
 
-- Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
-- Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
-- Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 35 · .env keys: 33 · SOUL.md: yes
-- Session store: 32M
-- Plugins on: `google`, `hermes-mobile-app-connector`, `qqbot`, `web-trafilatura`, `weixin`
+- Model: `inherited` via `inherited`
+- Memory caps: MEMORY ? / USER ? chars
+- Skills: 0 · .env keys: 0 · SOUL.md: yes
 
 ### `ttrpg`
 AI Game Master for the TTRPG campaign. Foundry VTT bridge on :30000, campaign repo ~/ttrpg_gm, isolated memory store.
@@ -169,11 +157,11 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `ai.hermes.inline-comments` — running (pid 8785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `ai.hermes.webui` — running (pid 84716)
 - `application.com.nousresearch.hermes.65681826.65683185` — running (pid 47796)
-- `com.hermes.arch-watch` — running (pid 35355)
+- `com.hermes.arch-watch` — loaded, last exit 0
 - `com.hermes.bedit-view` — running (pid 98149)
 - `com.hermes.camofox` — running (pid 42159)
 - `com.hermes.daily-digest` — loaded, last exit 0
-- `com.hermes.disk-guard` — running (pid 34543)
+- `com.hermes.disk-guard` — loaded, last exit 0
 - `com.hermes.doctrine-gate` — loaded, last exit 0
 - `com.hermes.doctrine-links` — loaded, last exit 0
 - `com.hermes.foundryvtt` — running (pid 36597)
@@ -437,28 +425,16 @@ Helpers in `~/.hermes/bin`:
   - script: `—` · delivers to `all`
   - last run 2026-12-23T14:01 → delivery_failed
 
-### `daily-briefing`
-
-- **Morning voice briefing** — `0 7 * * *`
-  - script: `morning-brief.sh` · delivers to `bot-chat`
-  - last run 2026-12-28T07:00 → ok
-
-### `music`
-
-- **Memory store — embedding key + vector coverage** — `0 8 * * 1` (script only, no LLM)
-  - script: `gemini_drift.py` · delivers to `bot-chat:music`
-  - last run 2026-12-28T08:00 → ok
-
 ## Skills and plugins
 
 - Root skills: 114
-- `book-editor`: 108
+- `book-editor`: 0
 - `bosgame-b1`: 113
-- `daily-briefing`: 98
+- `daily-briefing`: 0
 - `eberron-campaign`: 121
 - `extremophilia-actual-play`: 118
-- `music`: 113
-- `ssdi`: 35
+- `music`: 0
+- `ssdi`: 0
 - `ttrpg`: 67
 - Plugin directories: `adaptive-router`, `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `memory_tencentdb`, `model-providers`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`
 - Desktop clients: Conduit 1.2.0
@@ -481,3 +457,14 @@ Helpers in `~/.hermes/bin`:
   follows its record.
 - If a probe fails, that line reads `unavailable` and the run still succeeds — the
   gap stays visible instead of silently freezing old values in place.
+
+## Probes that could not read
+
+A value below reads `unknown`, or is missing, for the reason given here — which is
+not the same as the thing being absent. A probe that could not look has not found
+nothing.
+
+- env keys in /Users/chriscoon/.hermes/profiles/book-editor/.env — FileNotFoundError: [Errno 2] No such file or directory: '/Users/chriscoon/.hermes/profiles/book-editor/.env'
+- env keys in /Users/chriscoon/.hermes/profiles/daily-briefing/.env — FileNotFoundError: [Errno 2] No such file or directory: '/Users/chriscoon/.hermes/profiles/daily-briefing/.env'
+- env keys in /Users/chriscoon/.hermes/profiles/music/.env — FileNotFoundError: [Errno 2] No such file or directory: '/Users/chriscoon/.hermes/profiles/music/.env'
+- env keys in /Users/chriscoon/.hermes/profiles/ssdi/.env — FileNotFoundError: [Errno 2] No such file or directory: '/Users/chriscoon/.hermes/profiles/ssdi/.env'
