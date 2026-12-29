@@ -219,10 +219,13 @@ rm -rf ~/.Trash/*
 ```
 
 `com.*.code_sign_clone` is a macOS artifact written whenever *any* browser or signed app updates.
-The glob catches whatever is installed this year, no names required. **Deleting it returns almost
-nothing**: measured 2026-12-15, 46 clones read as 67 GB by `du` and removing them freed 0.55 MiB
-per clone, because the blocks are APFS clones shared with the running app. Remove them for
-tidiness, never for the number, and leave alone the clone the running app holds open.
+The glob catches whatever is installed this year, no names required. **Never quote the `du`
+figure and never assume the reclaim.** Measured 2026-12-15: 46 clones of the *running* Chrome read
+as 67 GB by `du`, and removing them freed 0.55 MiB per clone. Measured 2026-12-28: nine orphans
+whose signing session was long over read as 14.7 GB, and deleting all nine returned **1.47 GiB**
+by `df`, about 165 MB each. What it returns depends on whether the bundle the clone was made from
+is still installed, so take the `df` pair and report what it says. Leave alone the clone the
+running app holds open.
 
 Class B, package and build caches. Discover, then delete anything over ~100 MB.
 

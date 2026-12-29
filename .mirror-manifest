@@ -2,6 +2,7 @@ ARCHITECTURE.md
 SOUL.md
 aux-rail-policy.json
 bin/agy-run
+bin/antigravity-acp-login
 bin/apply-local-patches
 bin/ask
 bin/canary
@@ -408,6 +409,7 @@ skills/devops/hermes-maintenance/references/inbox-pipeline-retired.md
 skills/devops/hermes-maintenance/references/kanban-task-board.md
 skills/devops/hermes-maintenance/references/launchd-exit-78-and-searxng.md
 skills/devops/hermes-maintenance/references/local-patch-series.md
+skills/devops/hermes-maintenance/references/macos-screenless-fleet.md
 skills/devops/hermes-maintenance/references/macos-tcc-and-icloud-disk.md
 skills/devops/hermes-maintenance/references/models-and-providers.md
 skills/devops/hermes-maintenance/references/patching-running-gateway.md

@@ -477,6 +477,11 @@ and ttrpg-events are protected and never shed.
   `references/context-cost-and-compression.md`.
 - Full Disk Access / iCloud home: a stale long-running process defeats a fresh grant; a dataless
   file reads as empty bytes (`brctl download <path>`). `references/macos-tcc-and-icloud-disk.md`.
+- **A Mac is not screenless because nothing is displayed.** Every Hermes job is a LaunchAgent
+  (`LimitLoadToSessionType` defaults to `Aqua`), so it needs a GUI login session; FileVault On plus
+  no auto-login parks the whole fleet at the pre-boot unlock after a reboot until someone types the
+  password. What still needs a screen, its headless neighbour, the Linux peer's linger setting, and
+  the launchctl+control FDA proof: `references/macos-screenless-fleet.md`.
 - The clipboard is unreadable from inside the agent: never retry it, never paste via synthetic
   keys; install the secret with `~/.hermes/bin/key-form <VAR> --bind <tailnet-ip> --port 8899` and have
   the user paste into the page. `references/clipboard-and-secret-install.md`.

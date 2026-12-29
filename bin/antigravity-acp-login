@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Sign the Antigravity ACP provider into its own Google home.
+#
+# Replaces the plugin's own login.py on this install. login.py byte-verifies
+# Google's installer-managed CLI under ~/.local/opt/antigravity-acp and refuses
+# any other runtime; this install drives the `agy` already on PATH instead (the
+# plugin's launch_config.json pins it), so login.py would refuse here. The
+# credential lands in the provider's isolated home, which is why the IDE's and
+# the CLI's own Google login are untouched.
+#
+# It waits on stdin for the authorization code, so run it in a terminal. To
+# drive it from a script, keep it alive in a pty:
+#   screen -dmS agylogin ~/.hermes/bin/antigravity-acp-login > /tmp/agylogin.txt 2>&1
+# then feed the code with:
+#   screen -S agylogin -X stuff 'THE_CODE\n'
+set -euo pipefail
+
+HOME_DIR="${HERMES_ANTIGRAVITY_ACP_ISOLATED_HOME:-$HOME/.hermes/plugin-data/antigravity-acp/isolated-home}"
+AGY="${HERMES_ANTIGRAVITY_ACP_COMMAND:-}"
+if [ -z "$AGY" ]; then
+  AGY="$(command -v agy || true)"
+  [ -n "$AGY" ] || AGY="$HOME/.local/bin/agy"
+fi
+[ -x "$AGY" ] || { echo "agy not found; set HERMES_ANTIGRAVITY_ACP_COMMAND" >&2; exit 1; }
+[ -d "$HOME_DIR" ] || { echo "isolated home missing: $HOME_DIR" >&2; exit 1; }
+
+exec env -i \
+  PATH="/usr/bin:/bin:/usr/sbin:/sbin" \
+  TERM="${TERM:-xterm}" LANG=en_US.UTF-8 \
+  HOME="$HOME_DIR" \
+  GEMINI_HOME="$HOME_DIR/.gemini" \
+  AGY_CLI_DISABLE_AUTO_UPDATE=true \
+  AGY_ACP_FORCE_FILE_STORAGE=1 \
+  "$AGY" acp --login

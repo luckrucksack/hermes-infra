@@ -28,6 +28,10 @@ reading before and after, one measured delta, and nothing quoted from `du`.
   reporting the volume is nearly full.
 - Before a known-large operation (a major OS upgrade, a full reinstall) even
   when nothing has complained yet.
+- **Before you quote any size to the user.** A `du` total is a lead, not a
+  number to say out loud; take the `df` pair first. Measured 2026-12-28: a 14.7
+  GB `du` reading on Chrome's code-sign clones was reported to him as 14 GB
+  before the pair was taken, and freeing them returned 1.47 GiB.
 
 This is the space playbook only. Removing a whole application, sweeping every
 stray support directory and verifying the removal, is `complete-removal`. The
@@ -219,9 +223,23 @@ Deleting them returned **0.55 MiB per clone**, five clones read as 7.5 GB by
 `du` freed 2.38 MiB. The blocks are APFS clones shared with the running
 `Chrome.app`, so they are counted at every name that holds them and freed only
 when the last one goes. The honest reading is that the directory *accounts for*
-67 GB and deleting it returns almost nothing. Any earlier note that lists it as
-free space is wrong. Only the clone the running Chrome holds open must be left
-alone; the rest are Chrome's own residue and can go.
+67 GB and, with that build still installed, deleting it returned almost nothing.
+Any earlier note that lists it as free space is wrong; so is any note that says
+it is *always* worth nothing (see the next paragraph). Only the clone the
+running Chrome holds open must be left alone; the rest are Chrome's own residue
+and can go.
+
+**How much it returns depends on whether the build is still installed.** The
+clones are copies of one `Google Chrome.app` build, so N of them are N names for
+one block set. While that build is still installed the set has a live holder and
+deleting the clones returns about nothing; once Chrome has updated past it, the
+clones are the last holder and deleting all of them returns that one build's
+blocks. Measured 2026-12-28: nine clones, 14.7 GB by `du`, in a tree with zero
+open handles and nothing touched in eight days, returned **1.47 GiB** as a `df`
+pair (free 6,575,804 → 8,118,968 KB) while the tree went 15 G → 329 M. So the
+size to expect from a sweep is one copy of Chrome, not the sum of the names, and
+it earns a rung only because the residue is dead rather than rebuilt. Report the
+`df` pair, never the `du` total.
 
 **What was actually filling the disk**, from `diskutil apfs list` on a 115.4 GB
 container at 96% used: the Data volume 79.2 GB, the sealed System volume
@@ -298,7 +316,7 @@ The script's header carries them too, so they travel with the code.
 
 ### The gears
 
-- **Every tick:** age-based housekeeping (logs, scratch, `$TMPDIR` residue from killed runs),
+- **Every tick:** age-based housekeeping (logs, scratch, temp residue from killed runs, orphaned browser code-sign clones under `/private/var/folders/*/*/X/`),
 then rung 0, the orphaned-mount check and the deleted-but-open report, because that is the
   space no directory listing shows and no `du` can see.
 - **Below 15 GB** (`DISK_GUARD_THRESHOLD_GB`): the free-to-reclaim rungs only.

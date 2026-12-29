@@ -9,14 +9,27 @@ This is the trap that costs the most, because the number looks authoritative.
 `df` before and after is the only instrument that answers "what did removing
 this free". Two measured cases on this machine:
 
-- Chrome's code-sign clone directory. `/private/var/folders/*/*/X/com.google.Chrome.code_sign_clone`
-  held 46 clones of the same `Google Chrome.app`, each 1.5 GB. `du` read
-  **67 GB**. Deleting one clone returned **0.55 MiB**; deleting five (7.5 GB by
-  `du`) returned **2.38 MiB**. The clones are APFS clonefile copies sharing
-  blocks with the running app, so the bytes are counted at every name that holds
-  them and freed only when the last one goes. The honest statement is that the
-  directory *accounts for* 67 GB and deleting it returns almost nothing. Any
-  note that lists it as free space is wrong.
+- Chrome's code-sign clone directory. Two measurements four weeks apart, and
+  they disagree because the state was different, which is the whole point:
+
+  - 2026-12-15: `/private/var/folders/*/*/X/com.google.Chrome.code_sign_clone`
+    held 46 clones of the same `Google Chrome.app`, each 1.5 GB. `du` read
+    **67 GB**. Deleting one clone returned **0.55 MiB**; deleting five (7.5 GB by
+    `du`) returned **2.38 MiB**. That build was still installed and running, so
+    the clones shared their blocks with it.
+  - 2026-12-28: nine clones accumulated Dec 19 to Dec 27, 1.5-2.2 GB each,
+    **14.7 GB** by `du`. Deleting all nine returned **1.47 GiB** by `df` (free
+    6,575,804 -> 8,118,968 KB), about **165 MB per clone**. Those signing
+    sessions were long over, so the clones were the last holder of their blocks.
+
+  A clone is an APFS clonefile copy of the app bundle: the bytes are counted at
+  every name that holds them and freed only when the last one goes. So the
+  directory *accounts for* a number `du` cannot be trusted for, and removal
+  returns somewhere between almost nothing and a sixth of what `du` claimed.
+  **Which case you are in depends on whether the bundle the clone was made from
+  is still installed, and the `df` pair is the only thing that tells you.**
+  Never quote the `du` figure, and never quote a reclaim from this tree without
+  the pair.
 - **`/System/Volumes/Preboot`.** `du` reads 35 GB; `diskutil apfs list` reports
   **10.8 GB** consumed. The difference is clones and firmlinks.
 - **uv's package cache.** `~/.hermes/cache/uv` measured **0.65 GB** by `du -sk`.

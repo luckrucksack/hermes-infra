@@ -30,12 +30,26 @@ miss the last few turns. Brief it with what matters instead of assuming it knows
 
 ## How the two are connected (and what is impossible)
 
-There is no protocol bridge. Hermes is an MCP **client** and an ACP **server**;
+For **delegation** there is no protocol bridge. Hermes is an MCP **client**;
 `agy` is an MCP **client** and an ACP **server** (`agy acp` is a stdio ACP
-server). Neither can attach to the other. `agy mcp add` lets agy consume MCP
-servers, but Hermes does not serve MCP, so the only working seam is process
-invocation through `~/.hermes/bin/agy-run`. Do not try to build an MCP or ACP
-bridge for this.
+server). `agy mcp add` lets agy consume MCP servers, but Hermes does not serve
+MCP, so the only working seam for handing work over is process invocation
+through `~/.hermes/bin/agy-run`. Do not build an MCP bridge for this.
+
+For **models** there is a supported route instead, and it is not a bridge we
+wrote: the third-party `antigravity-acp-provider` plugin makes Hermes an ACP
+**client** of Google's official `antigravity acp` server, so Antigravity's
+models appear as a Hermes provider (`antigravity-acp`) instead of as a CLI to
+hand work to. Verified 2026-12-28 with plugin 0.13.13 (pin `fd07bd79`) and
+Google's unified CLI 1.6.2: `initialize` answers `Antigravity ACP Server` 1.6.2
+with authMethods `oauth-personal`, `gemini-api-key`, `agent-platform`. It
+deploys a 406 MB copy of Google's CLI to `~/.local/opt/antigravity-acp/1.6.2`
+behind `~/.local/bin/antigravity-acp-cli`, and needs one attended Google
+sign-in into its own home `~/.hermes/plugin-data/antigravity-acp/isolated-home`
+(isolation since issue #182 keeps the child out of the real `~/.gemini`).
+Before that sign-in `session/new` answers `-32000 Authentication required`;
+`HERMES_ANTIGRAVITY_ACP_ISOLATED_HOME=0` opts out of isolation and reuses the
+existing `agy` login instead, at the cost of sharing state with `agy-run`.
 
 Wiring a third-party MCP server into agy fails on agy's side. Measured
 2026-12-22 under agy 1.6.1: with CodeGraph registered, the server answered
@@ -128,6 +142,16 @@ it is still growing; the rest are written once. The directory sits outside
   behaviour and makes the added dirs a real boundary again, at the cost of a prompt
   in interactive use. Until it is set, treat `--add-dir` as a convenience and every
   readable file on the machine as in scope.
+
+- **`hermes plugins install` lands this provider where its own installer
+  refuses it.** The plugin belongs at `plugins/model-providers/antigravity-acp`
+  (directory named after the provider id, not the catalog name), but the catalog
+  installs it flat as `plugins/antigravity-acp-provider`; running the plugin's
+  `scripts/install_acp.py install` then aborts pre-deploy with `provider
+  registered outside canonical path` and `status` reports
+  `provider_registered=missing`. Rename the directory to the canonical one
+  before installing. A running gateway also has to restart before the new
+  provider shows up in the model picker.
 
 ## Brief discipline
 

@@ -60,11 +60,15 @@ expectations, never as a substitute for measuring.
    Delete the accumulated trees with a `df` pair around the removal.
 
 3. **Code-sign clones: `/private/var/folders/*/*/X/com.*.code_sign_clone`.**
-   Read the warning in `measurement-traps.md` first: this directory *accounts
-   for* a great deal of space and **returns almost none of it**. It belongs here
-   for tidiness, not for the number. Leave alone any clone currently held open
-   by the app that owns it (a running Chrome holds exactly one, and the
-   `diskimages`/`securityd` handles are visible in `lsof`).
+   Read the two cases in `measurement-traps.md` first: the directory *accounts
+   for* a number `du` cannot be trusted for, and what removal returns depends on
+   whether the bundle the clone was made from is still installed. Same build
+   still installed: about nothing (0.55 MiB per clone, 2026-12-15). Build gone:
+   about a sixth of the `du` reading (**165 MB per clone**; nine orphans
+   returned **1.47 GiB** by `df`, 2026-12-28). Sweep it either way and quote only
+   the pair. Leave alone any clone currently held open by the app that owns it (a
+   running Chrome holds exactly one, and the `diskimages`/`securityd` handles
+   are visible in `lsof`).
 
 4. **Apps in `/Applications`** (~5 GB class). `du -sh /Applications/* | sort -h`.
    Removing an app means removing its whole stray family, use `complete-removal`

@@ -929,7 +929,7 @@ housekeeping() {
             "$(find "$LOGDIR" -type f -name "*.log" -size +$(( LOG_TRUNCATE_MB * 1024 ))k 2>/dev/null | wc -l | tr -d ' ')" >>"$LOG"
         printf '%s\tDRYRUN\tscratch older than 3d\t%s entries\n' "$(ts)" \
             "$(find "$SCRATCH" -mindepth 1 -maxdepth 1 -Btime +3 -mtime +3 2>/dev/null | wc -l | tr -d ' ')" >>"$LOG"
-        printf '%s\tDRYRUN\t$TMPDIR residue older than 1d\t%s candidates\n' "$(ts)" \
+        printf '%s\tDRYRUN\ttemp residue older than 1d\t%s candidates\n' "$(ts)" \
             "$(tmp_residue_count)" >>"$LOG"
         return 0
     fi
@@ -1008,8 +1008,28 @@ housekeeping() {
 # already uses for its own roots (scripts/run_tests_parallel.py:_sweep_killed_run_roots).
 TMP_RESIDUE_NAMES='hermes_kernel_* hermes-completion-* hermes-snap-*.sh playwright_firefoxdev_profile-*'
 
+# Browser code-signing clones. Chrome and Brave copy their own bundle to
+# <temp root>/X/<bundle id>.code_sign_clone/code_sign_clone.XXXXXX, sign the copy
+# and, on a clean exit, remove it; a browser that is killed, or an update that
+# fails, leaves the copy behind and nothing else looks in that directory. Note
+# the root: on this Mac TMPDIR is .../T/ and the clones land in .../X/, so the
+# $TMPDIR sweep below cannot see them (checked 2026-12-28). Nine accumulated
+# between Dec 19 and Dec 27 without anyone noticing.
+#
+# The size is a trap. Measured 2026-12-28: nine orphans, 1.5-2.2 GB each as `du`
+# reported them, 14.7 GB across the tree — and deleting all nine returned
+# 1.47 GiB measured as a df pair (free 6,575,804 -> 8,118,968 KB), because most
+# of each clone is blocks shared with the installed browser. About 165 MB per
+# clone is the honest number; `du` here is apparent size and the df pair is the
+# only authority.
+#
+# Age gate, same as the rest of this rung: signing takes seconds, so -Btime +1
+# -mtime +1 cannot reach a clone in use, and held_open is the second belt for a
+# browser that holds one open longer.
+CODE_SIGN_CLONE_GLOB='/private/var/folders/*/*/X/*.code_sign_clone'
+
 tmp_residue_find() {
-    local tmp="${TMPDIR:-/tmp}" name base
+    local tmp="${TMPDIR:-/tmp}" name base d
     # pytest's basetemp: the directory itself belongs to the producer, and its
     # children are one per pytest process. Deleting the parent would take live
     # runs with it, so the age gate applies to each child.
@@ -1021,6 +1041,13 @@ tmp_residue_find() {
         find "$tmp" -mindepth 1 -maxdepth 1 -name "$name" -Btime +1 -mtime +1 2>/dev/null
     done
     find "$tmp" -mindepth 1 -maxdepth 1 -name 'hermes-webui-test-server-*.log' -mtime +1 2>/dev/null
+    # Browser code-signing clones (see CODE_SIGN_CLONE_GLOB). One level in: the
+    # *.code_sign_clone directory belongs to the producer and may be live, its
+    # code_sign_clone.* children are one per signing session.
+    for d in $CODE_SIGN_CLONE_GLOB; do
+        [ -d "$d" ] || continue
+        find "$d" -mindepth 1 -maxdepth 1 -name 'code_sign_clone.*' -Btime +1 -mtime +1 2>/dev/null
+    done
 }
 
 tmp_residue_count() { tmp_residue_find | wc -l | tr -d ' '; }
@@ -1041,7 +1068,7 @@ tmp_residue_sweep() {
     if [ "$n" -gt 0 ]; then
         ACTED=1
         FREED_TOTAL=$(( FREED_TOTAL + delta ))
-        printf '%s\t%s\t$TMPDIR residue older than 1d (%s entries)\tdisk free %s -> %s KB\tchange %+d MB\n' \
+        printf '%s\t%s\ttemp residue older than 1d (%s entries)\tdisk free %s -> %s KB\tchange %+d MB\n' \
             "$(ts)" "$( [ "$delta" -gt 0 ] && echo PURGED || echo PURGED-NOGAIN )" \
             "$n" "$before" "$after" "$(( delta / 1024 ))" >>"$LOG"
     fi
