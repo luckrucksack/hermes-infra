@@ -899,6 +899,10 @@ def render(state: dict) -> str:
         a(f"- Hermes: {peer.get('hermes', '?')}")
         a(f"- Gateway `:8642` **{peer.get('gateway', '?')}** · DNS `:53` **{peer.get('dns', '?')}** · {peer.get('tailscale', '?')}")
     a("")
+    a("The fleet shares these provider keys, so the LLM router's free-first chain")
+    a("works from either machine: OpenRouter, Groq, NVIDIA and Nous. Each home keeps")
+    a("its own copy in `~/.hermes/.env`; the value never leaves the machine.")
+    a("")
 
     a("## Bot roster")
     a("")

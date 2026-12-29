@@ -10,15 +10,28 @@
 # doctrine.md plus the profile's BOT.md (scripts/gen-architecture.py), so it is
 # never hand-edited here; the script regenerates it after the sources converge.
 #
-# Usage:  sync-defining.sh [--apply]
-#   no flag : report drift only (exit 1 when drift)
-#   --apply : fast-forward the repo, adopt the repo's defining files into the live
-#             home (each replaced copy saved as <name>.pre-sync), regenerate
-#             SOUL.md/ARCHITECTURE.md, mirror home -> repo, commit and push.
+# ARCHITECTURE.md is generated PER MACHINE (it describes that machine's fleet),
+# so it is never published from here: publishing it would make the two homes
+# fight over one file. Each home regenerates its own.
+#
+# Modes:
+#   (none)   report drift only; exit 1 when drift
+#   --pull   fast-forward the repo, adopt its defining files into the live home
+#            (each replaced copy saved as <name>.pre-sync), regenerate SOUL.md.
+#            The consumer role: never publishes. Use on the box.
+#   --apply  --pull, then mirror home -> repo, commit and push. The publisher
+#            role: use on the Mac, or on whichever home owns a change.
 set -u
 REPO="$HOME/.hermes/hermes-infra"
 LIVE="$HOME/.hermes"
-APPLY=0; [ "${1:-}" = "--apply" ] && APPLY=1
+MODE="${1:-report}"
+case "$MODE" in
+  report|--pull|--apply) ;;
+  *) echo "usage: sync-defining.sh [--pull|--apply]"; exit 2 ;;
+esac
+ADOPT=0; PUBLISH=0
+[ "$MODE" = "--pull" ] && ADOPT=1
+[ "$MODE" = "--apply" ] && ADOPT=1 && PUBLISH=1
 FILES=(SOUL.md doctrine.md fleet-rules.md)
 [ -d "$REPO/.git" ] || { echo "no repo at $REPO"; exit 2; }
 
@@ -34,22 +47,27 @@ for f in "${FILES[@]}"; do
   [ -f "$REPO/$f" ] || continue
   if ! diff -q <(norm "$REPO/$f") <(norm "$LIVE/$f") >/dev/null; then
     drift=1; echo "DRIFT $f"
-    [ "$APPLY" = 1 ] || continue
+    [ "$ADOPT" = 1 ] || continue
     cp -p "$LIVE/$f" "$LIVE/$f.pre-sync" 2>/dev/null
     cp -p "$REPO/$f" "$LIVE/$f"
     echo "  adopted repo copy; live copy saved as $f.pre-sync"
   fi
 done
 
-if [ "$APPLY" = 1 ]; then
+if [ "$ADOPT" = 1 ]; then
   python3 "$HOME/.hermes/scripts/gen-architecture.py" >/dev/null 2>&1 \
     && echo "regenerated SOUL.md/ARCHITECTURE.md" || echo "WARN: generator failed"
+fi
+
+if [ "$PUBLISH" = 1 ]; then
   python3 "$REPO/mirror-to-infra.py" >/dev/null 2>&1 && echo "mirrored home -> repo"
   if ! git diff --quiet || ! git diff --cached --quiet; then
     git add -A
     if git commit -q -m "defining files: sync from $(hostname -s) ($(date -u +%Y-%m-%dT%H:%MZ))"; then
       git push -q origin HEAD 2>/dev/null && echo "published" || echo "WARN: push failed"
     fi
+  else
+    echo "nothing to publish"
   fi
 fi
 exit $drift
