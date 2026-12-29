@@ -6,8 +6,8 @@ WHY THIS EXISTS
     one claimed v0.23.1 / three profiles / 2200-char memory caps while the machine
     was on v0.23.6 with eight profiles and 3000. Every LLM that read it acted on
     wrong facts. So the facts here are PROBED, never typed. The only hand-maintained
-    content is BOT_NOTES below — one sentence per bot saying what it is for, which
-    is the one thing a probe cannot discover.
+    content is ~/.hermes/fleet.yaml — one sentence per bot saying what it is for and
+    which machine it belongs to, which are the things a probe cannot discover.
 
 WHAT IT WRITES
     ~/.hermes/ARCHITECTURE.md                  full doc, canonical
@@ -53,26 +53,38 @@ NOW = datetime.now().astimezone()
 # ---------------------------------------------------------------------------
 # The one hand-maintained section. Purpose, not state — a probe cannot know this.
 # ---------------------------------------------------------------------------
-BOT_NOTES = {
-    "default": "Root profile and the main chat surface. Owns the shared services "
-               "(gateway, webui, dashboard, memory store, LLM router, camofox, searxng) "
-               "and the fleet-wide cron roster.",
-    "daily-briefing": "Calls Chris every morning at 07:00 Pacific with a spoken briefing "
-                      "built from Calendar, agent conversations, Gemini and Messages.",
-    "extremophilia": "Delta Green GM, original campaign. Foundry VTT is the state layer; "
-                     "engine.json is the canonical ledger.",
-    "extremophilia-actual-play": "Delta Green GM, the live play bot for the Extremophilia campaign. "
-                                 "Fidelity first, Foundry as table, owner directives.",
-    "machinery": "Small-engine, hydraulic and wood/farm processing equipment: identify, "
-                 "spec, maintain, repair. Owns the splitter reference material.",
-    "music": "DJ set maker and mashup products (~/workspace/dj-set-maker) plus the "
-             "YouTube Music bridge. Apple Music is permanently banned here.",
-    "research": "Web research and deep dives with source vetting. Cost-first, zero bloat.",
-    "ssdi": "SSDI/SSI advocate: claim and appeal strategy, SSA forms, medical evidence, "
-            "deadline tracking, hearing prep.",
-    "ttrpg": "AI Game Master for the TTRPG campaign. Foundry VTT bridge on :30000, "
-             "campaign repo ~/ttrpg_gm, isolated memory store.",
-}
+# Purposes and placement moved to ~/.hermes/fleet.yaml, the declaration that ships
+# to both homes: a purpose written in two files is a bug, and this one lived in a
+# machine-local script that a reader of the shipped declaration never sees.
+# BOT_NOTES survives only as a fallback for a profile fleet.yaml does not name.
+BOT_NOTES: dict[str, str] = {}
+
+
+def read_fleet(path: Path | None = None) -> dict[str, dict]:
+    """Read `profiles:` out of fleet.yaml: {name: {"machine": ..., "purpose": ...}}.
+
+    Hand-parsed rather than through a YAML import: this module runs from launchd
+    with a thin PATH, and the shape it needs is two scalars per profile. A profile
+    whose scalars cannot be read comes back empty, and fleet-check — not this
+    generator — is where that becomes a finding.
+    """
+    path = path or (Path.home() / ".hermes" / "fleet.yaml")
+    block = section(read_yaml_keys(path), "profiles") or ""
+    out: dict[str, dict] = {}
+    name: str | None = None
+    for line in block.splitlines():
+        m = re.match(r"^  ([A-Za-z0-9][\w.-]*):[ \t]*$", line)
+        if m:
+            name = m.group(1)
+            out[name] = {"machine": "", "purpose": ""}
+            continue
+        if name is None:
+            continue
+        m = re.match(r"^    (machine|purpose):[ \t]*(.*?)[ \t]*$", line)
+        if m:
+            out[name][m.group(1)] = m.group(2).strip().strip("'\"")
+    return out
+
 
 SERVICE_HINTS = {
     8642: "gateway (Discord / API / WebUI connectivity)",
@@ -192,13 +204,20 @@ def read_yaml_keys(path: Path) -> str:
 def section(text: str, key: str) -> str | None:
     """Grab a top-level YAML block's text. Horizontal whitespace only — a bare \\s
     in these patterns eats newlines and captures the next key as a value."""
-    m = re.search(rf"^{re.escape(key)}:[ \t]*\n(.*?)(?=^\S)", text, re.M | re.S)
+    # `\Z` as well as `^\S`: the last top-level block in a file has no following
+    # key to stop at, and a lookahead that can never match fails the whole search.
+    m = re.search(rf"^{re.escape(key)}:[ \t]*\n(.*?)(?=^\S|\Z)", text, re.M | re.S)
     return m.group(1) if m else None
 
 
 def scalar(text: str, key: str) -> str | None:
     m = re.search(rf"^[ \t]*{re.escape(key)}:[ \t]*(\S+)[ \t]*$", text, re.M)
     return m.group(1).strip("'\"") if m else None
+
+
+# Read once, below the parsers it uses: fleet-check imports this module too, and a
+# call above `section` would fail there before anything else ran.
+FLEET_PROFILES = read_fleet()
 
 
 def env_keys(path: Path) -> set[str]:
@@ -309,7 +328,8 @@ def probe_profile(name: str, root: Path) -> dict:
         "skills": len(skill_names(root / "skills")),
         "soul": (root / "SOUL.md").is_file(),
         "db_size": du(db) if db.is_file() else None,
-        "purpose": BOT_NOTES.get(name, ""),
+        "machine": (FLEET_PROFILES.get(name) or {}).get("machine", ""),
+        "purpose": (FLEET_PROFILES.get(name) or {}).get("purpose") or BOT_NOTES.get(name, ""),
     }
 
 
@@ -873,8 +893,9 @@ def render(state: dict) -> str:
     a("> inventory of what exists, where it runs, what version it is, and who updates it.")
     a(f"> Generated {state['generated_at']} on {s['hostname']}.")
     a("> Every fact below was read from the running machine, not from memory.")
-    a("> Hand-maintained content is limited to what a probe cannot know: the one-line")
-    a("> purpose under each bot, and each component's source/updater line.")
+    a("> Hand-maintained content is limited to what a probe cannot know: each bot's")
+    a("> purpose and the machine it belongs to (both declared in `fleet.yaml`), and")
+    a("> each component's source/updater line.")
     a("")
     a("## System")
     a("")
@@ -888,8 +909,11 @@ def render(state: dict) -> str:
     peer = state.get("peer") or {}
     a("## Peer host")
     a("")
-    a("The second machine in the fleet, probed from here over SSH. Its own live")
-    a("inventory is the `ARCHITECTURE.md` in its own `~/.hermes`.")
+    a("The fleet is two machines with fixed names: **Hermes** is the Mac, Chris's client")
+    a("and the TTRPG table; **Hermina** is the box, the always-on primary, whose")
+    a("hostname reads `hermina`. This document is generated on one of the two, and the")
+    a("section below describes the other; the peer's own live inventory is the")
+    a("`ARCHITECTURE.md` in its own `~/.hermes`.")
     a("")
     if not peer.get("reachable"):
         a(f"- `{peer.get('address', '?')}` — **unavailable**: {peer.get('reason', 'no answer')}")
@@ -906,14 +930,16 @@ def render(state: dict) -> str:
 
     a("## Bot roster")
     a("")
-    a("Each row is a profile directory. `model` is what that bot actually resolves to in its")
-    a("own `config.yaml`; `inherited` means it uses the root profile's model.")
+    a("Each row is a profile directory. `Machine` is where that bot belongs, declared in")
+    a("`~/.hermes/fleet.yaml` (`mac`, `box` or `both`); `model` is what it actually resolves")
+    a("to in its own `config.yaml`, and `inherited` means it uses the root profile's model.")
     a("")
     for b in bots:
         a(f"### `{b['name']}`")
         if b["purpose"]:
             a(b["purpose"])
         a("")
+        a(f"- Machine: `{b.get('machine') or '?'}`")
         a(f"- Model: `{b['model']}` via `{b['provider']}`")
         if b.get("fallbacks"):
             a(f"- Fallbacks: {render_fallbacks(b['fallbacks'])}")
@@ -1577,7 +1603,7 @@ def main() -> int:
                 profiles.append(probe_profile(d.name, d))
     # The root profile is a bot too — it just lives at HERMES itself.
     root = probe_profile("default", HERMES)
-    root["purpose"] = BOT_NOTES["default"]
+    root["purpose"] = (FLEET_PROFILES.get("default") or {}).get("purpose") or BOT_NOTES.get("default", "")
     bots = [root] + profiles
 
     state = {

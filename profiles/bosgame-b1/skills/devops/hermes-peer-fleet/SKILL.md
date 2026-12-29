@@ -14,10 +14,25 @@ metadata:
 # Two Hermes homes as one fleet
 
 The settled shape for Chris's machines: **two independent Hermes homes, never one
-shared home, linked as peers**. The box (hermina, always on) is the primary; the Mac
-keeps the tabletop work, Foundry and the game bridge and acts as the fast local
-client. Judge any change against four tests: modular (one stack, one place to
-update), robust (each machine works while the other is off), efficient, affordable.
+shared home, linked as peers**. The two have fixed names: **Hermes** is the Mac,
+Chris's fast local client, which keeps the tabletop work, Foundry and the game
+bridge; **Hermina** is the Linux box (BOSGAME B100, hostname `hermina`), the
+always-on primary. Judge any change against four tests: modular (one stack, one
+place to update), robust (each machine works while the other is off), efficient,
+affordable.
+
+## Which machine a bot belongs to
+
+Placement is declared, never inferred from a name: `machine:` in
+`~/.hermes/fleet.yaml`, one value per profile (`mac`, `box` or `both`), with a
+one-line purpose beside it. `gen-architecture.py` prints both in the roster of
+`ARCHITECTURE.md` on each machine, and `fleet-check` fails a profile carrying
+neither, and does not report a profile as missing on a machine it was not declared
+for. A bot whose profile exists on a machine that is not its declared home is a
+clone of the bot: its display name carries `(Clone)`, and `~/.hermes/bin/clone-check`
+enforces that (exit 0 pass, 1 finding, 2 cannot check; `--fix` marks in place). The
+display name itself lives in `<profile>/profile.yaml` under
+`ui_meta.hermes-bots.title`, not in `config.yaml`.
 
 ## When to Use
 

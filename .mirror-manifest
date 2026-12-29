@@ -10,6 +10,7 @@ bin/chatgpt-door
 bin/ci-decide
 bin/ci-gate-install
 bin/ci-pre-push
+bin/clone-check
 bin/code-guard
 bin/code-guard-hook
 bin/code-guard-hook-install
@@ -243,6 +244,7 @@ scripts/port-up
 scripts/post-update-land.sh
 scripts/reclaim-state-db.sh
 scripts/reembed-backfill.sh
+scripts/retire-mac-bosgame-b1.sh
 scripts/runbooks/nvidia-leg3-wiring.md
 scripts/safari-cookies-to-state.py
 scripts/searxng-update.sh

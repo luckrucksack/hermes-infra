@@ -8,26 +8,30 @@
 > database. Not the design of the system (an architecture document) and not the
 > record of why a choice was made (an ADR, architecture decision record): the live
 > inventory of what exists, where it runs, what version it is, and who updates it.
-> Generated 2026-12-28 22:38 PST on Chriss-MacBook-Air.
+> Generated 2026-12-28 23:49 PST on Chriss-MacBook-Air.
 > Every fact below was read from the running machine, not from memory.
-> Hand-maintained content is limited to what a probe cannot know: the one-line
-> purpose under each bot, and each component's source/updater line.
+> Hand-maintained content is limited to what a probe cannot know: each bot's
+> purpose and the machine it belongs to (both declared in `fleet.yaml`), and
+> each component's source/updater line.
 
 ## System
 
 - macOS 27.0.1 on arm64, host `Chriss-MacBook-Air`, user `chriscoon`
 - Hermes Agent **v1.1.1 (2026.9.24)** · stable · local `4f19896848cf`
 - Install: `/Users/chriscoon/.hermes/hermes-agent` (git)
-- Disk: 66Gi used of 108Gi, 11Gi available (87%) — read 22:38 PST; free space moves on its own (purgeable), so this is a reading, not a budget
+- Disk: 66Gi used of 108Gi, 11Gi available (86%) — read 23:49 PST; free space moves on its own (purgeable), so this is a reading, not a budget
 - **5 bot profiles** (see the roster below)
 
 ## Peer host
 
-The second machine in the fleet, probed from here over SSH. Its own live
-inventory is the `ARCHITECTURE.md` in its own `~/.hermes`.
+The fleet is two machines with fixed names: **Hermes** is the Mac, Chris's client
+and the TTRPG table; **Hermina** is the box, the always-on primary, whose
+hostname reads `hermina`. This document is generated on one of the two, and the
+section below describes the other; the peer's own live inventory is the
+`ARCHITECTURE.md` in its own `~/.hermes`.
 
-- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 4 days, 5 hours, 51 minutes
-- Disk: 21G of 468G, 424G free (5% used)
+- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 4 days, 7 hours, 2 minutes
+- Disk: 21G of 468G, 423G free (5% used)
 - Hermes: Hermes Agent v1.1.1 (2026.9.24) · stable · local 4f19896848cf
 - Gateway `:8642` **up** · DNS `:53` **up** · 100.93.246.24   hermina             luckyrucksack@  linux  -
 
@@ -37,12 +41,14 @@ its own copy in `~/.hermes/.env`; the value never leaves the machine.
 
 ## Bot roster
 
-Each row is a profile directory. `model` is what that bot actually resolves to in its
-own `config.yaml`; `inherited` means it uses the root profile's model.
+Each row is a profile directory. `Machine` is where that bot belongs, declared in
+`~/.hermes/fleet.yaml` (`mac`, `box` or `both`); `model` is what it actually resolves
+to in its own `config.yaml`, and `inherited` means it uses the root profile's model.
 
 ### `default`
 Root profile and the main chat surface. Owns the shared services (gateway, webui, dashboard, memory store, LLM router, camofox, searxng) and the fleet-wide cron roster.
 
+- Machine: `both`
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
@@ -51,16 +57,20 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 - Plugins on: `adaptive-router`, `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `model-providers/antigravity-acp`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`
 
 ### `bosgame-b1`
+General-purpose bot, named for hermina's hardware. A second copy exists on the Mac today and its placement is under review, so this row reads box until that is decided.
 
+- Machine: `box`
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 113 · .env keys: 40 · SOUL.md: yes
 - Session store: 100M
-- Plugins on: `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
+- Plugins on: `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `session-handoff`, `web-trafilatura`, `weixin`
 
 ### `eberron-campaign`
+Eberron campaign GM, a sealed world of its own, entered from the phone.
 
+- Machine: `mac`
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
@@ -71,6 +81,7 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 ### `extremophilia-actual-play`
 Delta Green GM, the live play bot for the Extremophilia campaign. Fidelity first, Foundry as table, owner directives.
 
+- Machine: `mac`
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
@@ -81,6 +92,7 @@ Delta Green GM, the live play bot for the Extremophilia campaign. Fidelity first
 ### `ttrpg`
 AI Game Master for the TTRPG campaign. Foundry VTT bridge on :30000, campaign repo ~/ttrpg_gm, isolated memory store.
 
+- Machine: `mac`
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
@@ -127,7 +139,7 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `ai.hermes.inline-comments` — running (pid 8785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `ai.hermes.webui` — running (pid 84716)
 - `application.com.nousresearch.hermes.65681826.65683185` — running (pid 47796)
-- `com.hermes.arch-watch` — running (pid 39281)
+- `com.hermes.arch-watch` — running (pid 52847)
 - `com.hermes.bedit-view` — running (pid 98149)
 - `com.hermes.camofox` — running (pid 42159)
 - `com.hermes.daily-digest` — loaded, last exit 0
@@ -298,6 +310,7 @@ Scripts in `~/.hermes/scripts`:
 - `post-update-land.sh` — land a restarted gateway on the new code WITHOUT cutting a
 - `reclaim-state-db.sh` — One-shot reclaim: return state.db's free pages to the OS.
 - `reembed-backfill.sh` — One-shot body for the "Finish the memory embedding backfill" cron job.
+- `retire-mac-bosgame-b1.sh` — remove the Mac's copy of Hermina's Bot, after the
 - `safari-cookies-to-state.py` — no description line
 - `searxng-update.sh` — SearXNG updater watchdog — silent when current, reports when updated.
 - `skills-convert.py` — One-shot: seed the canonical skills tree from the cluster decisions, then write the register.
@@ -326,6 +339,7 @@ Helpers in `~/.hermes/bin`:
 - `ci-decide` — ci-decide - turn a real GitHub Actions failure into one routing decision.
 - `ci-gate-install` — point every checkout of YOUR repos that has CI at its versioned .githooks.
 - `ci-pre-push` — run a repo's own CI command in a throwaway git worktree before a push lands.
+- `clone-check` — clone-check — a bot living off its declared machine must say `(Clone)`.
 - `code-guard` — code-guard — flag code that hides a failure instead of reporting it.
 - `code-guard-hook` — code-guard — the check itself, one copy; each repo's pre-commit stub runs it.
 - `code-guard-hook-install` — code-guard-hook-install — put the code-guard pre-commit gate into every repo of ours.
@@ -345,6 +359,7 @@ Helpers in `~/.hermes/bin`:
 - `hermes-cleanup` — run one phase of the Hermes customization cleanup in Google
 - `hermes-restart` — hermes-restart — restart Hermes services from a phone session, unattended.
 - `hermes-voice-stt` — Hermes STT command provider: transcribe a voice note with whisper.cpp on Metal.
+- `infra-push` — push hermes-infra, then tell the other home to pull and regenerate.
 - `inline-comments` — inline-comments — turn a markdown artifact into a page he can comment on in place.
 - `key-form` — key-form — paste a secret into a local web page; it lands in .env.
 - `leak-scan` — what grew, what is unbounded, what leaked.

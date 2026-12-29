@@ -25,6 +25,11 @@ WHAT IT READS, EACH FACT FROM ITS OWN AUTHORITY
 RULES (apply, never equality)
     profiles   a declared profile with no directory, or a directory with no block,
                or a directory under profiles/ that is not a profile at all
+               a declared profile with no `machine:` or no `purpose:` — placement
+               and purpose are the two facts a name cannot supply, and a missing
+               one is how a bot ends up on the wrong machine
+               a profile declared for the other machine is not missing here: it is
+               elsewhere on purpose
     skills     a skill on disk that no register entry classifies
                a shared skill with no copy in canonical/, or not linked as a
                symlink into the profiles that hold it
@@ -89,6 +94,13 @@ def die(msg: str) -> "NoReturn":  # type: ignore[valid-type]
     print(f"fleet-check: {msg}", file=sys.stderr)
     print("fleet-check: exiting 2 — this is a tool failure, not a clean fleet.", file=sys.stderr)
     raise SystemExit(2)
+
+
+# Which machine this run is looking at. The declaration ships to both homes, so the
+# check has to know which half of it applies here: a profile declared for the other
+# machine is not missing, it is elsewhere on purpose. `sys.platform` rather than the
+# hostname, because a hostname is a label someone can change and the kernel is not.
+MACHINE = "mac" if sys.platform == "darwin" else "box"
 
 
 def load_yaml():
@@ -351,10 +363,22 @@ def check(decl: dict, obs: dict[str, dict], roots: dict[str, Path], labels: set[
     f: list[Finding] = []
     dprof = decl.get("profiles") or {}
 
-    # ---- profiles: the intent names the profiles that should exist
-    for name in dprof:
-        if name not in roots:
-            f.append(Finding("profile missing", name, "directory", "declared, not on disk"))
+    # ---- profiles: the intent names the profiles that should exist, where each
+    # belongs, and what it is for. Placement and purpose have no other owner, so a
+    # missing one is a finding rather than a silence.
+    for name, raw in sorted(dprof.items()):
+        raw = raw or {}
+        machine = str(raw.get("machine") or "").strip()
+        if machine not in ("mac", "box", "both"):
+            f.append(Finding("profile no machine", name, machine or "-",
+                             "fleet.yaml declares no machine: (mac, box or both)"))
+        if not str(raw.get("purpose") or "").strip():
+            f.append(Finding("profile no purpose", name, "-", "fleet.yaml declares no purpose:"))
+        if name in roots:
+            continue
+        if machine in ("mac", "box") and machine != MACHINE:
+            continue  # declared for the other machine: elsewhere on purpose
+        f.append(Finding("profile missing", name, "directory", "declared, not on disk"))
     for name in roots:
         if name not in dprof:
             f.append(Finding("profile undeclared", name, str(roots[name]), "not in fleet.yaml"))
@@ -593,8 +617,10 @@ def main() -> int:
     dprof = len(decl.get("profiles") or {})
     dsvc = sum(len((p or {}).get("services") or []) for p in (decl.get("profiles") or {}).values())
     agents = len(labels) if labels is not None else 0
-    head = (f"fleet-check {stamp} — {len(findings)} finding(s); "
-            f"declared {dprof} profiles / {dsvc} services; observed {len(roots)} profiles / {agents} agents")
+    head = (f"fleet-check {stamp} on {MACHINE} — {len(findings)} finding(s); "
+            f"declared {dprof} profiles / {dsvc} services "
+            f"({sum(1 for p in (decl.get('profiles') or {}).values() if str((p or {}).get('machine') or '').strip() in (MACHINE, 'both'))} belong here); "
+            f"observed {len(roots)} profiles / {agents} agents")
     print(head)
     if labels is None:
         print("  service group: cannot check — no launchctl on this host (Linux); the profile, "

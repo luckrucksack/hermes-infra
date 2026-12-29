@@ -11,7 +11,8 @@
 # file could never find drift: it would compare the machine with itself. So the
 # skill, env, model and plugin lists are not in here and not read out of here.
 # What is left is what no file can answer — which jobs must be running and on
-# which port, which profiles exist on purpose, and the exceptions.
+# which port, which profiles exist on purpose, where each one belongs, and the
+# exceptions.
 #
 # Read a finding before you edit this file. A finding is a decision waiting to
 # be made: fix the machine, or record the decision here with a why.
@@ -38,9 +39,22 @@ retired:
            com.hermes.reliability-page.plist.removed-20261221 on 2026-12-21
 
 profiles:
-  # A profile block may be empty: it still means the profile exists on purpose.
-  # The two below carry services; every other job belongs to the default profile.
+  # Every profile names the machine its bot belongs to and says what it is for.
+  # `machine:` is one of:
+  #   mac    the bot belongs on Hermes, the Mac (Chris's client and the TTRPG table)
+  #   box    the bot belongs on Hermina, the Linux box (BOSGAME B100, always-on primary)
+  #   both   a copy belongs on each machine, each with its own memory
+  #
+  # A profile declared for the other machine is not missing here: it is elsewhere
+  # on purpose, and fleet-check does not report it. A profile with no `machine:`
+  # or no `purpose:` is a finding, because placement inferred from a name is what
+  # drifts. The file still ships to both homes unchanged: one declaration, read on
+  # two machines, now answers where each bot belongs.
+  #
+  # `services:` lists the jobs that profile must have running on its machine.
   default:
+    machine: both
+    purpose: "Root profile and the main chat surface. Owns the shared services (gateway, webui, dashboard, memory store, LLM router, camofox, searxng) and the fleet-wide cron roster."
     services:
       - label: ai.hermes.gateway
       - label: ai.hermes.inline-comments
@@ -74,17 +88,45 @@ profiles:
         port: 8790
 
   ttrpg:
+    machine: mac
+    purpose: "AI Game Master for the TTRPG campaign. Foundry VTT bridge on :30000, campaign repo ~/ttrpg_gm, isolated memory store."
     services:
       - label: com.hermes.foundryvtt
         port: 30000
       - label: com.hermes.ttrpg-events
 
   ai-study-research-and-tutoring:
+    machine: box
+    purpose: "Study, research and tutoring bot. (Name-derived; nothing else declares it.)"
+
   book-editor:
+    machine: box
+    purpose: "Book editing bot for the book project's text and files. (Name-derived; nothing else declares it.)"
+
   bosgame-b1:
+    machine: box
+    purpose: "General-purpose bot, named for hermina's hardware. A second copy exists on the Mac today and its placement is under review, so this row reads box until that is decided."
+
   daily-briefing:
+    machine: box
+    purpose: "Calls Chris every morning at 07:00 Pacific with a spoken briefing built from Calendar, agent conversations, Gemini and Messages."
+
   eberron-campaign:
+    machine: mac
+    purpose: "Eberron campaign GM, a sealed world of its own, entered from the phone."
+
   extremophilia-actual-play:
+    machine: mac
+    purpose: "Delta Green GM, the live play bot for the Extremophilia campaign. Fidelity first, Foundry as table, owner directives."
+
   machinery:
+    machine: box
+    purpose: "Small-engine, hydraulic and wood/farm processing equipment: identify, spec, maintain, repair. Owns the splitter reference material."
+
   music:
+    machine: box
+    purpose: "DJ set maker and mashup products (~/workspace/dj-set-maker) plus the YouTube Music bridge. Apple Music is permanently banned here."
+
   ssdi:
+    machine: box
+    purpose: "SSDI/SSI advocate: claim and appeal strategy, SSA forms, medical evidence, deadline tracking, hearing prep."
