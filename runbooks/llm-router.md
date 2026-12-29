@@ -42,9 +42,12 @@ Every value is short on purpose: a dead leg is abandoned in seconds, not minutes
 | memory package `l1-extractor` / `l1-dedup` / `persona-generator` | 30s | was a hardcoded 180s. Reapplied after any reinstall by `scripts/patch-memory-timeouts.py`. |
 | memory package `scene-extractor` | 60s | was a hardcoded 300s (the five-minute hang). Same re-apply script. |
 
-Two ceilings live in update-managed code and cannot be set from config; see
-`scripts/patch-memory-timeouts.py` for the package one and the note in
-`ARCHITECTURE.md` for Hermes's own compression floor.
+Two ceilings live in update-managed code and cannot be set from config, so each
+carries a re-apply script that must run after a reinstall or an update:
+`scripts/patch-memory-timeouts.py` (the memory package) and
+`scripts/patch-compression-floor.py` (Hermes's own compression floor, cut 300s to
+120s; measured 2026-12-28: real compressions ran 5.4s to 61.7s, so 120s is about
+twice the slowest seen).
 
 ## Provider keys
 

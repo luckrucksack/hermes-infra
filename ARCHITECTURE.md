@@ -8,7 +8,7 @@
 > database. Not the design of the system (an architecture document) and not the
 > record of why a choice was made (an ADR, architecture decision record): the live
 > inventory of what exists, where it runs, what version it is, and who updates it.
-> Generated 2026-12-28 22:28 PST on Chriss-MacBook-Air.
+> Generated 2026-12-28 22:29 PST on Chriss-MacBook-Air.
 > Every fact below was read from the running machine, not from memory.
 > Hand-maintained content is limited to what a probe cannot know: the one-line
 > purpose under each bot, and each component's source/updater line.
@@ -18,7 +18,7 @@
 - macOS 27.0.1 on arm64, host `Chriss-MacBook-Air`, user `chriscoon`
 - Hermes Agent **v1.1.1 (2026.9.24)** · stable · local `4f19896848cf`
 - Install: `/Users/chriscoon/.hermes/hermes-agent` (git)
-- Disk: 66Gi used of 108Gi, 11Gi available (87%) — read 22:28 PST; free space moves on its own (purgeable), so this is a reading, not a budget
+- Disk: 67Gi used of 108Gi, 9.9Gi available (88%) — read 22:29 PST; free space moves on its own (purgeable), so this is a reading, not a budget
 - **9 bot profiles** (see the roster below)
 
 ## Peer host
@@ -26,7 +26,7 @@
 The second machine in the fleet, probed from here over SSH. Its own live
 inventory is the `ARCHITECTURE.md` in its own `~/.hermes`.
 
-- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 4 days, 5 hours, 41 minutes
+- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 4 days, 5 hours, 43 minutes
 - Disk: 21G of 468G, 424G free (5% used)
 - Hermes: Hermes Agent v1.1.1 (2026.9.24) · stable · local 4f19896848cf
 - Gateway `:8642` **up** · DNS `:53` **up** · 100.93.246.24   hermina             luckyrucksack@  linux  -
@@ -169,11 +169,11 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `ai.hermes.inline-comments` — running (pid 8785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `ai.hermes.webui` — running (pid 84716)
 - `application.com.nousresearch.hermes.65681826.65683185` — running (pid 47796)
-- `com.hermes.arch-watch` — running (pid 33561)
+- `com.hermes.arch-watch` — running (pid 35355)
 - `com.hermes.bedit-view` — running (pid 98149)
 - `com.hermes.camofox` — running (pid 42159)
 - `com.hermes.daily-digest` — loaded, last exit 0
-- `com.hermes.disk-guard` — loaded, last exit 0
+- `com.hermes.disk-guard` — running (pid 34543)
 - `com.hermes.doctrine-gate` — loaded, last exit 0
 - `com.hermes.doctrine-links` — loaded, last exit 0
 - `com.hermes.foundryvtt` — running (pid 36597)
@@ -332,6 +332,7 @@ Scripts in `~/.hermes/scripts`:
 - `notify.sh` — one short line to his phone, or a macOS banner if that path is down.
 - `oas-book-nordic.py` — Book all Wed/Sun OAS Community Nordic (Mt Bachelor, with Transportation) dates
 - `oas-nordic-sundays-calendar.py` — Add the 2027 booked OAS Nordic Sundays to Calendar.app (calendar 'Calendar').
+- `patch-compression-floor.py` — Cut Hermes's compression timeout floor, in place, idempotently.
 - `patch-memory-timeouts.py` — Cut the memory package's long task timeouts, in place, idempotently.
 - `patch-tdai-gateway.py` — Point a TencentDB memory gateway config at the LLM router, with a short
 - `peer-health.sh` — is the tailnet up at both ends, and is the peer host alive?

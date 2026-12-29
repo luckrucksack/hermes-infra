@@ -353,6 +353,7 @@ scripts/notify-push.py
 scripts/notify.sh
 scripts/oas-book-nordic.py
 scripts/oas-nordic-sundays-calendar.py
+scripts/patch-compression-floor.py
 scripts/patch-memory-timeouts.py
 scripts/patch-tdai-gateway.py
 scripts/peer-health.sh
