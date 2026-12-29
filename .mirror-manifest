@@ -14,6 +14,7 @@ bin/code-guard
 bin/code-guard-hook
 bin/code-guard-hook-install
 bin/code-guard-selftest
+bin/complaint-check
 bin/cost-check
 bin/daily-digest
 bin/doctrine-gate
@@ -28,6 +29,7 @@ bin/gui-ready
 bin/hermes-cleanup
 bin/hermes-restart
 bin/hermes-voice-stt
+bin/infra-push
 bin/inline-comments
 bin/key-form
 bin/leak-scan

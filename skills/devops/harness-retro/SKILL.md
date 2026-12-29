@@ -21,6 +21,7 @@ Origin: Matt Pocock's `/retro` skill (github.com/mattpocock/skills, MIT), studie
 
 - The user says "run a retro", or a large session or workstream closes.
 - Friction recurs: the same mistake or correction happens a second time. This skill is the operating loop for the fleet rule "Rules are earned and enforced" the second occurrence is the trigger, and the change it produces carries its evidence and its re-test date.
+- Before a retro, run `~/.hermes/bin/complaint-check`. It reads `~/.hermes/retros/complaints.jsonl` and prints every key seen twice or more, exiting 1 when one is found and 2 when the log cannot be read. Append a line there whenever Chris corrects or complains, even when no retro is running: `{"ts": "...", "key": "short normalized phrase", "quote": "...", "session": "..."}`. The key is what must match across occurrences, so write it as the kind of thing, not the instance; a key on its second line is this skill's trigger.
 - Before minting a new rule, gate or skill from a hunch: run it through this loop instead of adding prose directly.
 - First check the ledger: evaluations may be due (step 5).
 

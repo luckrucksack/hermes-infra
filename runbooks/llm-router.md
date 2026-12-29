@@ -54,3 +54,11 @@ twice the slowest seen).
 The fleet shares the OpenRouter, Groq, NVIDIA and Nous keys so either home can
 run the free legs. Each home keeps its own copy in `~/.hermes/.env`; the value is
 never printed and never leaves the machine it is on.
+
+The Nous key is the exception to "a static copy works": on the Mac it is an OAuth
+access token out of `~/.hermes/auth.json`, and it expires. When it does, the box's
+router stops listing that leg (`[router] chain: ...` loses `nous`), the leg is
+simply skipped, and the chain keeps running on the rest. To bring it back, copy
+the Mac's current `providers.nous.access_token` into the box's `NOUS_API_KEY` and
+restart `hermes-llm-router`. The durable fix is a credential issued to the box
+(its own Nous login on that machine), so no token is shared at all.

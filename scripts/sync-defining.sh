@@ -64,7 +64,7 @@ if [ "$PUBLISH" = 1 ]; then
   if ! git diff --quiet || ! git diff --cached --quiet; then
     git add -A
     if git commit -q -m "defining files: sync from $(hostname -s) ($(date -u +%Y-%m-%dT%H:%MZ))"; then
-      git push -q origin HEAD 2>/dev/null && echo "published" || echo "WARN: push failed"
+      "$HOME/.hermes/bin/infra-push" >/dev/null 2>&1 && echo "published + peer notified" || echo "WARN: push/notify failed"
     fi
   else
     echo "nothing to publish"

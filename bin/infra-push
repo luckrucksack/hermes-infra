@@ -1,0 +1,37 @@
+#!/bin/bash
+# infra-push — push hermes-infra, then tell the other home to pull and regenerate.
+#
+# git has no post-push hook (only pre-push, which runs before the push), so the
+# trigger lives here: the publisher pushes, waits for origin to actually carry
+# that commit, then ssh's the peer's sync-defining.sh --pull. Event-driven, no
+# clock. sync-defining.sh --apply calls this, and .git/hooks/pre-push forks it in
+# the background so a manual `git push` reaches the peer too.
+#
+# Usage: infra-push [--notify-only] [remote] [branch]
+#   --notify-only  skip the push; just tell the peer (used by the pre-push hook)
+set -u
+REPO="$HOME/.hermes/hermes-infra"
+PEER="${HERMES_INFRA_PEER:-chriscoon@192.168.86.181}"
+SSH_KEY="$HOME/.ssh/hermes_b100_ed25519"
+LOG="$HOME/.hermes/logs/infra-push.log"
+NOTIFY_ONLY=0; [ "${1:-}" = "--notify-only" ] && { NOTIFY_ONLY=1; shift; }
+REMOTE="${1:-origin}"
+cd "$REPO" || exit 2
+
+if [ "$NOTIFY_ONLY" = 0 ]; then
+  git push "$REMOTE" HEAD || { echo "infra-push: push failed"; exit 1; }
+fi
+
+# Bounded wait (30s) for origin to carry our HEAD, so the peer pulls the change
+# we just made and not the one before it.
+head=$(git rev-parse HEAD)
+for _ in $(seq 1 30); do
+  git ls-remote "$REMOTE" main 2>/dev/null | grep -q "$head" && break
+  sleep 1
+done
+
+out=$(ssh -i "$SSH_KEY" -o ConnectTimeout=8 -o BatchMode=yes "$PEER" \
+      '~/.hermes/scripts/sync-defining.sh --pull' 2>&1)
+rc=$?
+printf '%s infra-push: pushed %s, peer rc=%s\n%s\n' "$(date -u +%FT%TZ)" "${head:0:12}" "$rc" "$out" | tee -a "$LOG"
+exit $rc

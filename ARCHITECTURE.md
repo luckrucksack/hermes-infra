@@ -8,7 +8,7 @@
 > database. Not the design of the system (an architecture document) and not the
 > record of why a choice was made (an ADR, architecture decision record): the live
 > inventory of what exists, where it runs, what version it is, and who updates it.
-> Generated 2026-12-28 22:34 PST on Chriss-MacBook-Air.
+> Generated 2026-12-28 22:38 PST on Chriss-MacBook-Air.
 > Every fact below was read from the running machine, not from memory.
 > Hand-maintained content is limited to what a probe cannot know: the one-line
 > purpose under each bot, and each component's source/updater line.
@@ -18,7 +18,7 @@
 - macOS 27.0.1 on arm64, host `Chriss-MacBook-Air`, user `chriscoon`
 - Hermes Agent **v1.1.1 (2026.9.24)** · stable · local `4f19896848cf`
 - Install: `/Users/chriscoon/.hermes/hermes-agent` (git)
-- Disk: 66Gi used of 108Gi, 11Gi available (87%) — read 22:34 PST; free space moves on its own (purgeable), so this is a reading, not a budget
+- Disk: 66Gi used of 108Gi, 11Gi available (87%) — read 22:38 PST; free space moves on its own (purgeable), so this is a reading, not a budget
 - **5 bot profiles** (see the roster below)
 
 ## Peer host
@@ -26,7 +26,7 @@
 The second machine in the fleet, probed from here over SSH. Its own live
 inventory is the `ARCHITECTURE.md` in its own `~/.hermes`.
 
-- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 4 days, 5 hours, 48 minutes
+- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 4 days, 5 hours, 51 minutes
 - Disk: 21G of 468G, 424G free (5% used)
 - Hermes: Hermes Agent v1.1.1 (2026.9.24) · stable · local 4f19896848cf
 - Gateway `:8642` **up** · DNS `:53` **up** · 100.93.246.24   hermina             luckyrucksack@  linux  -
@@ -101,7 +101,7 @@ spawned on demand. The per-profile memory gateways have their own section below.
 - **:9377** — UP — camofox stealth browser
 - **:30000** — UP — Foundry VTT (ttrpg)
 
-### Memory stores — 11 profiles, one gateway and one store each
+### Memory stores — 8 profiles, one gateway and one store each
 
 Read from the store directories under `~/.memory-tencentdb` and each store's own
 `.gateway-port` record: the file the memory plugin writes beside the store it
@@ -109,18 +109,15 @@ names and treats as that profile's own fact, ahead of any configured port. A new
 profile or a moved port shows up here with no edit, which is why the ports are
 not listed above.
 
-5 of 11 up right now.
+4 of 8 up right now.
 
 - `default` — `memory-tdai` — **:8420** UP
 - `ai-study-research-and-tutoring` — `ai-study-research-and-tutoring-memory` — **:8431** down
-- `book-editor` — `book-editor-memory` — **:8433** UP
+- `book-editor` — `book-editor-memory` — no port recorded yet: this profile's gateway has never started
 - `bosgame-b1` — `bosgame-b1-memory` — **:8434** UP
-- `daily-briefing` — `daily-briefing-memory` — **:8435** down
 - `eberron-campaign` — `eberron-campaign-memory` — **:8436** UP
 - `extremophilia-actual-play` — `extremophilia-actual-play-memory` — **:8437** down
 - `machinery` — `machinery-memory` — **:8423** down
-- `music` — `music-memory` — **:8438** down
-- `ssdi` — `ssdi-memory` — **:8422** down
 - `ttrpg` — `ttrpg-memory` — **:8421** UP
 
 Launchd jobs matching the stack (running pid, or last exit status):
@@ -130,7 +127,7 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `ai.hermes.inline-comments` — running (pid 8785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `ai.hermes.webui` — running (pid 84716)
 - `application.com.nousresearch.hermes.65681826.65683185` — running (pid 47796)
-- `com.hermes.arch-watch` — running (pid 37582)
+- `com.hermes.arch-watch` — running (pid 39281)
 - `com.hermes.bedit-view` — running (pid 98149)
 - `com.hermes.camofox` — running (pid 42159)
 - `com.hermes.daily-digest` — loaded, last exit 0
@@ -227,7 +224,7 @@ Not part of Hermes core: nothing here is restored by an update, so each line is 
 
 - **:8420 embedding-key failover** — LOADED
   - module: `/Users/chriscoon/.hermes/scripts/tencentdb-embed-failover.mjs` · NODE_OPTIONS declared in: `start-tencentdb-gateway.sh`
-  - proof: marker `~/.hermes/run/embed-failover/<pid>.json` for a live gateway pid (gateway pids 21150, 21166, 26474, 26489, 55571, 73298, 73316, 78839, 83139, 83153; markers 21150, 21166, 21167, 26474, 26489, 26490, 73298, 73316, 73317, 83139, 83153, 83154)
+  - proof: marker `~/.hermes/run/embed-failover/<pid>.json` for a live gateway pid (gateway pids 26474, 26489, 39208, 39222, 55571, 73298, 73316, 78839, 83139, 83153; markers 26474, 26489, 26490, 39208, 39222, 39223, 73298, 73316, 73317, 83139, 83153, 83154)
 - **Auxiliary rail** — 14 aux slots in the default profile on gemini/gemini-3.1-flash-lite (11), llamacpp/qwen2.5-1.5b-instruct (1), nous/upstage/solar-mini-4-5:free (1), openrouter/nvidia/nemotron-3.5-lightning:free (1); google provider plugin: `/Users/chriscoon/.hermes/plugins/google`. The declared rail and any profile that differs: `fleet-check --only rail`
 - **Dashboard chat routing** — `dashboard.sessions: legacy`
 - **Plugins on:** `adaptive-router`, `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `model-providers/antigravity-acp`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`
@@ -333,6 +330,7 @@ Helpers in `~/.hermes/bin`:
 - `code-guard-hook` — code-guard — the check itself, one copy; each repo's pre-commit stub runs it.
 - `code-guard-hook-install` — code-guard-hook-install — put the code-guard pre-commit gate into every repo of ours.
 - `code-guard-selftest` — code-guard-selftest — prove what code-guard flags, and what it must not.
+- `complaint-check` — complaint-check — surface a complaint Chris has now made twice.
 - `cost-check` — cost-check — what the fleet spent, on what, and whether the token-saving levers work.
 - `daily-digest` — daily-digest — one routine message a day, and only when something changed.
 - `doctrine-gate` — doctrine-gate — fail when the doctrine files carry an AI tell.
