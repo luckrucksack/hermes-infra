@@ -25,10 +25,14 @@ FILES=(SOUL.md doctrine.md fleet-rules.md)
 cd "$REPO" || exit 2
 git pull --ff-only --quiet 2>/dev/null || echo "note: no fast-forward from origin (offline or diverged)"
 
+# SOUL.md carries a generated ARCH-POINTER line whose timestamp changes on every
+# run, so a byte compare would always report drift; normalise it out first.
+norm() { grep -v '^Fleet facts: `~/.hermes/ARCHITECTURE.md`' "$1"; }
+
 drift=0
 for f in "${FILES[@]}"; do
   [ -f "$REPO/$f" ] || continue
-  if ! cmp -s "$REPO/$f" "$LIVE/$f"; then
+  if ! diff -q <(norm "$REPO/$f") <(norm "$LIVE/$f") >/dev/null; then
     drift=1; echo "DRIFT $f"
     [ "$APPLY" = 1 ] || continue
     cp -p "$LIVE/$f" "$LIVE/$f.pre-sync" 2>/dev/null
