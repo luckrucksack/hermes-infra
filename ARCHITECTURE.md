@@ -8,7 +8,7 @@
 > database. Not the design of the system (an architecture document) and not the
 > record of why a choice was made (an ADR, architecture decision record): the live
 > inventory of what exists, where it runs, what version it is, and who updates it.
-> Generated 2026-12-28 20:27 PST on Chriss-MacBook-Air.
+> Generated 2026-12-28 22:23 PST on Chriss-MacBook-Air.
 > Every fact below was read from the running machine, not from memory.
 > Hand-maintained content is limited to what a probe cannot know: the one-line
 > purpose under each bot, and each component's source/updater line.
@@ -18,7 +18,7 @@
 - macOS 27.0.1 on arm64, host `Chriss-MacBook-Air`, user `chriscoon`
 - Hermes Agent **v1.1.1 (2026.9.24)** · stable · local `4f19896848cf`
 - Install: `/Users/chriscoon/.hermes/hermes-agent` (git)
-- Disk: 70Gi used of 108Gi, 7.8Gi available (91%) — read 20:27 PST; free space moves on its own (purgeable), so this is a reading, not a budget
+- Disk: 66Gi used of 108Gi, 11Gi available (87%) — read 22:23 PST; free space moves on its own (purgeable), so this is a reading, not a budget
 - **9 bot profiles** (see the roster below)
 
 ## Peer host
@@ -26,10 +26,10 @@
 The second machine in the fleet, probed from here over SSH. Its own live
 inventory is the `ARCHITECTURE.md` in its own `~/.hermes`.
 
-- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 4 days, 3 hours, 41 minutes
-- Disk: 19G of 468G, 426G free (5% used)
+- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 4 days, 5 hours, 37 minutes
+- Disk: 21G of 468G, 424G free (5% used)
 - Hermes: Hermes Agent v1.1.1 (2026.9.24) · stable · local 4f19896848cf
-- Gateway `:8642` **up** · DNS `:53` **up** · Logged out.
+- Gateway `:8642` **up** · DNS `:53` **up** · 100.93.246.24   hermina             luckyrucksack@  linux  -
 
 ## Bot roster
 
@@ -43,12 +43,13 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 114 · .env keys: 54 · SOUL.md: yes
-- Session store: 999M
-- Plugins on: `adaptive-router`, `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`
+- Session store: 1.0G
+- Plugins on: `adaptive-router`, `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `model-providers/antigravity-acp`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`
 
 ### `book-editor`
 
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
+- Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 108 · .env keys: 40 · SOUL.md: yes
 - Session store: 121M
@@ -57,15 +58,17 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 ### `bosgame-b1`
 
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
+- Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 113 · .env keys: 40 · SOUL.md: yes
-- Session store: 84M
+- Session store: 100M
 - Plugins on: `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
 
 ### `daily-briefing`
 Calls Chris every morning at 07:00 Pacific with a spoken briefing built from Calendar, agent conversations, Gemini and Messages.
 
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
+- Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 98 · .env keys: 42 · SOUL.md: yes
 - Session store: 27M
@@ -74,6 +77,7 @@ Calls Chris every morning at 07:00 Pacific with a spoken briefing built from Cal
 ### `eberron-campaign`
 
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
+- Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 121 · .env keys: 41 · SOUL.md: yes
 - Session store: 2.9M
@@ -83,6 +87,7 @@ Calls Chris every morning at 07:00 Pacific with a spoken briefing built from Cal
 Delta Green GM, the live play bot for the Extremophilia campaign. Fidelity first, Foundry as table, owner directives.
 
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
+- Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 118 · .env keys: 46 · SOUL.md: yes
 - Session store: 74M
@@ -92,6 +97,7 @@ Delta Green GM, the live play bot for the Extremophilia campaign. Fidelity first
 DJ set maker and mashup products (~/workspace/dj-set-maker) plus the YouTube Music bridge. Apple Music is permanently banned here.
 
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
+- Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 113 · .env keys: 40 · SOUL.md: yes
 - Session store: 268M
@@ -101,6 +107,7 @@ DJ set maker and mashup products (~/workspace/dj-set-maker) plus the YouTube Mus
 SSDI/SSI advocate: claim and appeal strategy, SSA forms, medical evidence, deadline tracking, hearing prep.
 
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
+- Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 35 · .env keys: 33 · SOUL.md: yes
 - Session store: 32M
@@ -110,6 +117,7 @@ SSDI/SSI advocate: claim and appeal strategy, SSA forms, medical evidence, deadl
 AI Game Master for the TTRPG campaign. Foundry VTT bridge on :30000, campaign repo ~/ttrpg_gm, isolated memory store.
 
 - Model: `deepseek/deepseek-v4.1-flash` via `openrouter`
+- Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 67 · .env keys: 38 · SOUL.md: yes
 - Session store: 158M
@@ -157,7 +165,7 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `ai.hermes.inline-comments` — running (pid 8785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `ai.hermes.webui` — running (pid 84716)
 - `application.com.nousresearch.hermes.65681826.65683185` — running (pid 47796)
-- `com.hermes.arch-watch` — running (pid 94164)
+- `com.hermes.arch-watch` — running (pid 30695)
 - `com.hermes.bedit-view` — running (pid 98149)
 - `com.hermes.camofox` — running (pid 42159)
 - `com.hermes.daily-digest` — loaded, last exit 0
@@ -168,13 +176,13 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `com.hermes.gh-ci-discover` — loaded, last exit 0
 - `com.hermes.gh-ci-handle` — loaded, last exit 0
 - `com.hermes.gh-ci-watch` — running (pid 98164)
-- `com.hermes.llm-router` — running (pid 63785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
+- `com.hermes.llm-router` — running (pid 24862) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `com.hermes.memory-dream` — loaded, last exit 0
-- `com.hermes.peer-health` — loaded, last exit 1
+- `com.hermes.peer-health` — loaded, last exit 0
 - `com.hermes.searxng` — running (pid 39898)
 - `com.hermes.skills-links` — loaded, last exit 0
 - `com.hermes.stack-update` — loaded, last exit 1
-- `com.hermes.tencentdb-gateway` — running (pid 2858) · last exit 1
+- `com.hermes.tencentdb-gateway` — running (pid 26474) · last exit 1
 - `com.hermes.ttrpg-events` — running (pid 48147) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `com.hermes.update-watch` — loaded, last exit 0
 - `com.hermes.webui-watchpaths` — loaded, last exit 0
@@ -198,7 +206,7 @@ component's own last check; the newest check was **2026-12-27 04:29 PST** (apply
   - source: git `~/.hermes/camofox-browser` + npm, hand-tuned config · updater: fast-forward + npm install + restart; rollback on unhealthy
 - **Hermex webui** — installed `c124bc14c` · latest `f9245dd16` · **needs a human** — 23 behind, 6 local commit(s) — needs a merge decision
   - source: git `~/hermes-webui`, fork of nesquena/hermes-webui · updater: fast-forward only; a merge with local commits is a human decision
-- **Homebrew formulae** — installed `13 outdated` · **re-check needed** — the verdict was measured on `23 outdated`; the live probe reads `13 outdated` — re-check before acting on the stored verdict
+- **Homebrew formulae** — installed `14 outdated` · **re-check needed** — the verdict was measured on `23 outdated`; the live probe reads `14 outdated` — re-check before acting on the stored verdict
   - source: Homebrew (formulae only — casks can prompt); pinned by hand: node@24 · updater: `brew upgrade`
 - **Foundry VTT** — installed `14.365.0` · **manual** — a GUI app with a GUI updater — the one thing here no script can apply
   - source: `/Applications/FoundryVTT.app`, run by `com.hermes.foundryvtt` on :30000 · updater: its own in-app updater
@@ -216,14 +224,14 @@ claim and can be one run old; treat `hermes plugins check` as the authority:
 
 - `antigravity-acp-provider` — https://github.com/rhgo1749/hermes-antigravity-acp · `fd07bd79b142` — matches its install pin `fd07bd79b142`
 - `camofox` — https://github.com/NousResearch/hermes-official-plugins · `29d4315d151f` — matches its install pin `29d4315d151f`
-- `conduit_push` — https://github.com/kaishi00/hermes-conduit-notifier.git · `1df09bd491eb` — unpinned install (no catalog pin recorded)
+- `conduit_push` — https://github.com/kaishi00/hermes-conduit-notifier.git · `44a5af213ffe` — unpinned install (no catalog pin recorded)
 - `google` — https://github.com/NousResearch/hermes-official-plugins · `035163ebd1e1` — matches its install pin `035163ebd1e1`
 - `hermes-mobile-app-connector` — https://github.com/NousResearch/hermes-official-plugins · `104633dfa7e0` — matches its install pin `104633dfa7e0`
 - `hermes-session-reset-policy` — https://github.com/fastfinge/hermes-session-reset-policy · `45b94a09f553` — matches its install pin `45b94a09f553`
 - `qqbot` — https://github.com/NousResearch/hermes-official-plugins · `29d4315d151f` — matches its install pin `29d4315d151f`
 - `weixin` — https://github.com/NousResearch/hermes-official-plugins · `29d4315d151f` — matches its install pin `29d4315d151f`
 
-- last recorded `hermes plugins check` (`pm_20261228T060046Z-plugin-check-64612-1cb830f886b64337b1707769af103cfa.json`) ran 2026-12-28T06:00:46.961179+00:00 (13 plugins, outcome `updates-available`); updates available at that moment: `conduit_push`
+- last recorded `hermes plugins check` (`pm_20261229T060127Z-plugin-check-84595-b8b33cc3cdbf4496aa00ab45c38f841e.json`) ran 2026-12-29T06:01:27.138543+00:00 (14 plugins, outcome `updates-available`); updates available at that moment: `camofox`, `google`, `hermes-mobile-app-connector`, `qqbot`, `weixin`
   - the check pipeline writes this receipt; running the command by hand does not, so an update landed since that timestamp will not show here.
 
 ## Update pipeline — `~/.hermes/bin/stack-update`
@@ -254,10 +262,10 @@ Not part of Hermes core: nothing here is restored by an update, so each line is 
 
 - **:8420 embedding-key failover** — LOADED
   - module: `/Users/chriscoon/.hermes/scripts/tencentdb-embed-failover.mjs` · NODE_OPTIONS declared in: `start-tencentdb-gateway.sh`
-  - proof: marker `~/.hermes/run/embed-failover/<pid>.json` for a live gateway pid (gateway pids 21150, 21166, 2858, 2874, 55571, 73298, 73316, 78839, 83139, 83153; markers 21150, 21166, 21167, 2858, 2874, 2875, 73298, 73316, 73317, 83139, 83153, 83154)
+  - proof: marker `~/.hermes/run/embed-failover/<pid>.json` for a live gateway pid (gateway pids 21150, 21166, 26474, 26489, 55571, 73298, 73316, 78839, 83139, 83153; markers 21150, 21166, 21167, 26474, 26489, 26490, 73298, 73316, 73317, 83139, 83153, 83154)
 - **Auxiliary rail** — 14 aux slots in the default profile on gemini/gemini-3.1-flash-lite (11), llamacpp/qwen2.5-1.5b-instruct (1), nous/upstage/solar-mini-4-5:free (1), openrouter/nvidia/nemotron-3.5-lightning:free (1); google provider plugin: `/Users/chriscoon/.hermes/plugins/google`. The declared rail and any profile that differs: `fleet-check --only rail`
 - **Dashboard chat routing** — `dashboard.sessions: legacy`
-- **Plugins on:** `adaptive-router`, `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`
+- **Plugins on:** `adaptive-router`, `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `model-providers/antigravity-acp`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`
 - **Plugins off:** none
 
 Local patch series (`~/.hermes/patches`, re-applied after an update by `apply-local-patches.sh` — a patch with no `Hermes-Patch-Marker` is a hard failure there):
@@ -289,6 +297,7 @@ Scripts in `~/.hermes/scripts`:
 - `check-model-retired.sh` — is a model id fragment really gone from this machine?
 - `check-tracks.py` — check-tracks.py — the check behind the track-numbering rule.
 - `composio_drive.py` — Direct Composio MCP Google Drive bridge.
+- `cut-long-timeouts.sh` — Cut the fleet's long, unexplained timeouts to nimble values (W21, 2026-12-28).
 - `daily-call-report.py` — Daily call report → iMessage to Chris.
 - `discord_orphan_scan.py` — Discord orphan watchdog — weekly scan of the DM channel for user messages
 - `disk-guard.sh` — keep the Data volume off the floor.
@@ -319,6 +328,8 @@ Scripts in `~/.hermes/scripts`:
 - `notify.sh` — one short line to his phone, or a macOS banner if that path is down.
 - `oas-book-nordic.py` — Book all Wed/Sun OAS Community Nordic (Mt Bachelor, with Transportation) dates
 - `oas-nordic-sundays-calendar.py` — Add the 2027 booked OAS Nordic Sundays to Calendar.app (calendar 'Calendar').
+- `patch-memory-timeouts.py` — Cut the memory package's long task timeouts, in place, idempotently.
+- `patch-tdai-gateway.py` — Point a TencentDB memory gateway config at the LLM router, with a short
 - `peer-health.sh` — is the tailnet up at both ends, and is the peer host alive?
 - `port-up` — is this port answering, on every address its service may bind?
 - `post-update-land.sh` — land a restarted gateway on the new code WITHOUT cutting a
@@ -332,6 +343,7 @@ Scripts in `~/.hermes/scripts`:
 - `start-llm-router.sh` — Launch the LLM fallback router with the provider keys from ~/.hermes/.env.
 - `start-searxng.sh` — Start SearXNG (self-hosted metasearch) under launchd.
 - `start-tencentdb-gateway.sh` — TencentDB Agent Memory Gateway launcher wrapper (launchd-managed).
+- `sync-defining.sh` — Keep the defining files equal across both Hermes homes, event-driven.
 - `system-probe.sh` — canonical LIVE state dump.
 - `tencentdb-embed-failover.mjs` — Embedding-key failover for the TencentDB memory gateway (W62).
 - `test-leg3-30k.sh` — can a candidate provider actually carry a full agent turn?
@@ -445,7 +457,7 @@ Helpers in `~/.hermes/bin`:
 - `ttrpg`: 67
 - Plugin directories: `adaptive-router`, `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `memory_tencentdb`, `model-providers`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`
 - Desktop clients: Conduit 1.2.0
-- Last recorded `hermes plugins check` (2026-12-28T06:00:46.961179+00:00): 13 plugin(s) checked, updates available then: `conduit_push`
+- Last recorded `hermes plugins check` (2026-12-29T06:01:27.138543+00:00): 14 plugin(s) checked, updates available then: `camofox`, `google`, `hermes-mobile-app-connector`, `qqbot`, `weixin`
 
 ## How this file stays true
 

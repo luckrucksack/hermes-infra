@@ -322,6 +322,7 @@ scripts/camofox-library-fetch.mjs
 scripts/check-model-retired.sh
 scripts/check-tracks.py
 scripts/composio_drive.py
+scripts/cut-long-timeouts.sh
 scripts/daily-call-report.py
 scripts/discord_orphan_scan.py
 scripts/disk-guard.sh
@@ -352,6 +353,8 @@ scripts/notify-push.py
 scripts/notify.sh
 scripts/oas-book-nordic.py
 scripts/oas-nordic-sundays-calendar.py
+scripts/patch-memory-timeouts.py
+scripts/patch-tdai-gateway.py
 scripts/peer-health.sh
 scripts/port-up
 scripts/post-update-land.sh
@@ -366,6 +369,7 @@ scripts/start-camofox.sh
 scripts/start-llm-router.sh
 scripts/start-searxng.sh
 scripts/start-tencentdb-gateway.sh
+scripts/sync-defining.sh
 scripts/system-probe.sh
 scripts/tencentdb-embed-failover.mjs
 scripts/test-leg3-30k.sh

@@ -43,9 +43,10 @@ models appear as a Hermes provider (`antigravity-acp`) instead of as a CLI to
 hand work to. Verified 2026-12-28 with plugin 0.13.13 (pin `fd07bd79`) and
 Google's unified CLI 1.6.2: `initialize` answers `Antigravity ACP Server` 1.6.2
 with authMethods `oauth-personal`, `gemini-api-key`, `agent-platform`. It
-deploys a 406 MB copy of Google's CLI to `~/.local/opt/antigravity-acp/1.6.2`
-behind `~/.local/bin/antigravity-acp-cli`, and needs one attended Google
-sign-in into its own home `~/.hermes/plugin-data/antigravity-acp/isolated-home`
+wants the provider's pinned command at `~/.local/bin/antigravity-acp-cli`
+(tier 4 of its launch ladder, re-resolved on every launch), and needs one
+attended Google sign-in into its own home
+`~/.hermes/plugin-data/antigravity-acp/isolated-home`
 (isolation since issue #182 keeps the child out of the real `~/.gemini`).
 Before that sign-in `session/new` answers `-32000 Authentication required`;
 `HERMES_ANTIGRAVITY_ACP_ISOLATED_HOME=0` opts out of isolation and reuses the
@@ -150,8 +151,27 @@ it is still growing; the rest are written once. The directory sits outside
   `scripts/install_acp.py install` then aborts pre-deploy with `provider
   registered outside canonical path` and `status` reports
   `provider_registered=missing`. Rename the directory to the canonical one
-  before installing. A running gateway also has to restart before the new
-  provider shows up in the model picker.
+  before installing. The running gateway picks the new provider up through the
+  control-socket `reload-plugins` verb, with no restart of the gateway or the
+  dashboard process.
+
+- **A missing launcher falls back in silence.** Measured 2026-12-28: with
+  `~/.local/bin/antigravity-acp-cli` absent and `agy` not on the PATH the
+  resolving process sees (the gateway's launchd PATH does not include
+  `~/.local/bin`), the provider's auth probe fails and Hermes answers from
+  `fallback_providers` instead. The reply looks normal; only
+  `~/.hermes/logs/errors.log` carries `Primary provider auth failed (... needs
+  the /Users/<you>/.local/bin/antigravity-acp-cli command ...)`. The launcher is
+  the requirement, not the 406 MB copy the installer leaves in
+  `~/.local/opt/antigravity-acp/<version>/`: a shim that execs the installed
+  `agy` with `acp --process-per-session` satisfies tier 4 and saves the
+  duplicate. Verify with a real completion, never with a config read or an ACP
+  handshake: `hermes -z "Reply with exactly: provider check OK" --provider
+  antigravity-acp -m gemini-helium-low --usage-file /tmp/receipt.json`, then read
+  `provider` and `model` out of the receipt and confirm errors.log has no auth
+  warning. No restart follows a restored launcher: the command resolves per
+  launch and the login probe caches positives only, so no stale negative
+  survives.
 
 ## Brief discipline
 

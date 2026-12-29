@@ -47,13 +47,17 @@ except Exception:
     CERT_CTX = None
 
 PORT = int(os.environ.get("LLM_ROUTER_PORT", "8430"))
-TIMEOUT = float(os.environ.get("LLM_ROUTER_TIMEOUT", "115"))   # per attempt
-DEADLINE = float(os.environ.get("LLM_ROUTER_DEADLINE", "225"))  # whole chain,
-                                                                # under gateway's TDAI_LLM_TIMEOUT_MS
-RESERVE = float(os.environ.get("LLM_ROUTER_RESERVE", "60"))     # seconds held back
-                                                                # per LATER provider, so a
-                                                                # stalling primary cannot
-                                                                # starve the fallbacks
+# 2026-12-28 (W21): nimble timeouts. llm-router.log shows real legs answer in
+# 0.4-12s (one 28s outlier on a 41KB prompt); 15s per attempt and 45s for the
+# whole chain keep the worst case under a minute. Was 115s/225s: a stalling free
+# leg burned ~4 minutes before the chain gave up.
+TIMEOUT = float(os.environ.get("LLM_ROUTER_TIMEOUT", "15"))    # per attempt
+DEADLINE = float(os.environ.get("LLM_ROUTER_DEADLINE", "45"))  # whole chain,
+                                                               # under the gateway's timeoutMs
+RESERVE = float(os.environ.get("LLM_ROUTER_RESERVE", "5"))     # seconds held back
+                                                               # per LATER provider, so a
+                                                               # stalling primary cannot
+                                                               # starve the fallbacks
 EVENT_DIR = os.environ.get("EVENT_DIR", os.path.expanduser("~/.hermes/events"))
 
 BASES = {
@@ -114,6 +118,18 @@ CHAIN = parse_chain(os.environ.get(
 if len(CHAIN) < 2:
     print("[router] WARNING single-provider chain — any stall on it is a total "
           "outage; add a fallback to LLM_ROUTER_CHAIN", flush=True)
+
+
+def chain_for(payload):
+    """Per-request leg order. A request that names a model present in the chain
+    gets that leg FIRST with the rest behind it: the memory gateway pins
+    deepseek/deepseek-v4.1-flash, the one cheap paid leg, so extraction never
+    waits on a free leg. Every other caller gets the free-first chain order."""
+    want = str(payload.get("model") or "").strip()
+    pinned = [e for e in CHAIN if e[1] == want] if want else []
+    if not pinned:
+        return CHAIN
+    return pinned + [e for e in CHAIN if e[1] != want]
 
 
 def _shape_for_provider(prov, body):
@@ -241,12 +257,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400, "bad json")
             return
         deadline = time.monotonic() + DEADLINE
+        chain = chain_for(payload)
         failures = []
-        for idx, (prov, model, base, key) in enumerate(CHAIN):
+        for idx, (prov, model, base, key) in enumerate(chain):
             # Hold RESERVE seconds back for every provider after this one, so
             # a primary that stalls both attempts cannot consume the whole
             # chain deadline and leave the fallbacks unreachable.
-            reserve = RESERVE * (len(CHAIN) - idx - 1)
+            reserve = RESERVE * (len(chain) - idx - 1)
             remaining = deadline - time.monotonic() - reserve
             if remaining < 1:
                 failures.append((prov, "deadline-exceeded", ""))

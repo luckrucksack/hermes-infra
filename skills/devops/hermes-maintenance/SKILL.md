@@ -84,6 +84,16 @@ hermes update --backup --yes
   `references/update-preflight-and-audit.md`. **Probe the path list first**, a moved path returns an
   empty diff, indistinguishable from "no changes". Wedged drains, dashboard restart, `hermes pm
   doctor` digests, truncated receipts: `references/update-restart-traps.md`.
+- **A raised `agent.restart_drain_timeout` disables the shutdown watchdog and turns every stop into a
+  timeout kill.** The unit is sized `TimeoutStopSec = max(drain, cron_drain_timeout + 10) + 30`
+  while the watchdog's leash is `drain + 60`, so the watchdog can only fire when
+  `cron_drain_timeout + 30 > restart_drain_timeout` — with the shipped cron drain of 30, **any drain
+  above 0 leaves the backstop dead.** Measured 2026-12-29 on the box: drain 180 gave
+  `TimeoutStopSec=210` against a 240 s leash, so every stop burned the full 210 s and ended as
+  `Failed with result 'timeout'`; drain 0 regenerates the unit to 70 against a 60 s leash and the
+  stop completes on its own in 2 s. Fix the drain, not the unit — the leash's 60 s grace exceeds the
+  unit's 30 s headroom by construction, so raising `TimeoutStopSec` only buys a longer kill. The
+  sizing itself is a Hermes-level mismatch worth reporting upstream.
 - **Space is a precondition, not an afterthought.** An update plus the Desktop rebuild wants a few
   GiB of headroom and will delete its own build staging below ~2 GiB free. If `df` on
   `/System/Volumes/Data` reads under 15 GiB, run `devops/update-storage-reclaim` first.
@@ -480,7 +490,13 @@ and ttrpg-events are protected and never shed.
 - **A Mac is not screenless because nothing is displayed.** Every Hermes job is a LaunchAgent
   (`LimitLoadToSessionType` defaults to `Aqua`), so it needs a GUI login session; FileVault On plus
   no auto-login parks the whole fleet at the pre-boot unlock after a reboot until someone types the
-  password. What still needs a screen, its headless neighbour, the Linux peer's linger setting, and
+  the password. **Since macOS 26 that dark Mac is recoverable without walking to it: with Remote
+  Login on, an SSH connection before any user logs in takes an administrator password, unlocks the
+  volume and finishes the boot.** Verify the preconditions rather than assuming them
+  (`systemsetup -getremotelogin`, launchd holding `*:22` for `com.openssh.sshd`, the Mac reachable
+  on `:22` from another host over the tailnet), and call the recovery *likely* rather than proven
+  until someone reboots deliberately: only a real reboot exercises the pre-boot listener, and
+  pre-boot WiFi was flaky before macOS 26.5. What still needs a screen, its headless neighbour, the Linux peer's linger setting, and
   the launchctl+control FDA proof: `references/macos-screenless-fleet.md`.
 - The clipboard is unreadable from inside the agent: never retry it, never paste via synthetic
   keys; install the secret with `~/.hermes/bin/key-form <VAR> --bind <tailnet-ip> --port 8899` and have

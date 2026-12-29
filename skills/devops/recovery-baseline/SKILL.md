@@ -128,6 +128,16 @@ unchanged (7.56 -> 7.56 GiB), the dump ran about 1.1x the database on disk
 (121 MB -> 140 MB, 940 MB -> 1026 MB), and restic stored it about 4.8x smaller
 (710 KiB -> 147 KiB).
 
+The same reasoning answers "stream it to the other host instead of staging here":
+a consistent snapshot still needs a **seekable destination**, so `.backup` cannot
+write into a pipe and the destination being remote does not change that. Two
+honest forms exist for a cross-host move: stage on the source and push (costs the
+source's free space for the size of the database, plus rsync's copy), or
+`.dump | ssh dest 'sqlite3 dest.db'` (no staging, SQL text, slower). Measured
+2026-12-28: six profile databases, 1.5 GiB, staged on a Mac already at 95% and
+4.0 GiB free, which put it under disk-guard's PANIC mark for the length of the
+transfer. On a machine near that mark, pick the second form.
+
 That is a **design change, not a floor correction**, and the cost is the reason:
 the artifact becomes SQL text, so the restore is `sqlite3 new.db < dump.sql`
 rather than a file copy; one `--stdin` invocation is one snapshot, so N stores

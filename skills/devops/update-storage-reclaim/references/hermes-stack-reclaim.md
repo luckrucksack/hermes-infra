@@ -13,6 +13,14 @@ Measured here; re-measure before acting, because versions move.
   (24-hour retention) and the pruned-output store are the bulk.
 - `~/.hermes/installs` 3.6 GB: interpreter environments. **Check
   `.leases`**: if a lease was touched today it is live, so leave it alone.
+  Two generations can sit side by side with **conflicting mtimes** (a real case:
+  `af0d65123bd3787d`, 750 MB, created Nov 24 but with content written 20 minutes
+  before the check, against `53cd25ebe1881a7b`, 443 MB, created Dec 27 and
+  untouched since), and `tools/facts.json` lists *both* in the `owners` array of
+  the same live artifacts, alongside generations already deleted. Neither reads as
+  dead, and directory mtime is not a death test. `installs` is in `protected()`
+  besides, so withdraw such an item rather than re-aiming it at the other
+  generation.
 - `~/.hermes/hermes-agent/node_modules` 1.2 GB: **dev-only** deps. Confirm
   `lsof | grep -c node_modules` is 0 first, and restore with `pnpm install`.
 - `~/.hermes/hermes-agent/apps/desktop/{build,release}` **658 MB** of Electron

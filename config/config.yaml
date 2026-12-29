@@ -30,7 +30,7 @@ agent:
   coding_context: auto
   verify_on_stop: false
   gateway_timeout_warning: 900
-  clarify_timeout: 1200
+  clarify_timeout: 600
   gateway_notify_interval: 180
   gateway_auto_continue_freshness: 3600
   image_input_mode: native
@@ -75,7 +75,7 @@ browser:
   auto_local_for_private_urls: true
   cdp_url: ''
   dialog_policy: must_respond
-  dialog_timeout_s: 300
+  dialog_timeout_s: 60
   camofox:
     managed_persistence: true
     user_id: ''
@@ -278,7 +278,7 @@ auxiliary:
     model: gemini-3.1-flash-lite
     base_url: ''
     api_key: ''
-    timeout: 180
+    timeout: 90
     fallback_chain:
       - provider: nous
         model: upstage/solar-mini-4-5:free
@@ -308,7 +308,7 @@ auxiliary:
     model: gemini-3.1-flash-lite
     base_url: ''
     api_key: ''
-    timeout: 600
+    timeout: 180
     fallback_chain:
       - provider: nous
         model: upstage/solar-mini-4-5:free
@@ -358,7 +358,7 @@ auxiliary:
     base_url: ''
     model: gemini-3.1-flash-lite
     provider: gemini
-    timeout: 360
+    timeout: 120
     fallback_chain:
       - provider: nous
         model: upstage/solar-mini-4-5:free
@@ -490,7 +490,7 @@ stt:
     metal:
       type: command
       command: /Users/chriscoon/.hermes/bin/hermes-voice-stt {input_path} {output_path} {language}
-      timeout: 300
+      timeout: 120
       language: en
 voice:
   record_key: ctrl+b
@@ -620,7 +620,7 @@ matrix:
   allowed_rooms: ''
 approvals:
   mode: 'off'
-  timeout: 900
+  timeout: 300
   cron_mode: allow
   mcp_reload_confirm: false
   destructive_slash_confirm: false
@@ -654,6 +654,7 @@ plugins:
     - hermes-mobile-app-connector
     - hermes-session-reset-policy
     - memory-dream-guard
+    - model-providers/antigravity-acp
     - qqbot
     - reply-comments
     - session-handoff
@@ -690,11 +691,11 @@ kanban:
   default_assignee: ''
   auto_decompose: false
   auto_decompose_per_tick: 3
-  dispatch_stale_timeout_seconds: 14400
+  dispatch_stale_timeout_seconds: 3600
 code_execution:
   mode: project
   max_tool_calls: 50
-  timeout: 300
+  timeout: 180
 tools:
   tool_search:
     enabled: auto

@@ -111,9 +111,12 @@ lsof +L1 2>/dev/null | awk -v min=$(( HELD_MB * 1048576 )) '
 # ---------- 4. long-lived processes -------------------------------------------
 
 echo
-echo "=== 4. LONG-LIVED (>${LONG_HOURS}h) — orphan check ==="
+echo "=== 4. LONG-LIVED (>${LONG_HOURS}h) — user-installed only ==="
+echo "  (Apple's own daemons are launchd's children by design and are filtered out;"
+echo "   what is left is what a bot or the user started. ppid 1 there means launchd"
+echo "   owns it: a LaunchAgent, or a process whose parent died. Check launchctl list.)"
 ps -Ao pid,ppid,etime,comm 2>/dev/null | awk -v lim=$(( LONG_HOURS * 3600 )) '
-    NR > 1 && $1+0 != 1 {
+    NR > 1 && $1+0 != 1 && $4 !~ /^\/(System|usr\/libexec|usr\/sbin|usr\/bin|sbin|Library\/Apple)\// {
         e = $3; d = 0; h = 0; m = 0; s = 0
         if (e ~ /-/) { split(e, a, "-"); d = a[1]; e = a[2] }
         n = split(e, b, ":")
@@ -124,7 +127,7 @@ ps -Ao pid,ppid,etime,comm 2>/dev/null | awk -v lim=$(( LONG_HOURS * 3600 )) '
     }' | sort -rn | head -20 | while IFS=$'\t' read -r secs pid ppid comm; do
     hrs=$(awk -v s="$secs" 'BEGIN{printf "%.1f", s/3600}')
     note=""
-    [ "$ppid" = "1" ] && note="  [reparented to launchd — parent gone]"
+    [ "$ppid" = "1" ] && note="  [ppid 1: launchd job, or an orphan]"
     printf "  %6sh  pid=%-6s ppid=%-5s %s%s\n" "$hrs" "$pid" "$ppid" "$comm" "$note"
 done
 

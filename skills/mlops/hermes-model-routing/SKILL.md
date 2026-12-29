@@ -195,6 +195,13 @@ primary buys nothing.
   names whichever pipe actually served it. The WebUI picker, the running session and the gateway
   process each hold their own resolution, so none stands in for the receipt. Do not let the user
   believe a switch happened when it didn't, that caused a critical trust failure in July 2026.
+- **A failed provider auth probe falls back silently.** Hermes answers from `fallback_providers`
+  without saying so: the reply looks normal, the receipt names the *fallback* provider, and the only
+  trace is `~/.hermes/logs/errors.log` (`Primary provider auth failed`). A plugin whose launch ladder
+  pins an absolute launcher path has no PATH fallback, so deleting that file demotes the provider with
+  no error anywhere else. Read the receipt's `provider` field and grep errors.log before calling a
+  provider functional, and retract any earlier reading that named a different provider than the one
+  requested: that was the fallback answering.
 - **A config switch does not move conversations that already exist.** Every session row stores its
   own pin (WebUI sidecars at `~/.hermes/webui/sessions/<id>.json`; the same fields on `state.db`),
   and a resumed chat restores it. Say this plainly when the request is "switch it for everything",
@@ -317,7 +324,7 @@ to retrieval.
 <!-- ROUTING:START (generated from ~/.hermes/config.yaml by gen-architecture.py; do not edit) -->
 ## The rail, as built
 
-Generated from `~/.hermes/config.yaml` (sha256 `5270b558ccb1`) by `gen-architecture.py`; a rebuild rewrites this block, so do not edit inside it.
+Generated from `~/.hermes/config.yaml` (sha256 `2c792402cef2`) by `gen-architecture.py`; a rebuild rewrites this block, so do not edit inside it.
 
 - Main: `openrouter` / `deepseek/deepseek-v4.1-flash`
 - Aliases: none
