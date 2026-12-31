@@ -61,6 +61,8 @@ def judge(rail, provider, model):
         return f"provider '{provider}' is not on the free allowlist (unknown bill)"
     if rule.get("kind") == "free-ids-only" and not model.endswith(":free"):
         return f"'{model}' on provider '{provider}' is not a ':free' id"
+    if rule.get("kind") == "allowed-ids-only" and model not in rail.get("allowed_paid_ids", []):
+        return f"'{model}' on provider '{provider}' is not in allowed_paid_ids"
     return None
 
 

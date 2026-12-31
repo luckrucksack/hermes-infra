@@ -1,9 +1,11 @@
 model:
   aliases: {}
-  default: deepseek/deepseek-v4.1-flash-1214
-  provider: openrouter
+  default: deepseek-ai/DeepSeek-V4-Flash-0731
+  provider: gonka
   base_url: ''
 fallback_providers:
+  - provider: openrouter
+    model: deepseek/deepseek-v4.1-flash-1214
   - provider: nous
     model: upstage/solar-mini-4-5:free
   - provider: gemini
@@ -40,6 +42,8 @@ agent:
     hype: YOOO LET'S GOOOO!!! 🔥🔥🔥 I am SO PUMPED to help you today! Every question is AMAZING and we're gonna CRUSH IT together! This is gonna be LEGENDARY! ARE YOU READY?! LET'S DO THIS! 💪😤🚀
     surfer: Duuude! You're chatting with the chillest AI on the web, bro! Everything's gonna be totally rad. I'll help you catch the gnarly waves of knowledge while keeping things super chill. Cowabunga! 🤙
   reasoning_effort: medium
+  reasoning_overrides:
+    deepseek-ai/DeepSeek-V4-Flash-0731: none
   verbose: false
 terminal:
   backend: local
@@ -846,6 +850,19 @@ platforms:
       platform: discord
       user_id: '549719514170785797'
 providers:
+  gonka:
+    api: https://api.gonkarouter.io/v1
+    key_env: GONKA_API_KEY
+    default_model: deepseek-ai/DeepSeek-V4-Flash-0731
+    extra_headers:
+      X-Gonka-No-Fallback: 'true'
+    extra_body:
+      chat_template_kwargs:
+        thinking: false
+    models:
+      deepseek-ai/DeepSeek-V4-Flash-0731:
+        context_length: 256000
+        supports_reasoning: false
   deepseek:
     stale_timeout_seconds: 180
   groq:
