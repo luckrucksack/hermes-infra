@@ -8,7 +8,7 @@
 > database. Not the design of the system (an architecture document) and not the
 > record of why a choice was made (an ADR, architecture decision record): the live
 > inventory of what exists, where it runs, what version it is, and who updates it.
-> Generated 2026-12-31 03:00 PST on Chriss-MacBook-Air.
+> Generated 2026-12-31 03:02 PST on Chriss-MacBook-Air.
 > Every fact below was read from the running machine, not from memory.
 > Hand-maintained content is limited to what a probe cannot know: each bot's
 > purpose and the machine it belongs to (both declared in `fleet.yaml`), and
@@ -19,7 +19,7 @@
 - macOS 27.0.1 on arm64, host `Chriss-MacBook-Air`, user `chriscoon`
 - Hermes Agent **v1.1.1 (2026.9.24)** · stable · local `4f19896848cf`
 - Install: `/Users/chriscoon/.hermes/hermes-agent` (git)
-- Disk: 67Gi used of 108Gi, 8.8Gi available (89%) — read 03:00 PST; free space moves on its own (purgeable), so this is a reading, not a budget
+- Disk: 67Gi used of 108Gi, 8.8Gi available (89%) — read 03:02 PST; free space moves on its own (purgeable), so this is a reading, not a budget
 - **4 bot profiles** (see the roster below)
 
 ## Peer host
@@ -30,7 +30,7 @@ hostname reads `hermina`. This document is generated on one of the two, and the
 section below describes the other; the peer's own live inventory is the
 `ARCHITECTURE.md` in its own `~/.hermes`.
 
-- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 6 days, 10 hours, 13 minutes
+- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 6 days, 10 hours, 15 minutes
 - Disk: 21G of 468G, 423G free (5% used)
 - Hermes: Hermes Agent v1.1.1 (2026.9.24) · stable · local 4f19896848cf
 - Gateway `:8642` **up** · DNS `:53` **up** · 100.93.246.24   hermina             luckyrucksack@  linux  -
@@ -52,7 +52,7 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 - Model: `deepseek/deepseek-v4.1-flash-1214` via `openrouter`
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 114 · .env keys: 55 · SOUL.md: yes
+- Skills: 115 · .env keys: 55 · SOUL.md: yes
 - Session store: 1.0G
 - Plugins on: `adaptive-router`, `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `model-providers/antigravity-acp`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`
 
@@ -63,7 +63,7 @@ Eberron campaign GM, a sealed world of its own, entered from the phone.
 - Model: `deepseek/deepseek-v4.1-flash-1214` via `openrouter`
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 121 · .env keys: 41 · SOUL.md: yes
+- Skills: 122 · .env keys: 41 · SOUL.md: yes
 - Session store: 12M
 - Plugins on: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
 
@@ -74,7 +74,7 @@ Delta Green GM, the live play bot for the Extremophilia campaign. Fidelity first
 - Model: `deepseek/deepseek-v4.1-flash-1214` via `openrouter`
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 118 · .env keys: 46 · SOUL.md: yes
+- Skills: 119 · .env keys: 46 · SOUL.md: yes
 - Session store: 74M
 - Plugins on: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
 
@@ -85,7 +85,7 @@ AI Game Master for the TTRPG campaign. Foundry VTT bridge on :30000, campaign re
 - Model: `deepseek/deepseek-v4.1-flash-1214` via `openrouter`
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 67 · .env keys: 38 · SOUL.md: yes
+- Skills: 68 · .env keys: 38 · SOUL.md: yes
 - Session store: 158M
 - Plugins on: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `session-handoff`, `web-trafilatura`, `weixin`
 
@@ -128,7 +128,7 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `ai.hermes.inline-comments` — running (pid 8785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `ai.hermes.webui` — running (pid 21762)
 - `application.com.nousresearch.hermes.65681826.65683185` — running (pid 47796)
-- `com.hermes.arch-watch` — running (pid 28140)
+- `com.hermes.arch-watch` — running (pid 30276)
 - `com.hermes.bedit-view` — running (pid 98149)
 - `com.hermes.camofox` — running (pid 63261)
 - `com.hermes.daily-digest` — loaded, last exit 0
@@ -143,7 +143,7 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `com.hermes.memory-dream` — loaded, last exit 0
 - `com.hermes.peer-health` — loaded, last exit 0
 - `com.hermes.searxng` — running (pid 39898)
-- `com.hermes.skills-links` — running (pid 28494)
+- `com.hermes.skills-links` — loaded, last exit 0
 - `com.hermes.stack-update` — loaded, last exit 1
 - `com.hermes.tencentdb-gateway` — running (pid 26474) · last exit 1
 - `com.hermes.ttrpg-events` — running (pid 48147) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
@@ -405,10 +405,10 @@ Helpers in `~/.hermes/bin`:
 
 ## Skills and plugins
 
-- Root skills: 114
-- `eberron-campaign`: 121
-- `extremophilia-actual-play`: 118
-- `ttrpg`: 67
+- Root skills: 115
+- `eberron-campaign`: 122
+- `extremophilia-actual-play`: 119
+- `ttrpg`: 68
 - Plugin directories: `adaptive-router`, `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `memory_tencentdb`, `model-providers`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`
 - Desktop clients: Conduit 1.2.0
 - Last recorded `hermes plugins check` (2026-12-31T06:02:41.125732+00:00): 14 plugin(s) checked, updates available then: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `qqbot`, `weixin`

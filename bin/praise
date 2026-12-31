@@ -131,7 +131,7 @@ def render_block(max_chars: int = 1100) -> str:
         e = latest[shape]
         day = (e.get("ts") or "")[:10]
         n = counts[shape]
-        count_txt = f"{n}x " if n > 1 else ""
+        count_txt = f"{n}x, " if n > 1 else ""
         quote = _clip(e.get("quote", ""), 110)
         lines.append(
             f"- {shape} ({count_txt}{day}): {_clip(e.get('behavior', ''), 170)}"
@@ -192,7 +192,7 @@ def cmd_add(args) -> int:
     if not shape:
         print("praise: --shape is required (a short key for the behaviour, e.g. finish-the-job)", file=sys.stderr)
         return 2
-    if not (args.quote or "").strip() and not args.allow_empty_quote:
+    if not (args.quote or "").strip() and args.source == "user":
         print("praise: --quote is required (his exact words)", file=sys.stderr)
         return 2
     if not (args.behavior or "").strip():
@@ -297,6 +297,8 @@ def cmd_hook(args) -> int:
             return 0
         if payload.get("parent_session_id"):
             return 0  # subagent: no praise block in child prompts
+        if (payload.get("platform") or "") in ("cron", "webhook"):
+            return 0  # scheduled runs have no conversation to steer
         block = render_block()
         if block:
             sys.stdout.write(json.dumps({"context": block}))
@@ -320,7 +322,6 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--shape", default="", help="short key for the behaviour")
         p.add_argument("--evidence", default="", help="proof: session, file, commit")
         p.add_argument("--profile", default="", help="bot that earned it (default: $HERMES_PROFILE or default)")
-        p.add_argument("--allow-empty-quote", action="store_true", help=argparse.SUPPRESS)
 
     p_add = sub.add_parser("add", help="record a praise Chris gave")
     add_common(p_add)
