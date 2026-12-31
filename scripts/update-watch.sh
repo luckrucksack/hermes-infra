@@ -95,7 +95,9 @@ webui_fresh() {   # 0 = the running webui started at or after the agent HEAD com
     head_ts=$(git -C "$H/hermes-agent" log -1 --format=%ct 2>/dev/null)
     [ -n "$epoch" ] && [ -n "$head_ts" ] && [ "$epoch" -ge "$head_ts" ]
 }
-if [ ! -x "$H/scripts/webui-stale-watchdog.sh" ]; then
+if [ "$(uname -s)" != "Darwin" ]; then
+    : # launchd-only layer: a Linux home (hermina) has no ai.hermes.webui launchd job
+elif [ ! -x "$H/scripts/webui-stale-watchdog.sh" ]; then
     WEBUI_LINE="webui: NOT CHECKED — $H/scripts/webui-stale-watchdog.sh is missing or not executable, so a stale webui will 409 every turn"
 elif webui_fresh; then
     printf '%s\twebui already on the new code (layer 1 restarted it)\n' "$(ts)" >>"$LOG"
