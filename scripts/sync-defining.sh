@@ -70,7 +70,10 @@ fi
 # push. Non-destructive: nothing on the box is deleted, and the union merge of
 # 2026-12-31 put every box-only skill into the Mac tree first.
 if [ "$PUBLISH" = 1 ] && [ -f "$HOME/.ssh/hermes_b100_ed25519" ]; then
-  rsync -a --exclude '.bundled_manifest' --exclude '.hub' --exclude '.archive' \
+  # --checksum, not rsync's default size+mtime quick check: files that came back
+  # through the repo's normalize() have the same size and a fresh mtime, so the
+  # quick check skipped them and 8 skills stayed drifted.
+  rsync -a --checksum --exclude '.bundled_manifest' --exclude '.hub' --exclude '.archive' \
     -e "ssh -i $HOME/.ssh/hermes_b100_ed25519 -o BatchMode=yes -o ConnectTimeout=8" \
     "$LIVE/skills-canonical/" "chriscoon@192.168.86.181:.hermes/skills-canonical/" \
     && echo "skills-canonical pushed to hermina" || echo "WARN: skills push to hermina failed"
