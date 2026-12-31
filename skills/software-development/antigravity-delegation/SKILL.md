@@ -143,9 +143,10 @@ connection (measured 2026-12-31).
 
 Hermina's profile `.env` files each carry `API_SERVER_KEY` so `/p/<profile>/`
 answers to the Mac's peer key; her state DBs hold Linux paths
-(`/home/chriscoon/...`), not the Mac's. Hermina's dashboard is at
-`http://100.93.246.24:9119` (direct, no tailscale serve) with the same admin
-password as the Mac's.
+(`/home/chriscoon/...`), not the Mac's. Hermina's gateway Webapp is served at
+`https://hermina.tailfe4749.ts.net` (tailscale serve -> 127.0.0.1:9120,
+tailnet only); the standalone dashboard on `http://100.93.246.24:9119` is
+deprecated and Conduit no longer accepts it.
 
 ## Pitfalls (all measured)
 

@@ -270,6 +270,37 @@ there by design ("do this from a separate shell outside the gateway"), and the
 block is not to be worked around by another verb or by hiding it in a script.
 When a check needs a timer, extend an already-loaded job.
 
+## Conduit: a host's URL is the gateway's Webapp, not the dashboard
+
+A Conduit host entry must point at the gateway-served Webapp (the listener
+on `127.0.0.1:9120`, exposed as `webapp.public_url`), never at the standalone
+dashboard (`hermes dashboard`, port 9119). Pointed at the dashboard the app
+shows the dashboard's own banner: "The Web Dashboard is deprecated: the
+gateway's Webapp (`hermes webapp`) and Hermes Desktop replace it."
+
+A second host (here Hermina) needs three things, all on that host:
+
+1. `tailscale serve --bg http://127.0.0.1:9120` (with `sudo` on Linux unless
+   the user is the tailscale operator), giving `https://<host>.<tailnet>.ts.net`.
+2. `webapp.enabled: true` and `webapp.public_url: https://<host>.<tailnet>.ts.net`
+   in the gateway home's `config.yaml` (`hermes config set webapp.public_url ...`).
+3. Restart the gateway (`systemctl --user restart hermes-gateway` on Linux,
+   `hermes-restart` on the Mac). It takes ~40 s to recover sessions; `9120`
+   answers `503 gateway_not_ready` until then, then `302 /login`.
+
+Verify from another tailnet machine: `/` 302, `/login` 200,
+`/api/plugins/conduit_push/capabilities` 401 (reachable, auth-gated). The
+`webapp/session-token` file on disk is not an auth credential (expired), so
+this is the whole unauthenticated check. The phone signs in with the
+dashboard basic-auth username/password (`admin` + the dashboard password).
+
+Pairing per profile: with plugin 0.24+ the app creates the code and posts it
+to `/api/plugins/conduit_push/pair?profile=`, so no code is typed. A profile
+needs `conduit_push` in its `plugins.enabled` and a `plugins/conduit_push`
+symlink to the main install; Conduit's Edit Bot > Turn On does both itself.
+`hermes -p <profile> conduit-push status` prints "not paired" (not an error)
+when the plugin is loaded and waiting.
+
 ## Anti-Patterns: What NOT To Do
 
 1. **DO NOT use iPhone Mirroring + cua-driver to debug an iPhone app's settings.** iPhone Mirroring is a pixel stream with no accessibility tree. Cua-driver can't click on elements inside it. This is a time sink that goes nowhere.
