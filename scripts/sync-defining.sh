@@ -64,6 +64,9 @@ if [ "$ADOPT" = 1 ]; then
 fi
 
 if [ "$PUBLISH" = 1 ]; then
+  # Union-sync the praise ledger with the peer first, so entries recorded on hermina
+  # reach the Mac (hermina cannot push; the Mac is the only publisher).
+  [ -x "$HOME/.hermes/bin/praise" ] && "$HOME/.hermes/bin/praise" sync >/dev/null 2>&1
   python3 "$REPO/mirror-to-infra.py" >/dev/null 2>&1 && echo "mirrored home -> repo"
   if ! git diff --quiet || ! git diff --cached --quiet; then
     git add -A

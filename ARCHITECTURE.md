@@ -128,7 +128,7 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `ai.hermes.inline-comments` — running (pid 8785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `ai.hermes.webui` — running (pid 21762)
 - `application.com.nousresearch.hermes.65681826.65683185` — running (pid 47796)
-- `com.hermes.arch-watch` — running (pid 27271)
+- `com.hermes.arch-watch` — running (pid 28140)
 - `com.hermes.bedit-view` — running (pid 98149)
 - `com.hermes.camofox` — running (pid 63261)
 - `com.hermes.daily-digest` — loaded, last exit 0
@@ -143,7 +143,7 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `com.hermes.memory-dream` — loaded, last exit 0
 - `com.hermes.peer-health` — loaded, last exit 0
 - `com.hermes.searxng` — running (pid 39898)
-- `com.hermes.skills-links` — loaded, last exit 0
+- `com.hermes.skills-links` — running (pid 28494)
 - `com.hermes.stack-update` — loaded, last exit 1
 - `com.hermes.tencentdb-gateway` — running (pid 26474) · last exit 1
 - `com.hermes.ttrpg-events` — running (pid 48147) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
