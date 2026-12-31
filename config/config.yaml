@@ -714,7 +714,7 @@ tools:
     threshold_pct: 10
     search_default_limit: 5
     max_search_limit: 20
-    listing_max_tokens: 2500
+    listing_max_tokens: 500
     defer:
       - computer_use
       - session_search
@@ -738,6 +738,7 @@ tools:
       - read_window_below
       - focus_pane
       - delegate_task
+      - skills_list
 logging:
   level: INFO
   max_size_mb: 5
