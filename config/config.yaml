@@ -943,3 +943,10 @@ mcp_servers:
     timeout: 120
     connect_timeout: 60
     enabled: true
+bot_peers:
+  hermina:
+    url: http://100.93.246.24:8642
+hooks:
+  on_session_start:
+    - command: /Users/chriscoon/.hermes/agent-hooks/disk-guard-trigger.sh
+      timeout: 10

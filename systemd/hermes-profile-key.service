@@ -1,0 +1,11 @@
+[Unit]
+Description=Give every named Hermes profile this host's peer API_SERVER_KEY
+Documentation=file://%h/.hermes/bin/profile-key-sync
+
+[Service]
+Type=oneshot
+ExecStart=%h/.hermes/bin/profile-key-sync
+Environment="PATH=%h/.hermes/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
+
+[Install]
+WantedBy=default.target

@@ -8,7 +8,7 @@
 > database. Not the design of the system (an architecture document) and not the
 > record of why a choice was made (an ADR, architecture decision record): the live
 > inventory of what exists, where it runs, what version it is, and who updates it.
-> Generated 2026-12-31 02:22 PST on Chriss-MacBook-Air.
+> Generated 2026-12-31 02:47 PST on Chriss-MacBook-Air.
 > Every fact below was read from the running machine, not from memory.
 > Hand-maintained content is limited to what a probe cannot know: each bot's
 > purpose and the machine it belongs to (both declared in `fleet.yaml`), and
@@ -19,7 +19,7 @@
 - macOS 27.0.1 on arm64, host `Chriss-MacBook-Air`, user `chriscoon`
 - Hermes Agent **v1.1.1 (2026.9.24)** · stable · local `4f19896848cf`
 - Install: `/Users/chriscoon/.hermes/hermes-agent` (git)
-- Disk: 67Gi used of 108Gi, 9.7Gi available (88%) — read 02:22 PST; free space moves on its own (purgeable), so this is a reading, not a budget
+- Disk: 67Gi used of 108Gi, 9.8Gi available (88%) — read 02:47 PST; free space moves on its own (purgeable), so this is a reading, not a budget
 - **4 bot profiles** (see the roster below)
 
 ## Peer host
@@ -30,7 +30,7 @@ hostname reads `hermina`. This document is generated on one of the two, and the
 section below describes the other; the peer's own live inventory is the
 `ARCHITECTURE.md` in its own `~/.hermes`.
 
-- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 6 days, 9 hours, 35 minutes
+- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 6 days, 10 hours, 0 minutes
 - Disk: 21G of 468G, 423G free (5% used)
 - Hermes: Hermes Agent v1.1.1 (2026.9.24) · stable · local 4f19896848cf
 - Gateway `:8642` **up** · DNS `:53` **up** · 100.93.246.24   hermina             luckyrucksack@  linux  -
@@ -52,7 +52,7 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 - Model: `deepseek/deepseek-v4.1-flash-1214` via `openrouter`
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 114 · .env keys: 54 · SOUL.md: yes
+- Skills: 114 · .env keys: 55 · SOUL.md: yes
 - Session store: 1.0G
 - Plugins on: `adaptive-router`, `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `model-providers/antigravity-acp`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`
 
@@ -128,7 +128,7 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `ai.hermes.inline-comments` — running (pid 8785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `ai.hermes.webui` — running (pid 84716)
 - `application.com.nousresearch.hermes.65681826.65683185` — running (pid 47796)
-- `com.hermes.arch-watch` — running (pid 1991)
+- `com.hermes.arch-watch` — running (pid 13345)
 - `com.hermes.bedit-view` — running (pid 98149)
 - `com.hermes.camofox` — running (pid 63261)
 - `com.hermes.daily-digest` — loaded, last exit 0
@@ -360,6 +360,7 @@ Helpers in `~/.hermes/bin`:
 - `no-chat-timeout-guard` — keep every Hermes chat window from ever timing out or
 - `paid-surface-check` — paid-surface-check: name the workstream briefs that carry no routing decision.
 - `post-update-check` — run this right after `hermes update`. Exits non-zero and prints
+- `profile-key-sync` — give every named Hermes profile on this host the peer API_SERVER_KEY.
 - `prose-lint` — prose-lint — flag advertising-copy tells in a drafted reply.
 - `prose-tells.json` — no description line
 - `prove-arch-watch-block.sh` — Does the code-guard block in arch-watch.sh speak exactly when it should?

@@ -416,5 +416,12 @@ printf '%s\tSWEEP\tmode=%s\tdisk free %s -> %s KB\tchange %+d MB\treport=%s\n' \
     "$(ts)" "$( [ "$DRY" = "1" ] && echo dry-run || echo apply )" \
     "$DF_START" "$DF_END" "$(( NET_DELTA / 1024 ))" "$REPORT" >>"$LOG"
 
+# Stamp the run so disk-guard's light pass knows the sweep is fresh and does
+# not run it again inside the same week (both machines share this contract).
+if [ "$DRY" = "0" ]; then
+    mkdir -p "$HH/state" 2>/dev/null
+    date +%s >"$HH/state/storage-sweep.last" 2>/dev/null || true
+fi
+
 echo "storage-sweep: disk free ${DF_START} -> ${DF_END} KB (change $(printf '%+d' "$(( NET_DELTA / 1024 ))") MB) — $REPORT"
 exit 0

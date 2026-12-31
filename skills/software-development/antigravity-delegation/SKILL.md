@@ -102,6 +102,47 @@ markers, zero surviving keys). The newest session is re-exported every run becau
 it is still growing; the rest are written once. The directory sits outside
 `hermes-infra` and is not in the mirror's copy list, so it cannot be pushed.
 
+## Reaching the bots on Hermina (the second host)
+
+Hermina (BOSGAME B100, tailnet `100.93.246.24`, LAN `192.168.86.181`) runs a
+multiplexed gateway: eight profiles behind one API server. The Mac registers
+it as the peer `hermina`, so any run on this Mac, agy included, can message a
+Hermina bot from the shell:
+
+```bash
+# one tiny message to a Hermina bot; prints the bot's reply
+/Users/chriscoon/.local/bin/hermes peer dm hermina/<profile> "message"
+
+# long job: start it, then read the result
+/Users/chriscoon/.local/bin/hermes peer run hermina/<profile> --idempotency-key <key> < brief.txt
+/Users/chriscoon/.local/bin/hermes peer status hermina <run-id>
+
+# list peers / confirm registration
+/Users/chriscoon/.local/bin/hermes peer list
+```
+
+Profiles: `default`, `ai-study-research-and-tutoring`, `book-editor`,
+`bosgame-b1`, `daily-briefing`, `machinery`, `music`, `ssdi`.
+
+`hermes peer` is on PATH inside agy runs (`~/.local/bin` is in PATH), and the
+absolute path above works regardless. `agy-run` passes the environment
+through, so `HERMES_HOME` and the stored peer key in `~/.hermes/.env` are the
+same ones the Mac's agents use. A profile with no Bot Chat yet gets one
+created on the first dm.
+
+For file-level work on Hermina, ssh is the path (key
+`~/.ssh/hermes_b100_ed25519`):
+
+```bash
+ssh -i ~/.ssh/hermes_b100_ed25519 chriscoon@192.168.86.181 'command'
+```
+
+Hermina's profile `.env` files each carry `API_SERVER_KEY` so `/p/<profile>/`
+answers to the Mac's peer key; her state DBs hold Linux paths
+(`/home/chriscoon/...`), not the Mac's. Hermina's dashboard is at
+`http://100.93.246.24:9119` (direct, no tailscale serve) with the same admin
+password as the Mac's.
+
 ## Pitfalls (all measured)
 
 - **Plan mode cannot deliver a file.** With `--mode plan --yolo`, agy runs read-only

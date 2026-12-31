@@ -40,6 +40,7 @@ bin/model-rail
 bin/no-chat-timeout-guard
 bin/paid-surface-check
 bin/post-update-check
+bin/profile-key-sync
 bin/prose-lint
 bin/prose-tells.json
 bin/prove-arch-watch-block.sh

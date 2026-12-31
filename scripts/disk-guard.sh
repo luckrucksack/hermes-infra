@@ -1,9 +1,11 @@
 #!/bin/bash
 # disk-guard.sh — keep the Data volume off the floor.
 #
-# launchd, not cron: com.hermes.disk-guard.plist runs this every 900s
-# (StartInterval). launchd is the right tool for a periodic local timer;
-# cron would work too but adds nothing here and is the last resort.
+# Event-driven, not a 15-minute timer: launchd (Mac) and systemd (Hermina) run
+# this once at boot/login, and ~/.hermes/agent-hooks/disk-guard-trigger.sh is
+# an on_session_start shell hook that wakes it when a session opens (debounced,
+# detached). The weekly deeper sweep rides that same wake-up (sweep_if_due).
+# No cron, no interval: the guard runs when work is actually happening.
 #
 # What it does, in order:
 #
@@ -442,7 +444,7 @@ check_spend() {
     [ "$SPEND_TEST" = "1" ] && sfx="_test"
     if ! left=$(spend_read); then
         printf '%s\tBALANCE-CANNOT\t%s\tfloor $%s\tnothing pushed; a check that could not run is not a zero balance\n' \
-            "$(ts)" "$SPEND_CANNOT" "$SPEND_FLOOR_USD" >>"$LOG"
+            "$(ts)" "${SPEND_CANNOT:-spend read failed inside a subshell}" "$SPEND_FLOOR_USD" >>"$LOG"
         return 0
     fi
     now=$(date +%s)
@@ -1245,6 +1247,26 @@ light_pass() {
     restart_orphan_log_holders
 }
 
+# The deeper weekly sweep (storage-sweep.sh) rides every wake-up of the guard
+# instead of a timer of its own. It cannot sit inside light_pass: the light
+# pass only runs when free space is below the threshold, and a box with plenty
+# of room (Hermina, 422 GiB free) never enters it. The sweep stamps its own
+# last run, so the Mac's weekly-maintenance job and this path never both run it
+# inside one week.
+sweep_if_due() {
+    local stamp last now
+    [ "$DRY" = "0" ] || return 0
+    [ -x "$HH/scripts/storage-sweep.sh" ] || return 0
+    stamp="$HH/state/storage-sweep.last"
+    last=$(cat "$stamp" 2>/dev/null); last=${last:-0}
+    case "$last" in ''|*[!0-9]*) last=0 ;; esac
+    now=$(date +%s)
+    [ $(( now - last )) -ge "${SWEEP_EVERY_S:-604800}" ] || return 0
+    printf '%s\tSWEEP-DUE\tlast deeper sweep %s days ago\trunning storage-sweep.sh from the guard wake-up\n' \
+        "$(ts)" "$(( (now - last) / 86400 ))" >>"$LOG"
+    bounded 1800 /bin/bash "$HH/scripts/storage-sweep.sh" >>"$LOG" 2>&1 || true
+}
+
 # Class B: package and build caches. A re-download, not a rebuild.
 # Sizes are the measurement of 2026-12-16 on this machine, so the order is the
 # evidence's order and not a habit's.
@@ -1410,6 +1432,9 @@ if ! over_threshold || [ "$FORCE" = "1" ]; then
         fi
     fi
 fi
+
+# The deeper weekly sweep, on every wake-up when its 7-day stamp says it is due.
+sweep_if_due
 
 # ------------------------------------------------------------- the finish ----
 AFTER=$(free_kb)

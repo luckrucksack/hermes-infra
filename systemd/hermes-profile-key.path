@@ -1,0 +1,8 @@
+[Unit]
+Description=Give new Hermes profiles the peer API_SERVER_KEY (event: profiles dir changes)
+
+[Path]
+PathChanged=%h/.hermes/profiles
+
+[Install]
+WantedBy=default.target
