@@ -55,7 +55,7 @@ Standing preference: daily digests go to **iMessage** (he reads texts); Discord
    `~/Library/Messages/chat.db` read-only and confirm the message row exists
    with the expected text before claiming the feature works.
 6. **Fail loudly.** On any send failure the script sources
-   `~/.hermes/scripts/notify.sh` and pushes a Discord alert naming the failure;
+   `~/.hermes/scripts/notify/notify.sh` and pushes a Discord alert naming the failure;
    it never exits 0 on a failed send.
 7. **Schedule with launchd, only after a verified send.** Write
    `~/Library/LaunchAgents/<label>.plist` with `StartCalendarInterval`, lint it

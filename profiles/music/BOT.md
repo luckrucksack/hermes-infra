@@ -10,4 +10,4 @@ Numbers live in `~/.hermes/tracks.jsonl`, one line per canonical track, assigned
 once and never reused. A track keeps its number in every session and every list,
 so "T14" means the same recording wherever it appears.
 
-check: ~/.hermes/scripts/check-tracks.py: every line parses, ids are unique, no key is reused.
+check: ~/.hermes/scripts/mac/check-tracks.py: every line parses, ids are unique, no key is reused.

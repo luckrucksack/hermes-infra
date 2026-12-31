@@ -33,12 +33,12 @@ gh-ci-watch discover | handle | log | test
 
 | Piece | Path | Fires |
 |---|---|---|
-| `com.hermes.gh-ci-watch` | `~/.hermes/scripts/gh-ci-watchd.py` | launchd KeepAlive; one `gh event listen --follow` child per watched PR |
-| `com.hermes.gh-ci-handle` | `~/.hermes/scripts/gh-ci-handle.py` | WatchPaths on `~/.hermes/events/github-events.jsonl` |
-| `com.hermes.gh-ci-discover` | `~/.hermes/scripts/gh-ci-discover.py` | WatchPaths on each clone's `.git`; registers new PRs, reports a red default branch |
-| decision logic | `~/.hermes/scripts/gh_ci_events.py` | pure, unit-tested |
-| notification | `~/.hermes/scripts/notify-push.py` | Conduit push, then Discord, then a banner |
-| fix runner | `~/.hermes/scripts/gh-ci-fixrun.sh` | detaches a headless `hermes -z` run |
+| `com.hermes.gh-ci-watch` | `~/.hermes/scripts/ci/gh-ci-watchd.py` | launchd KeepAlive; one `gh event listen --follow` child per watched PR |
+| `com.hermes.gh-ci-handle` | `~/.hermes/scripts/ci/gh-ci-handle.py` | WatchPaths on `~/.hermes/events/github-events.jsonl` |
+| `com.hermes.gh-ci-discover` | `~/.hermes/scripts/ci/gh-ci-discover.py` | WatchPaths on each clone's `.git`; registers new PRs, reports a red default branch |
+| decision logic | `~/.hermes/scripts/ci/gh_ci_events.py` | pure, unit-tested |
+| notification | `~/.hermes/scripts/notify/notify-push.py` | Conduit push, then Discord, then a banner |
+| fix runner | `~/.hermes/scripts/ci/gh-ci-fixrun.sh` | detaches a headless `hermes -z` run |
 
 Feed `~/.hermes/events/github-events.jsonl` (CloudEvent + `_watch` block),
 state `gh-ci-state.json`, audit `gh-ci-decisions.jsonl`, kill switch
@@ -85,7 +85,7 @@ bytes unread for two minutes. `main()` drains the feed while it is still growing
 
 ## Notifying him
 
-`~/.hermes/scripts/notify-push.py TITLE BODY` pushes through the profile's
+`~/.hermes/scripts/notify/notify-push.py TITLE BODY` pushes through the profile's
 Conduit pairing and prints what the relay answered (`{"accepted": true,
 "delivered": true}`), then falls back to `hermes -p default send --to discord`
 and then to a banner. Log what came back, never "sent": a send that was

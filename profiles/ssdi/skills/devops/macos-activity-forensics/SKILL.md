@@ -73,6 +73,6 @@ time window to get the *why*, not just the what.
 
 - `references/callhistory-db.md` — CallHistoryDB schema, joins, and field semantics
   for phone-call forensics.
-- `~/.hermes/scripts/daily-call-report.py` — working example: builds the daily
+- `~/.hermes/scripts/notify/daily-call-report.py` — working example: builds the daily
   call report from CallHistoryDB + Contacts + Hermes call logs, with `--dry-run`
   and `--send` (delivery in the scheduled-notifications skill).

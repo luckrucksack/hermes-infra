@@ -26,8 +26,8 @@
 # minutes says so and pushes his phone instead of running into the morning.
 set -o pipefail
 
-BRIEF=/Users/chriscoon/.hermes/profiles/daily-briefing/briefing
-NOTIFY=/Users/chriscoon/.hermes/scripts/notify-push.py
+BRIEF=/home/chriscoon/.hermes/profiles/daily-briefing/briefing
+NOTIFY=/home/chriscoon/.hermes/scripts/notify/notify-push.py
 PROFILE=daily-briefing
 TITLE="Morning briefing failed"
 BRIEF_MAX_S=${BRIEF_MAX_S:-300}
