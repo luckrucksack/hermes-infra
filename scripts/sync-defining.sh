@@ -29,9 +29,13 @@ case "$MODE" in
   report|--pull|--apply) ;;
   *) echo "usage: sync-defining.sh [--pull|--apply]"; exit 2 ;;
 esac
+# --apply NEVER adopts: the publisher's live home is the source of truth, and an
+# adopt step here silently reverted a just-made live edit on 2026-12-31 (the
+# repo copy was older, so doctrine.md lost the edit before it was mirrored).
+# Only --pull adopts, because the consumer box has no edits of its own.
 ADOPT=0; PUBLISH=0
 [ "$MODE" = "--pull" ] && ADOPT=1
-[ "$MODE" = "--apply" ] && ADOPT=1 && PUBLISH=1
+[ "$MODE" = "--apply" ] && PUBLISH=1
 FILES=(SOUL.md doctrine.md fleet-rules.md)
 [ -d "$REPO/.git" ] || { echo "no repo at $REPO"; exit 2; }
 
