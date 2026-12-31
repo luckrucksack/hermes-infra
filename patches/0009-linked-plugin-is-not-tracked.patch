@@ -1,0 +1,115 @@
+From 925079b8aa91519c9b5ba2190526025f254cf791 Mon Sep 17 00:00:00 2001
+From: luckrucksack <120098804+luckrucksack@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 01:27:48 -0800
+Subject: [PATCH] plugins: a linked plugin dir is never tracked, even with a
+ stale sidecar row
+
+A profile that loads a plugin through a symlink to a checkout elsewhere (one copy
+shared by every profile) reported a failure every update tick: "auto-apply of
+conduit_push not applied: Plugin 'conduit_push' is no longer installed."
+
+The dir is a link, and Hermes never updates or removes files outside the plugins
+directory, so the update belongs to the checkout the link points at. But provenance
+reconciled on (row, .git) alone: a sidecar row left behind by an older install plus
+the .git the link resolves to made the dir read as a git install Hermes manages. The
+check then offered an update, and the apply path resolved the dir under the profile's
+home, refused it, and reported it as no longer installed.
+
+A dir that is a symlink (or a junction) and carries a .git is now classified
+self-cloned with no row, whatever the sidecar says, which is what the docs already
+promise: a link to a checkout elsewhere is never tracked. The check names the
+checkout to pull in and offers nothing to auto-apply.
+
+Tests: a linked plugin with a stale sidecar row is not an update target (provenance
+self-cloned with no row; check_provenanced leaves update_available None and names the
+checkout).
+
+Hermes-Patch-Marker: hermes_cli/plugins_provenance.py:def _is_link(path: Path) -> bool:
+---
+ hermes_cli/plugins_provenance.py              | 21 ++++++++++++++++-
+ .../test_plugins_linked_update_hint.py        | 23 +++++++++++++++++++
+ 2 files changed, 43 insertions(+), 1 deletion(-)
+
+diff --git a/hermes_cli/plugins_provenance.py b/hermes_cli/plugins_provenance.py
+index 200ff0ebcc..4c42cfa75e 100644
+--- a/hermes_cli/plugins_provenance.py
++++ b/hermes_cli/plugins_provenance.py
+@@ -10,6 +10,10 @@ from a manual copy (settled 2026-09-03, plugin-auto-update plan):
+   git only  = self-cloned      — adoptable; origin URL carried ready
+   row only  = provenance drift — flagged with a reinstall remedy
+ 
++A dir that is a link to a checkout elsewhere is self-cloned whatever the
++sidecar says: Hermes never updates or removes files outside the plugins
++directory, so a leftover row must not make the link look tracked.
++
+ Pure functions over (plugins_dir, sidecar rows) — no globals, no
+ network, fully testable. The sidecar remains the single authority for
+ what *hermes* installed; this module only reads it.
+@@ -104,6 +108,15 @@ def _git_origin_url(plugin_dir: Path) -> Optional[str]:
+     return None
+ 
+ 
++def _is_link(path: Path) -> bool:
++    """A plugin dir that is a symlink (or a Windows junction): Hermes loads it but never tracks it,
++    because it does not change files outside the plugins directory. A sidecar row must not outvote
++    that: the row records how the dir was once installed, not a claim about the link."""
++    from pm.filesystem import is_junction
++
++    return path.is_symlink() or is_junction(path)
++
++
+ def plugins_provenance(plugins_dir: Path) -> list[Provenance]:
+     """Classify every plugin dir under plugins_dir per the 2x2."""
+     rows = read_sidecar_rows(plugins_dir)
+@@ -121,7 +134,13 @@ def plugins_provenance(plugins_dir: Path) -> list[Provenance]:
+         row = rows.get(plugin_dir.name)
+         row = row if isinstance(row, dict) else None
+ 
+-        if row and has_git:
++        if _is_link(plugin_dir) and has_git:
++            # A link to a checkout elsewhere is never tracked, whatever a sidecar row says: Hermes
++            # does not change files outside the plugins directory, so the update belongs to the
++            # checkout the link points at. Reading such a row as a git install makes the update check
++            # offer an update the apply path then refuses as "no longer installed", every tick.
++            klass, row = ProvenanceClass.SELF_CLONED, None
++        elif row and has_git:
+             klass = ProvenanceClass.GIT
+         elif row and not has_git:
+             klass = ProvenanceClass.DRIFT
+diff --git a/tests/hermes_cli/test_plugins_linked_update_hint.py b/tests/hermes_cli/test_plugins_linked_update_hint.py
+index 124164e55c..5d9a915930 100644
+--- a/tests/hermes_cli/test_plugins_linked_update_hint.py
++++ b/tests/hermes_cli/test_plugins_linked_update_hint.py
+@@ -36,6 +36,29 @@ def test_linked_checkout_is_told_to_pull_where_it_lives(tmp_path):
+     assert str(checkout) in reason
+ 
+ 
++@pytest.mark.platforms("posix")
++def test_linked_plugin_with_a_stale_sidecar_row_is_not_an_update_target(tmp_path):
++    """A row left behind by an older install must not make a link look tracked: the check would then
++    offer an update that the apply path refuses as "no longer installed", once per tick."""
++    from hermes_cli.plugins_updates import check_provenanced
++
++    checkout = _checkout(tmp_path / "src" / "plug")
++    plugins = tmp_path / "plugins"
++    plugins.mkdir()
++    os.symlink(checkout, plugins / "plug")
++    (plugins / ".install-metadata.json").write_text(
++        '{"plug": {"pinned": false, "revision": "' + "a" * 40
++        + '", "source": "https://example.invalid/o/plug.git"}}')
++
++    (prov,) = plugins_provenance(plugins)
++    result = check_provenanced(prov, fetch=lambda url: "", ls_remote=lambda src: "b" * 40)
++
++    assert prov.klass.value == "self-cloned" and prov.row is None
++    assert result.klass == "self-cloned"
++    assert result.update_available is None  # never offered to the auto-apply tick
++    assert str(checkout) in result.reason
++
++
+ @pytest.mark.platforms("posix")
+ def test_named_verb_on_a_linked_plugin_says_where_to_update_it(tmp_path, monkeypatch, capsys):
+     from hermes_cli.plugins_cmd_update import cmd_adopt
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,43 @@
+From 98751650196a1018578b1b1d73dd6d7bcbaa75ce Mon Sep 17 00:00:00 2001
+From: luckrucksack <120098804+luckrucksack@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:32:57 -0800
+Subject: [PATCH] cron: a run's own session stays out of the chat lists
+
+Every 07:00 briefing showed its words twice: once in the Bot Chat, where the
+run's report is delivered as a note, and once in the run's own session, which
+sits in the chat lists beside it (source=cron, hidden 0, archived 0). The run
+chat is a run record, not a conversation.
+
+The session the run creates is now archived with the idle sweep's stamp at
+creation. The lists leave an archived row out, nothing is deleted -- the run is
+still there to open, its output file and its push untouched -- and resuming or
+compressing the lineage un-hides it, as session_retention's un-archive does for
+any sweep-archived chat.
+
+Hermes-Patch-Marker: gateway/session_cron.py:partial(store.maintenance.auto_archive_lineage, ref.session_id)
+---
+ gateway/session_cron.py | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/gateway/session_cron.py b/gateway/session_cron.py
+index bc1211a3ac..c3934e4d47 100644
+--- a/gateway/session_cron.py
++++ b/gateway/session_cron.py
+@@ -222,6 +222,14 @@ async def operation(authority, name, params, actor=None):
+             ref = restore_local_session(authority, ref['session_id'])
+         from gateway.session_authority import admission_row
+         store = authority_persistence(authority)
++        # A scheduled run's own session is a run record, not a conversation. The Bot Chat carries
++        # the report, so without this the run's chat sits in the chat lists beside it as a second
++        # copy of the same words every morning (the briefing's 07:00 runs did, 2026-12-13..23).
++        # Archive it with the idle sweep's stamp at creation: the chat lists leave an archived row
++        # out, nothing is deleted (the run is still there to open, its output file and its push
++        # untouched), and resuming or compressing the lineage un-hides it, as session_retention's
++        # own un-archive does for any sweep-archived chat.
++        await tracked_write(authority, partial(store.maintenance.auto_archive_lineage, ref.session_id))
+         receipt = await tracked_write(authority, lambda: admission_row(store.admissions.admit(
+             epoch=authority.epoch, principal_id=actor.subject, session_id=ref.session_id, request_id=request_id,
+             payload={'text': params['extra_prompt'] or ''}, gate=authority.gate_refusal())[0]),
+-- 
+2.54.0 (Apple Git-157)
+

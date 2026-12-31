@@ -1,0 +1,116 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: luckrucksack <120098804+luckrucksack@users.noreply.github.com>
+Subject: [PATCH] backup: skip AppleDouble stubs and files that vanish mid-archive
+
+Two ways a live HERMES_HOME turned a good pre-update backup into None:
+
+1. macOS AppleDouble metadata stubs (._notepad.db, 163 bytes, "AppleDouble
+   encoded Macintosh file") carried into a copied profile tree on Linux. Any
+   name ending .db goes to the SQLite snapshotter, whose failure aborts the
+   whole backup (Hermina, 2026-12-31: profiles/bosgame-b1/cron/._notepad.db).
+   Skip ._* files in _should_exclude: they are resource-fork stubs, not data.
+2. Transient files (telemetry task_ledger, conduit-live-steps.json, live
+   scratch) removed between the walk and the write were recorded as errors;
+   any error publishes the archive as incomplete and create_pre_update_backup
+   returns None (Mac, 2026-12-31: 3 vanished files, 1.87 GB salvage dropped).
+   Skip a file that is gone instead of counting it as a failure.
+
+Hermes-Patch-Marker: hermes_cli/backup.py:name.startswith("._")
+---
+diff --git a/hermes_cli/backup.py b/hermes_cli/backup.py
+index 21edaa1ed9..8ffb2ab643 100644
+--- a/hermes_cli/backup.py
++++ b/hermes_cli/backup.py
+@@ -315,6 +315,11 @@ def _should_exclude(rel_path: Path) -> bool:
+     if any(p in _EXCLUDED_DIRS and (p != "hermes-agent" or p == parts[0]) for p in parts):
+         return True
+     name = rel_path.name
++    # macOS AppleDouble metadata sidecars (``._foo``, ``._notepad.db``) are resource-fork stubs,
++    # not data: a copied tree can carry them onto another host, where the ``._x.db`` name alone
++    # would hand a non-SQLite file to the snapshotter and abort the whole backup.
++    if name.startswith("._"):
++        return True
+     return name in _EXCLUDED_NAMES or name.startswith(_EXCLUDED_PREFIXES) or name.endswith(_EXCLUDED_SUFFIXES)
+ 
+ 
+@@ -420,6 +425,11 @@ def _write_zip_entries(
+     """
+     total_bytes = 0
+     for i, (abs_path, rel_path) in enumerate(files_to_add, 1):
++        # A transient file (telemetry ledger, live scratch) removed between the walk and this
++        # write is not a backup failure; recording it as an error would publish the whole
++        # archive as incomplete and make the caller drop it.
++        if not abs_path.exists():
++            continue
+         try:
+             if abs_path.suffix == ".db":
+                 size = _zip_sqlite_snapshot(zf, abs_path, rel_path, out_path)
+@@ -432,6 +442,9 @@ def _write_zip_entries(
+                 _write_zip_file(zf, abs_path, str(rel_path))
+                 if track_bytes:
+                     total_bytes += abs_path.stat().st_size
++        except FileNotFoundError:
++            # Removed between the exists() check and the read: same transient case, not an error.
++            continue
+         except (PermissionError, OSError, ValueError) as exc:
+             on_error(rel_path, exc)
+             continue
+diff --git a/tests/hermes_cli/test_backup.py b/tests/hermes_cli/test_backup.py
+index 3ee2f250b9..d8dacd81f5 100644
+--- a/tests/hermes_cli/test_backup.py
++++ b/tests/hermes_cli/test_backup.py
+@@ -160,6 +160,15 @@ class TestShouldExclude:
+         # The .db itself is still included (and safe-copied separately)
+         assert not _should_exclude(Path("state.db"))
+ 
++    def test_excludes_appledouble_sidecars(self):
++        """macOS AppleDouble stubs (._foo, ._notepad.db) are metadata, not data: a copied
++        tree carries them to another host, where a ._x.db name alone would hand a
++        non-SQLite file to the snapshotter and abort the whole backup."""
++        from hermes_cli.backup import _should_exclude
++        assert _should_exclude(Path("profiles/bosgame-b1/cron/._notepad.db"))
++        assert _should_exclude(Path("profiles/bosgame-b1/cron/._jobs.json"))
++        assert not _should_exclude(Path("profiles/bosgame-b1/cron/notepad.db"))
++
+     def test_excludes_managed_runtime_trees_at_root(self):
+         """models/, runtimes/, and node/ at a profile-home root hold
+         re-downloadable GGUF weights and runtime binaries that reach
+@@ -1707,6 +1716,38 @@ def _fail_zip_write_after(monkeypatch, member: str, byte_count: int = 120_000) -
+ 
+ 
+ class TestFailedZipMemberRecovery:
++    def test_file_vanishing_after_scan_is_skipped_not_an_error(self, tmp_path):
++        """A transient file removed between the walk and the write (telemetry ledger,
++        live scratch) must not be recorded as an error — that marks the whole archive
++        incomplete and the pre-update caller drops it."""
++        hermes_home = tmp_path / ".hermes"
++        (hermes_home / "profiles" / "p1" / "cron").mkdir(parents=True)
++        (hermes_home / "config.yaml").write_bytes(b"model: test\n")
++        (hermes_home / "transient.json").write_bytes(b"{}\n")
++        (hermes_home / "profiles" / "p1" / "cron" / "notepad.db").write_bytes(b"x")
++
++        from hermes_cli.backup import _iter_backup_files, _write_zip_entries
++        out = tmp_path / "out.zip"
++        entries = list(_iter_backup_files(hermes_home, out))
++        (hermes_home / "transient.json").unlink()
++        (hermes_home / "profiles" / "p1" / "cron" / "notepad.db").unlink()
++
++        errors: list = []
++
++        def fail_db(rel):
++            raise AssertionError(f"db failure on vanished file: {rel}")
++
++        with zipfile.ZipFile(out, "w") as zf:
++            _write_zip_entries(zf, entries, out, on_db_failure=fail_db,
++                               on_error=lambda rel, exc: errors.append((rel, exc)),
++                               on_progress=lambda i: None, track_bytes=False)
++        assert errors == []
++        with zipfile.ZipFile(out) as zf:
++            names = zf.namelist()
++            assert "transient.json" not in names
++            assert "profiles/p1/cron/notepad.db" not in names
++            assert "config.yaml" in names
++
+     def test_automatic_backup_omits_crc_valid_partial_member(self, tmp_path, monkeypatch):
+         hermes_home = tmp_path / ".hermes"
+         hermes_home.mkdir()
