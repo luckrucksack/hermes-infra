@@ -48,7 +48,9 @@ FLAT = [
     ("SOUL.md", "SOUL.md"),
     ("doctrine.md", "doctrine.md"),
     ("fleet-rules.md", "fleet-rules.md"),
-    ("ARCHITECTURE.md", "ARCHITECTURE.md"),
+    # ARCHITECTURE.md is generated PER MACHINE (it describes that machine's
+    # fleet), so it is never mirrored: the repo copy went stale within the hour
+    # and contradicted sync-defining.sh's own rule. Each home regenerates its own.
     # The retirement ledger. Its repo copy under docs/ had been a stale Dec 27
     # snapshot while the live file grew; it has a live source, so mirror it.
     ("RETIRED.md", "docs/RETIRED.md"),
