@@ -74,6 +74,60 @@ out=$(printf '%s\n' "$raw" | sed 's/\x1b\[[0-9;]*m//g')
 fails=$(printf '%s\n' "$out" | grep -cE '^  ✗')
 warns=$(printf '%s\n' "$out" | grep -c '  ! ')
 
+# 4b. Layer 2 — the update path restarts the webui it invalidated, and proves it.
+#     `hermes update` moves the agent checkout and touches no launchd service. The webui
+#     captures the agent HEAD at boot and then refuses EVERY turn with 409
+#     agent_runtime_stale until restarted (the guard is right: half-old modules). Layer 1
+#     (launchd WatchPaths, com.hermes.webui-watchpaths) catches the ref change within
+#     seconds; this is the explicit deploy-path hook, so the update that invalidated the
+#     webui is the thing that restarts it even when that WatchPaths job is not loaded, and
+#     the report says which happened. webui-stale-watchdog.sh owns the staleness test and
+#     the kickstart (one predicate, two triggers): run against a fresh process it no-ops,
+#     so a Layer-1 restart that already happened costs nothing.
+WEBUI_LINE=""
+webui_fresh() {   # 0 = the running webui started at or after the agent HEAD commit
+    local pid lstart epoch head_ts
+    pid=$(launchctl list 2>/dev/null | awk '$3 == "ai.hermes.webui" {print $1}')
+    [ -n "$pid" ] && [ "$pid" != "-" ] || return 1
+    lstart=$(ps -p "$pid" -o lstart= 2>/dev/null | sed 's/  */ /g')
+    [ -n "$lstart" ] || return 1
+    epoch=$(date -j -f "%a %b %d %T %Y" "$lstart" +%s 2>/dev/null)
+    head_ts=$(git -C "$H/hermes-agent" log -1 --format=%ct 2>/dev/null)
+    [ -n "$epoch" ] && [ -n "$head_ts" ] && [ "$epoch" -ge "$head_ts" ]
+}
+if [ ! -x "$H/scripts/webui-stale-watchdog.sh" ]; then
+    WEBUI_LINE="webui: NOT CHECKED — $H/scripts/webui-stale-watchdog.sh is missing or not executable, so a stale webui will 409 every turn"
+elif webui_fresh; then
+    printf '%s\twebui already on the new code (layer 1 restarted it)\n' "$(ts)" >>"$LOG"
+else
+    if [ "${UPDATE_WATCH_NO_RESTART:-0}" = "1" ]; then
+        wout=$(DRY_RUN=1 "$H/scripts/webui-stale-watchdog.sh" 2>&1)
+        WEBUI_LINE="webui: rehearsal, NOT restarted${wout:+ — $wout}"
+    else
+        wout=$("$H/scripts/webui-stale-watchdog.sh" 2>&1)
+        # Fresh process is not enough: it takes ~10s to bind :8787 (measured 2026-12-31:
+        # pid started, http 000 for ten seconds). The verdict means "fresh AND answering",
+        # asked of port-up rather than a hardcoded loopback curl.
+        i=0
+        while [ $i -lt 20 ] && { ! webui_fresh || ! "$H/scripts/port-up" 8787 3 >/dev/null 2>&1; }; do
+            sleep 2; i=$((i + 1))
+        done
+        if webui_fresh && "$H/scripts/port-up" 8787 3 >/dev/null 2>&1; then
+            WEBUI_LINE="webui: restarted on the new code, :8787 answering"
+        else
+            WEBUI_LINE="webui: STILL STALE or not answering after the restart hook — 409s until fixed: launchctl kickstart -k gui/$(id -u)/ai.hermes.webui"
+        fi
+    fi
+    printf '%s\twebui hook: %s%s\n' "$(ts)" "$WEBUI_LINE" "${wout:+ | $wout}" >>"$LOG"
+fi
+case "$WEBUI_LINE" in
+    *"NOT CHECKED"*|*"STILL STALE"*)
+        # Its own notification, before any gateway branch can exit: a webui left stale
+        # refuses every turn and nothing else in this run would say so.
+        command -v notify >/dev/null 2>&1 && notify "Hermes: webui stale after the update" \
+            "$WEBUI_LINE" ;;
+esac
+
 # 5. The doc describes the version that just landed, not the one before it.
 PY=$(ls -d "$H"/tools/python-*/bin/python3 2>/dev/null | head -1)
 [ -x "${PY:-}" ] || PY="$H/hermes-agent/venv/bin/python"
@@ -105,6 +159,8 @@ fi
 drift=$("$H/bin/timeout" 300 "$H/bin/drift-check" 2>&1 | grep -E "^(VERDICT|agent|webui|proc)" | tr '\n' ' ' | cut -c1-400)
 [ -n "$drift" ] && body="$body
 drift: $drift"
+[ -n "$WEBUI_LINE" ] && body="$body
+$WEBUI_LINE"
 
 printf '%s\n' "$body" >>"$LOG"
 

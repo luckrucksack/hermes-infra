@@ -137,6 +137,10 @@ For file-level work on Hermina, ssh is the path (key
 ssh -i ~/.ssh/hermes_b100_ed25519 chriscoon@192.168.86.181 'command'
 ```
 
+Use the LAN address: ssh to the tailnet IP `100.93.246.24` on port 22 is
+intercepted by Tailscale SSH, which demands a browser login and closes the
+connection (measured 2026-12-31).
+
 Hermina's profile `.env` files each carry `API_SERVER_KEY` so `/p/<profile>/`
 answers to the Mac's peer key; her state DBs hold Linux paths
 (`/home/chriscoon/...`), not the Mac's. Hermina's dashboard is at

@@ -92,13 +92,15 @@ would go red if the mechanism ever became possible.
 - Dispatch endpoints (chat/start, git commit-message, …) all return the same 409.
   Fix: restart the WEBUI only: `launchctl kickstart -k gui/$(id -u)/ai.hermes.webui`.
   Do not touch the gateway.
-- **This recurs after EVERY agent update: expected, not a fault.** A watchdog cron
-  auto-heals it within 10 minutes: script `~/.hermes/scripts/webui-stale-watchdog.sh`
-  (job `95705c502bf8`, every 10 min) compares the agent HEAD commit time against the
-  webui process start time and kickstarts the webui when stale. Safe by construction
-  (while stale, the guard refuses every turn, so the kick never drops an in-flight
-  turn). The manual kickstart is only for immediate recovery; silent when healthy,
-  prints one line when it acts.
+- **This recurs after EVERY agent update: expected, not a fault.** Two layers heal it,
+  both driving the one predicate in `~/.hermes/scripts/webui-stale-watchdog.sh` (agent
+  HEAD commit time vs webui process start, plus a state file for backward moves):
+  (1) launchd `WatchPaths` job `com.hermes.webui-watchpaths` on `hermes-agent/.git/HEAD`,
+  `refs/heads/main`, `packed-refs` fires the watchdog within ~1s of the ref moving;
+  (2) `~/.hermes/scripts/update-watch.sh` step 4b runs it after every update and proves
+  the new process is up and `:8787` answering. The 10-min cron backstop is retired.
+  Safe by construction (while stale, the guard refuses every turn); silent when healthy,
+  prints one line when it acts. The manual kickstart is only for immediate recovery.
 - Log-freshness trap: `hermes-webui.log` `ts` fields are UTC; the FILE mtime can look
   stale after a kickstart. Check `launchctl list` PID + `ps -p PID -o lstart` before
   trusting log age.

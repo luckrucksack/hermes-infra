@@ -1,6 +1,7 @@
 # WebUI `agent_runtime_stale` 409 — root-cause analysis & durable fix (2026-08-06)
 
-Status: analysis complete. Implementation pending the owner's go-ahead on layers.
+Status: **Layers 1 + 2 implemented and verified (2026-12-31)**; Layer 3 (client-side
+recovery) not started. See "Implementation record" at the bottom.
 
 ## What the error is
 
@@ -122,3 +123,45 @@ upstream contribution.
 3. Confirm cron backstop still silent when healthy.
 4. Frontend: start a turn during a forced update → auto-retry banner, turn
    lands after restart.
+
+## Implementation record (2026-12-31)
+
+**Layer 1 — built, verified.**
+- `~/Library/LaunchAgents/com.hermes.webui-watchpaths.plist` (WatchPaths on
+  `hermes-agent/.git/HEAD`, `refs/heads/main`, `packed-refs`; ThrottleInterval 10s;
+  RunAtLoad; logs to `~/.hermes/logs/webui-watchpaths.log`). Loaded, last exit 0.
+- `~/.hermes/scripts/webui-stale-watchdog.sh` is the single staleness predicate:
+  agent HEAD commit time vs webui process start, plus a state file so backward and
+  sideways moves (checkout, reset, revert) also restart. Silent when healthy.
+  It was mode 644 — only ever run as `/bin/bash script`, so a direct invocation
+  failed; made executable 2026-12-31.
+- The 10-min cron backstop (`95705c502bf8`) is **retired**; the WatchPaths job is
+  the event-driven replacement and `hermes cron list` no longer carries it.
+- Measured: touching `.git/HEAD` moved the job's `runs` counter 81 → 82 in ~1s and
+  rewrote the state file; the watchdog log shows six real restarts (Dec 17 → Dec 24).
+- Stale branch exercised end-to-end with an isolated `STATE_DIR` (hash-mismatch
+  trigger): the watchdog restarted the webui, new pid, `:8787` 302, and a replay of
+  `POST /api/chat/start` with a bogus session id returned 404 "Session not found"
+  (stale would be 409 agent_runtime_stale).
+
+**Layer 2 — built, verified (step 4b of `~/.hermes/scripts/update-watch.sh`).**
+- `update-watch.sh` is the local update path: a WatchPaths job on the checkout's
+  version markers that already ran `post-update-check`, regenerated ARCHITECTURE.md
+  and delegated the stale-gateway restart to `post-update-land.sh`.
+- Step 4b makes the update path restart the webui it invalidated: it runs the same
+  watchdog (one predicate, two triggers; a no-op when Layer 1 already restarted),
+  then polls until the webui process started at or after the agent HEAD commit AND
+  `scripts/port-up 8787` answers (a fresh process takes ~10s to bind), and writes the
+  verdict into the update notification. `UPDATE_WATCH_NO_RESTART=1` rehearses it as a
+  dry-run. A webui left stale, or the watchdog missing, notifies on its own line
+  before any gateway branch can exit.
+- Verified end-to-end against a scratch `HOME` holding a fake agent checkout whose
+  HEAD commit was newer than the live webui's start: the hook detected staleness,
+  kickstarted the real `ai.hermes.webui`, and logged
+  `webui: restarted on the new code, :8787 answering` (pid 19529 → 21762, http 302).
+  The rehearsal path logged `would kickstart` and left the pid untouched.
+- Not done: the upstream half (a PR making `hermes update` itself restart its
+  launchd dependents). This machine's update path is covered by update-watch.sh.
+
+**Layer 3 — open.** Client-side handling of `agent_runtime_stale` (webui frontend
+"updating, retrying…" + auto-retry; Hermex mapping) is untouched.
