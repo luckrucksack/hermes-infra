@@ -146,16 +146,16 @@
       "paused_reason": null,
       "created_at": "2026-12-29T19:43:43.769324-08:00",
       "next_run_at": "2027-01-01T03:30:00-08:00",
-      "last_run_at": "2026-12-31T03:37:00.878689-08:00",
-      "last_status": "error",
-      "last_error": "Script exited with code 3\nstdout:\n2026-12-31T03:32:02-0800 START tier=critical paths=39 free_before=11.03GiB gomemlimit=384MiB pack_size=16MiB\n2026-12-31T03:32:02-0800 attempt 1\n/Users/chriscoon/.hermes/BOT.md does not exist, skipping\nopen repository\nusing parent snapshot 341e0479\nload index files\nstart scan on [/Users/chriscoon/.hermes/.env /Users/chriscoon/.hermes/config.yaml /Users/chriscoon/.hermes/fleet.yaml /Users/chriscoon/.hermes/SOUL.md /Users/chriscoon/.hermes/doctrine.md /Users/chriscoon/.hermes/ARCHITECTURE.md /Users/chriscoon/.hermes/architecture-state.json /Users/chriscoon/.hermes/auth.json /Users/chriscoon/.hermes/api_keys_reference.md /Users/chriscoon/.hermes/.room-link-grant-secret /Users/chriscoon/.hermes/plans /Users/chriscoon/.hermes/runbooks /Users/chriscoon/.hermes/transcripts /Users/chriscoon/.hermes/memories /Users/chriscoon/.hermes/skills /Users/chriscoon/.hermes/skills-canonical /Users/chriscoon/.hermes/cron /Users/chriscoon/.hermes/scripts /Users/chriscoon/.hermes/bin /Users/chriscoon/.hermes/conduit /Users/chriscoon/.hermes/secret-vault /Users/chriscoon/.ssh/hermes_b100_ed25519 /Users/chriscoon/.ssh/hermes_b100_ed25519.pub /Users/chriscoon/.hermes/profiles /Users/chriscoon/ssdi_case /Users/chriscoon/.config /Users/chriscoon/Library/LaunchAgents /Users/chriscoon/Library/Application Support/FoundryVTT/Config /Users/chriscoon/Library/Application Support/Hermes /Users/chriscoon/.codex/auth.json /Users/chriscoon/.codex/config.toml /Users/chriscoon/workspace /Users/chriscoon/ttrpg_gm /Users/chriscoon/CozyVTT /Users/chriscoon/Coding /Users/chriscoon/.memory-tencentdb /Users/chriscoon/.hermes/plugins /Users/chriscoon/.hermes/backups]\nstart backup on [/Users/chriscoon/.hermes/.env /Users/chriscoon/.hermes/config.yaml /Users/chriscoon/.hermes/fleet.yaml /Users/chriscoon/.hermes/SOUL.md /Users/chriscoon/.hermes/doctrine.md /Users/chriscoon/.hermes/ARCHITECTURE.md /Users/chriscoon/.hermes/architecture-state.json /Users/chriscoon/.hermes/auth.json /Us",
+      "last_run_at": "2026-12-31T05:17:07.438453-08:00",
+      "last_status": "ok",
+      "last_error": null,
       "last_delivery_error": null,
       "last_delivery_unverified": null,
       "last_failure": {
         "at": "2026-12-31T03:37:00.878689-08:00",
         "detail": "Script exited with code 3\nstdout:\n2026-12-31T03:32:02-0800 START tier=critical paths=39 free_before=11.03GiB gomemlimit=384MiB pack_size=16MiB\n2026-12-31T03:32:02-0800 attempt 1\n/Users/chriscoon/.hermes/BOT.md does not exist, skipping\nopen repository\nusing parent snapshot 341e0479\nload index files\nstart scan on [/Users/chriscoon/.hermes/.env /Users/chriscoon/.hermes/config.yaml /Users/chriscoon/.hermes/fleet.yaml /Users/chriscoon/.hermes/SOUL.md /Users/chriscoon/.hermes/doctrine.md /Users/chriscoon/.hermes/ARCHITECTURE.md /Users/chriscoon/.hermes/architecture-state.json /Users/chriscoon/.hermes/auth.json /Users/chriscoon/.hermes/api_keys_reference.md /Users/chriscoon/.hermes/.room-link-grant-secret /Users/chriscoon/.hermes/plans /Users/chriscoon/.hermes/runbooks /Users/chriscoon/.hermes/transcripts /Users/chriscoon/.hermes/memories /Users/chriscoon/.hermes/skills /Users/chriscoon/.hermes/skills-canonical /Users/chriscoon/.hermes/cron /Users/chriscoon/.hermes/scripts /Users/chriscoon/.hermes/bin /Users/chriscoon/.hermes/conduit /Users/chriscoon/.hermes/secret-vault /Users/chriscoon/.ssh/hermes_b100_ed25519 /Users/chriscoon/.ssh/hermes_b100_ed25519.pub /Users/chriscoon/.hermes/profiles /Users/chriscoon/ssdi_case /Users/chriscoon/.config /Users/chriscoon/Library/LaunchAgents /Users/chriscoon/Library/Application Support/FoundryVTT/Config /Users/chriscoon/Library/Application Support/Hermes /Users/chriscoon/.codex/auth.json /Users/chriscoon/.codex/config.toml /Users/chriscoon/workspace /Users/chriscoon/ttrpg_gm /Users/chriscoon/CozyVTT /Users/chriscoon/Coding /Users/chriscoon/.memory-tencentdb /Users/chriscoon/.hermes/plugins /Users/chriscoon/.hermes/backups]\nstart backup on [/Users/chriscoon/.hermes/.env /Users/chriscoon/.hermes/config.yaml /Users/chriscoon/.hermes/fleet.yaml /Users/chriscoon/.hermes/SOUL.md /Users/chriscoon/.hermes/doctrine.md /Users/chriscoon/.hermes/ARCHITECTURE.md /Users/chriscoon/.hermes/architecture-state.json /Users/chriscoon/.hermes/auth.json /Us"
       },
-      "failure_streak": 2,
+      "failure_streak": 0,
       "deliver": "local",
       "origin": {
         "platform": "discord",
@@ -173,13 +173,9 @@
         "lateness_seconds": 121.1,
         "kind": "on_time"
       },
-      "fire_claim": {
-        "at": "2026-12-31T05:16:28.751028-08:00",
-        "by": "Chriss-MacBook-Air.local:57073:90b09adb9b3848a1a3a25a9a1640329a",
-        "extra_slot": "2027-01-01T03:30:00-08:00"
-      },
+      "fire_claim": null,
       "last_run_silent": false
     }
   ],
-  "updated_at": "2026-12-31T05:16:28.751994-08:00"
+  "updated_at": "2026-12-31T05:17:07.440318-08:00"
 }
