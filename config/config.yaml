@@ -691,7 +691,7 @@ kanban:
   worker_log_rotate_bytes: 2097152
   worker_log_backup_count: 1
   orchestrator_profile: ''
-  default_assignee: ''
+  default_assignee: 'default'
   auto_decompose: false
   auto_decompose_per_tick: 3
   dispatch_stale_timeout_seconds: 3600
@@ -947,6 +947,9 @@ bot_peers:
   hermina:
     url: http://100.93.246.24:8642
 hooks:
+  pre_llm_call:
+    - command: /Users/chriscoon/.hermes/agent-hooks/praise-inject.sh
+      timeout: 3
   on_session_start:
     - command: /Users/chriscoon/.hermes/agent-hooks/disk-guard-trigger.sh
       timeout: 10

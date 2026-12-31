@@ -40,6 +40,7 @@ bin/model-rail
 bin/no-chat-timeout-guard
 bin/paid-surface-check
 bin/post-update-check
+bin/praise
 bin/profile-key-sync
 bin/prose-lint
 bin/prose-tells.json
@@ -65,6 +66,7 @@ bin/stack-update
 bin/timeout
 config/config.yaml
 cron/jobs.json
+docs/RETIRED.md
 doctrine.md
 fleet-rules.md
 fleet.yaml
@@ -193,6 +195,7 @@ profiles/ttrpg/skills/ttrpg/ttrpg-campaign-tools.md
 profiles/ttrpg/skills/web/browser-site-login/SKILL.md
 runbooks/bosgame-b100-provisioning.md
 runbooks/recovery-baseline.md
+scripts/README-drive.md
 scripts/agy-context-sync.py
 scripts/apply-local-patches.sh
 scripts/arch-watch.sh
@@ -202,7 +205,6 @@ scripts/camofox-headed-login.mjs
 scripts/camofox-library-fetch.mjs
 scripts/check-model-retired.sh
 scripts/check-tracks.py
-scripts/composio_drive.py
 scripts/cut-long-timeouts.sh
 scripts/daily-call-report.py
 scripts/discord_orphan_scan.py
@@ -240,6 +242,7 @@ scripts/patch-tdai-gateway.py
 scripts/peer-health.sh
 scripts/port-up
 scripts/post-update-land.sh
+scripts/praise-hook-install.py
 scripts/reclaim-state-db.sh
 scripts/recovery-backup-daily.sh
 scripts/reembed-backfill.sh

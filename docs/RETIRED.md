@@ -97,11 +97,145 @@ spend check. No new job, no new timer, no new executable.
 - A pruner that cannot run logs `COPIES-CANNOT` with the reason and deletes
   nothing, so an unreadable tree never reads as a clean pile.
 
-## Open, waiting on owner (not deleted)
+## Retired 2026-12-21
+
+- `profiles/machinery-2`, the bot roster showed it as "Machinery (copy)". A
+  duplicate with 0 sessions, 0 messages, no memories and no bot identity of its
+  own; the gateway's own reconcile line reported "0 adapter(s) connected" for it.
+  Removed in the same pass that declared it: the block came out of `fleet.yaml`
+  (backup `fleet.yaml.bak-20261221-155749`) and the profile was moved rather than
+  deleted, to `~/.hermes/backups/machinery-2-removed-20261221-155749`, with a
+  tarball of the same tree at `machinery-2-profile-20261221-155742.tar.gz`.
+  Restore is one `mv`. `fleet-check` reads 0 findings with 11 profiles declared
+  and 11 observed, so nothing was hidden to make the check quiet.
+
+## Retired 2026-12-21 · doctrine and schedule
+
+One doctrine file replaces two. `doctrine.md` is the single source of fleet rules and
+every `SOUL.md` is generated from it plus that bot's `BOT.md`; `fleet-rules.md` is gone,
+and `fleet-sync` with its launchd job. A generated file that disagrees with its source is
+no longer possible.
+
+Two morning notifiers replaced by one. `ai.hermes.daily-call-report` sent an iMessage at
+08:00 every day whether or not anything had changed, and `com.hermes.event-notify` spoke
+on the same timer. Both are gone; `com.hermes.daily-digest` runs at 08:00, hashes state
+and stays silent when nothing moved.
+
+`com.hermes.reliability-page` is gone. Its timer was removed first and the job left
+loaded with `RunAtLoad`, which runs once and idles, so it was booted out and its plist
+moved to `com.hermes.reliability-page.plist.removed-20261221`. Restore from there if the
+published page is still wanted. The music monthly meter cron and the memory-dream weekly
+delivery also stopped.
+
+`machinery-2` was recreated twice before it stayed gone: the directory had been moved by
+hand while the multiplexer still held it in its roster, so the gateway rebuilt it. The
+supported removal is `hermes profile delete machinery-2 -y`. Recorded so it is not
+learned a third time.
+
+Guardrails tightened in the same pass: telemetry `send: false`, `redact_pii: true`,
+dashboard session TTL 30 days. `sessions.auto_prune` was left false on purpose, because
+pruning deletes conversation history and that is Chris's call, not a refactor's.
+
+## Open, waiting on Chris (not deleted)
 
 - `hermex-push`, a plugin installed and deliberately switched off since the
   double-notification bug. Re-enabling it is one command, so it stays.
 - Two disabled one-shot cron records from 19 December and the three
   `mobile-webapp-*.sh` scripts they ran, the tooling that moved chat onto the
-  Webapp. The owner has decided these stay: the kick script is the recovery path if
+  Webapp. Chris has decided these stay: the kick script is the recovery path if
   the Webapp stops listening, and a recovery path is not dead weight.
+## machinery-2 removal, second pass (2026-12-21 19:21)
+
+The 15:57 move of `profiles/machinery-2` did not tell the running multiplexer
+gateway, whose in-memory roster still served the profile; the directory was
+recreated and kept updating `state.db` and `SOUL.md`. The supported removal is
+`hermes profile delete machinery-2 -y`, which tombstones the profile, notifies the
+multiplexer to unserve it, purges its session/routing identity and removes the
+wrapper. That ran at 19:21 and the profile did not return; the recreated tree was
+tarred first to `backups/machinery-2-recreated-*.tar.gz`. `fleet-check` reads
+0 findings with 11 profiles declared and observed.
+
+## Decisions made for Chris, 2026-12-21
+
+`sessions.auto_prune` stays **off**. He delegated the call with "just do what normal
+people do", and the normal practice is not to delete a user's history to save space that
+is not the real problem. The store is 1.7 GB against 9.7 GiB free, and the slack inside
+it is reclaimed without deleting anything: the WAL was checkpointed (64 MB back) and the
+file vacuumed. Revisit at 2 GB, and then by retention (oldest first) rather than a switch.
+
+`API_SERVER_KEY` is **not rotated**. It never reached a public copy, it is redacted in the
+doc it leaked into, and since the bind is now Tailscale-only it is no longer reachable
+from a shared network. Rotating it would break the phone Chris is typing on, so the
+ordinary practice is to leave a contained credential alone and rotate it when the client
+can be re-paired in the same sitting.
+
+`API_SERVER_HOST` is Tailscale-only in `.env`, applied at the next gateway restart. The
+restart waits for the in-flight workstream to report, because a restart ends workstream
+turns mid-task.
+
+## Retired 2026-12-22 · the fleet-rules pipeline, actually removed
+
+The 2026-12-21 doctrine entry above recorded `fleet-rules.md`, `fleet-sync` and its launchd
+job as gone. All three were still on disk, and five live skills still cited the file as the
+always-on home, so this pass finished the removal and corrected the record. The 12-21 line
+stays as written, because the ledger takes corrections as new lines: what it claimed is now
+true, one day late.
+
+- `~/.hermes/fleet-rules.md`, 21,379 bytes in 20 sections, superseded by `doctrine.md`'s 12
+  sections and 10,353 bytes.
+- `~/.hermes/bin/fleet-sync`, the only reader on the machine, and its byte-identical
+  `fleet-sync.bak-20261221-185025`.
+- `~/Library/LaunchAgents/com.hermes.fleet-sync.plist.bak-20261221-185025`. The job was never
+  loaded; only the `.bak` existed.
+
+Proof it was dead, from a bounded sweep rather than a filesystem walk:
+`scripts/gen-architecture.py` names no fleet-rules path and composes every `SOUL.md` from
+`doctrine.md` plus that bot's `BOT.md`; `launchctl list` shows no fleet job and
+`~/Library/LaunchAgents` no fleet plist; and `bin`, `scripts`, `plugins`, `cron`, `fleet.yaml`,
+`config.yaml`, every profile `config.yaml` and the Hermes core (`hermes-agent`, `*.py`) hold no
+reference. What remains is its own history: the retirement notes in `gen-architecture.py`,
+`doctrine-gate` and `instruction-hygiene`.
+
+Five live skills cited the dead file as authority and were corrected in the same pass:
+`instruction-hygiene` (layer table, candidate-test recipe, pitfalls, size measurements),
+`harness-retro` (and its `references/paper-notes.md`), `hermes-maintenance`,
+`subagent-driven-development`, and `native-mcp/references/skills-over-mcp.md`.
+
+Recovery copy: all three artifacts are in restic snapshot `12213583` of 2026-12-20 20:58 PST
+(the critical tier), listed under `/Users/chriscoon/.hermes/fleet-rules.md`,
+`/Users/chriscoon/.hermes/bin/fleet-sync` and
+`/Users/chriscoon/Library/LaunchAgents/com.hermes.fleet-sync.plist`. The repository is mirrored
+off-machine to `gdrive:Hermes-recovery-restic`. A second copy of the text sits in
+`~/workspace/hermes-infra/instruction-corpus/fleet-rules.md`, left alone: that is the corpus
+archive, not a reader.
+
+Verified after: `gen-architecture.py` re-ran and composed 11 `SOUL.md` files,
+`ARCHITECTURE.md` no longer mentions the file, and `doctrine-gate` reads clean over 22 files.
+Space: `df` read 6.1 GiB free before and 6.1 GiB after, and the four files account for about
+29 KB, so the freed figure is nothing. This pass was about how many things cite a dead file.
+
+## Retired 2026-12-31 · the Drive upload routes, down to one
+
+The 2026-12-20 entry above retired the two Google-OAuth uploaders. This pass finishes the
+consolidation: `composio_drive.py` is gone too, and the one Drive route on the machine is
+`rclone gdrive:`, documented in `~/.hermes/scripts/README-drive.md`.
+
+- `~/.hermes/scripts/composio_drive.py` (4,174 bytes) and its
+  `~/.hermes/scripts/__pycache__/composio_drive.cpython-314.pyc`. Moved to Trash as
+  `~/Trash/composio_drive.py.retired-20261231`, not deleted outright.
+
+Why: it returned `HTTP 401: Unauthorized` / `Invalid API key: ak_**PLzs` on
+`GOOGLEDRIVE_GET_ABOUT` with the only `COMPOSIO_API_KEY` on the machine, a value unchanged in
+every `.env` backup since 2026-12-09, so the key was revoked upstream. The `composio` server is
+also absent from `mcp_servers` in `config.yaml` (only `codegraph` remains). The task note that
+called the script "works" was an August 2026 inbox line, written before the key died.
+
+No caller: `bin`, `scripts`, `plugins`, `cron/jobs.json`, every LaunchAgent plist and the skills
+hold no reference beyond prose (the `hermes-maintenance` approval-policy reference, corrected in
+this pass to point at the README).
+
+Verified after: `rclone about gdrive:` returned the 5 TiB quota (4.5 GiB used); `rclone copyto`
+uploaded a 39-byte probe to `gdrive:Hermes-drive-route-check.txt`, `rclone lsjson` listed it
+back at 39 bytes, and `rclone deletefile` removed it. `df` read 8.8 GiB free; the removal was
+4 KB, so no space claim is made. `gen-architecture.py` re-ran and `ARCHITECTURE.md` no longer
+lists the script.

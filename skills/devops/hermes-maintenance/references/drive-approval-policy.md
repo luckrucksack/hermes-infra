@@ -42,9 +42,11 @@ below are the verified mechanism landscape, NOT a done configuration.
 ## Why the "python 3.11" text appears
 
 `python3` on this Mac resolves to Apple's system Python 3.14; the Hermes
-venv is uv-managed Python 3.11.15. Approval prompts for commands like
-`~/.hermes/hermes-agent/venv/bin/python3.11 ~/.hermes/scripts/composio_drive.py ...`
-show the venv path. It is cosmetic, the venv path, not a version mismatch.
+venv is uv-managed Python 3.11.15. Approval prompts for commands run with the
+venv interpreter (the Composio bridge used to be the example, retired
+2026-12-31; Drive now goes through `rclone gdrive:`, see
+`~/.hermes/scripts/README-drive.md`) show the venv path. It is cosmetic, the
+venv path, not a version mismatch.
 
 ## Storage bucket auth behavior (observed 2026-08-07)
 

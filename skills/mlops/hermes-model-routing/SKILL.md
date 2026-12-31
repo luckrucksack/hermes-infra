@@ -324,7 +324,7 @@ to retrieval.
 <!-- ROUTING:START (generated from ~/.hermes/config.yaml by gen-architecture.py; do not edit) -->
 ## The rail, as built
 
-Generated from `~/.hermes/config.yaml` (sha256 `9072a08f6808`) by `gen-architecture.py`; a rebuild rewrites this block, so do not edit inside it.
+Generated from `~/.hermes/config.yaml` (sha256 `b1ff0ebfeb39`) by `gen-architecture.py`; a rebuild rewrites this block, so do not edit inside it.
 
 - Main: `openrouter` / `deepseek/deepseek-v4.1-flash-1214`
 - Aliases: none

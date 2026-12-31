@@ -8,7 +8,7 @@
 > database. Not the design of the system (an architecture document) and not the
 > record of why a choice was made (an ADR, architecture decision record): the live
 > inventory of what exists, where it runs, what version it is, and who updates it.
-> Generated 2026-12-31 02:54 PST on Chriss-MacBook-Air.
+> Generated 2026-12-31 03:00 PST on Chriss-MacBook-Air.
 > Every fact below was read from the running machine, not from memory.
 > Hand-maintained content is limited to what a probe cannot know: each bot's
 > purpose and the machine it belongs to (both declared in `fleet.yaml`), and
@@ -19,7 +19,7 @@
 - macOS 27.0.1 on arm64, host `Chriss-MacBook-Air`, user `chriscoon`
 - Hermes Agent **v1.1.1 (2026.9.24)** · stable · local `4f19896848cf`
 - Install: `/Users/chriscoon/.hermes/hermes-agent` (git)
-- Disk: 67Gi used of 108Gi, 9.0Gi available (89%) — read 02:54 PST; free space moves on its own (purgeable), so this is a reading, not a budget
+- Disk: 67Gi used of 108Gi, 8.8Gi available (89%) — read 03:00 PST; free space moves on its own (purgeable), so this is a reading, not a budget
 - **4 bot profiles** (see the roster below)
 
 ## Peer host
@@ -30,7 +30,7 @@ hostname reads `hermina`. This document is generated on one of the two, and the
 section below describes the other; the peer's own live inventory is the
 `ARCHITECTURE.md` in its own `~/.hermes`.
 
-- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 6 days, 10 hours, 8 minutes
+- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 6 days, 10 hours, 13 minutes
 - Disk: 21G of 468G, 423G free (5% used)
 - Hermes: Hermes Agent v1.1.1 (2026.9.24) · stable · local 4f19896848cf
 - Gateway `:8642` **up** · DNS `:53` **up** · 100.93.246.24   hermina             luckyrucksack@  linux  -
@@ -128,7 +128,7 @@ Launchd jobs matching the stack (running pid, or last exit status):
 - `ai.hermes.inline-comments` — running (pid 8785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `ai.hermes.webui` — running (pid 21762)
 - `application.com.nousresearch.hermes.65681826.65683185` — running (pid 47796)
-- `com.hermes.arch-watch` — running (pid 19315)
+- `com.hermes.arch-watch` — running (pid 27271)
 - `com.hermes.bedit-view` — running (pid 98149)
 - `com.hermes.camofox` — running (pid 63261)
 - `com.hermes.daily-digest` — loaded, last exit 0
@@ -250,6 +250,7 @@ Local patch series (`~/.hermes/patches`, re-applied after an update by `apply-lo
 
 Scripts in `~/.hermes/scripts`:
 
+- `README-drive.md` — Google Drive on this machine
 - `agy-context-sync.py` — Materialise recent Hermes conversations as markdown for readers outside Hermes.
 - `apply-local-patches.sh` — put this checkout's local fixes back after `hermes update`.
 - `arch-watch.sh` — keep ~/.hermes/ARCHITECTURE.md true without anyone remembering.
@@ -259,7 +260,6 @@ Scripts in `~/.hermes/scripts`:
 - `camofox-library-fetch.mjs` — no description line
 - `check-model-retired.sh` — is a model id fragment really gone from this machine?
 - `check-tracks.py` — check-tracks.py — the check behind the track-numbering rule.
-- `composio_drive.py` — Direct Composio MCP Google Drive bridge.
 - `cut-long-timeouts.sh` — Cut the fleet's long, unexplained timeouts to nimble values (W21, 2026-12-28).
 - `daily-call-report.py` — Daily call report → iMessage to Chris.
 - `discord_orphan_scan.py` — Discord orphan watchdog — weekly scan of the DM channel for user messages
@@ -297,6 +297,7 @@ Scripts in `~/.hermes/scripts`:
 - `peer-health.sh` — is the tailnet up at both ends, and is the peer host alive?
 - `port-up` — is this port answering, on every address its service may bind?
 - `post-update-land.sh` — land a restarted gateway on the new code WITHOUT cutting a
+- `praise-hook-install.py` — praise-hook-install — register the praise-inject pre_llm_call hook in every profile
 - `reclaim-state-db.sh` — One-shot reclaim: return state.db's free pages to the OS.
 - `recovery-backup-daily.sh` — Runs the two recovery tiers recovery-status watches for freshness (critical
 - `reembed-backfill.sh` — One-shot body for the "Finish the memory embedding backfill" cron job.
@@ -360,6 +361,7 @@ Helpers in `~/.hermes/bin`:
 - `no-chat-timeout-guard` — keep every Hermes chat window from ever timing out or
 - `paid-surface-check` — paid-surface-check: name the workstream briefs that carry no routing decision.
 - `post-update-check` — run this right after `hermes update`. Exits non-zero and prints
+- `praise` — praise — Chris's praise ledger: record what he rewards, show it back, promote repeats.
 - `profile-key-sync` — give every named Hermes profile on this host the peer API_SERVER_KEY.
 - `prose-lint` — prose-lint — flag advertising-copy tells in a drafted reply.
 - `prose-tells.json` — no description line

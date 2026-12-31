@@ -1,0 +1,367 @@
+#!/usr/bin/env python3
+"""praise — Chris's praise ledger: record what he rewards, show it back, promote repeats.
+
+An entry is one immutable JSON file in ~/.hermes/retros/praise/ (union-synced between
+Chriss-MacBook-Air and hermina). Subcommands:
+
+  add      record a praise Chris gave (his exact words, the behaviour, the evidence)
+  suggest  nominate work you think deserves praise (pending; never counts until confirmed)
+  confirm  turn a pending nomination into an approved entry
+  list     show entries
+  check    exit 1 when a shape has been praised twice (promotion candidate), 0 none, 2 unreadable
+  block    print the text injected at session start
+  hook     pre_llm_call shell hook: stdin JSON -> {"context": ...} on the first turn only
+  sync     union-sync the ledger with the other machine (best effort)
+
+Examples:
+  praise add --quote "Good job!" --behavior "Landed three rules word for word in doctrine and SOUL, fixed a crash on the way" --shape finish-the-job --evidence "W153"
+  praise suggest --behavior "..." --shape "..." --evidence "..."
+  praise confirm P-20261231T105512Z-a1b2
+  praise list --all
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+HOME = Path.home()
+ROOT = HOME / ".hermes"
+LEDGER = ROOT / "retros" / "praise"
+LOG = ROOT / "logs" / "praise.log"
+SSH_KEY = HOME / ".ssh" / "hermes_b100_ed25519"
+PEER = os.environ.get("HERMES_PRAISE_PEER", "chriscoon@192.168.86.181")
+
+HEADER = (
+    "[Praise ledger, what Chris rewards. Do more of these. When he praises a new behaviour, "
+    'record it now: ~/.hermes/bin/praise add --quote "<his exact words>" --behavior "<what you did>" '
+    '--shape <short-key> --evidence "<proof>"]'
+)
+HEADER_EMPTY = (
+    "[Praise ledger, nothing recorded yet. When Chris praises a behaviour, record it at once: "
+    '~/.hermes/bin/praise add --quote "<his exact words>" --behavior "<what you did>" '
+    '--shape <short-key> --evidence "<proof>"]'
+)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _slug(text: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", (text or "").strip().lower()).strip("-")
+    return s[:60]
+
+
+def _clip(text: str, n: int) -> str:
+    t = " ".join((text or "").split())
+    return t if len(t) <= n else t[: n - 1].rstrip() + "…"
+
+
+def _log(line: str) -> None:
+    try:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        with LOG.open("a", encoding="utf-8") as fh:
+            fh.write(f"{_now()} {line}\n")
+    except OSError:
+        pass
+
+
+def load(include_pending: bool = False):
+    """All entries, oldest first. A malformed file is reported, not fatal."""
+    out = []
+    if not LEDGER.is_dir():
+        return out
+    for p in sorted(LEDGER.glob("*.json")):
+        try:
+            e = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(f"praise: skipping unreadable {p.name}: {exc}", file=sys.stderr)
+            continue
+        if not isinstance(e, dict) or not e.get("shape"):
+            continue
+        if e.get("status", "approved") != "approved" and not include_pending:
+            continue
+        out.append(e)
+    out.sort(key=lambda e: (e.get("ts") or "", e.get("id") or ""))
+    return out
+
+
+def _write(entry: dict) -> Path:
+    LEDGER.mkdir(parents=True, exist_ok=True)
+    path = LEDGER / f"{entry['id']}.json"
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(entry, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    return path
+
+
+def _new_id() -> str:
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return f"P-{stamp}-{uuid.uuid4().hex[:4]}"
+
+
+def _shape_counts(entries):
+    counts: dict[str, int] = {}
+    for e in entries:
+        if e.get("status", "approved") == "approved":
+            counts[e["shape"]] = counts.get(e["shape"], 0) + 1
+    return counts
+
+
+def render_block(max_chars: int = 1100) -> str:
+    entries = [e for e in load() if e.get("status", "approved") == "approved"]
+    if not entries:
+        return HEADER_EMPTY
+    counts = _shape_counts(entries)
+    latest: dict[str, dict] = {}
+    for e in entries:
+        latest[e["shape"]] = e  # load() is oldest first, so the last one wins
+    # count desc, then most recently praised first (two stable passes)
+    order = sorted(counts, key=lambda s: latest[s].get("ts") or "", reverse=True)
+    order = sorted(order, key=lambda s: -counts[s])
+    lines = [HEADER]
+    for shape in order[:5]:
+        e = latest[shape]
+        day = (e.get("ts") or "")[:10]
+        n = counts[shape]
+        count_txt = f"{n}x " if n > 1 else ""
+        quote = _clip(e.get("quote", ""), 110)
+        lines.append(
+            f"- {shape} ({count_txt}{day}): {_clip(e.get('behavior', ''), 170)}"
+            + (f' ("{quote}")' if quote else "")
+        )
+    repeats = [s for s in order if counts[s] >= 2]
+    if repeats:
+        lines.append(
+            "Promotion candidates (praised 2+ times): "
+            + ", ".join(repeats)
+            + ". Draft the rule or skill patch, show Chris the wording, land it only after he says go."
+        )
+    block = "\n".join(lines)
+    if len(block) > max_chars:
+        keep = []
+        used = 0
+        for ln in lines:
+            if used + len(ln) + 1 > max_chars:
+                break
+            keep.append(ln)
+            used += len(ln) + 1
+        block = "\n".join(keep) if len(keep) > 1 else block[:max_chars]
+    return block
+
+
+def sync(quiet: bool = False) -> int:
+    """Union-sync the ledger directory with the peer (never overwrites, never deletes)."""
+    if not SSH_KEY.exists():
+        if not quiet:
+            print("praise: no peer key on this host, sync skipped (local ledger only)")
+        return 0
+    LEDGER.mkdir(parents=True, exist_ok=True)
+    ssh = f"ssh -i {SSH_KEY} -o ConnectTimeout=6 -o BatchMode=yes"
+    steps = [
+        ["ssh", "-i", str(SSH_KEY), "-o", "ConnectTimeout=6", "-o", "BatchMode=yes", PEER,
+         "mkdir -p ~/.hermes/retros/praise"],
+        ["rsync", "-a", "--ignore-existing", "-e", ssh, f"{PEER}:~/.hermes/retros/praise/", f"{LEDGER}/"],
+        ["rsync", "-a", "--ignore-existing", "-e", ssh, f"{LEDGER}/", f"{PEER}:~/.hermes/retros/praise/"],
+    ]
+    for cmd in steps:
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
+        except (OSError, subprocess.SubprocessError) as exc:
+            _log(f"sync failed: {cmd[0]}: {exc}")
+            if not quiet:
+                print(f"praise: sync failed ({cmd[0]}: {exc}); logged to {LOG}", file=sys.stderr)
+            return 1
+        if r.returncode != 0:
+            _log(f"sync failed: {cmd[0]} rc={r.returncode}: {(r.stderr or '').strip()[:200]}")
+            if not quiet:
+                print(f"praise: sync failed ({cmd[0]} rc={r.returncode}); logged to {LOG}", file=sys.stderr)
+            return 1
+    return 0
+
+
+def cmd_add(args) -> int:
+    shape = _slug(args.shape)
+    if not shape:
+        print("praise: --shape is required (a short key for the behaviour, e.g. finish-the-job)", file=sys.stderr)
+        return 2
+    if not (args.quote or "").strip() and not args.allow_empty_quote:
+        print("praise: --quote is required (his exact words)", file=sys.stderr)
+        return 2
+    if not (args.behavior or "").strip():
+        print("praise: --behavior is required (what earned it)", file=sys.stderr)
+        return 2
+    entry = {
+        "id": _new_id(),
+        "ts": _now(),
+        "quote": (args.quote or "").strip(),
+        "behavior": (args.behavior or "").strip(),
+        "shape": shape,
+        "evidence": (args.evidence or "").strip(),
+        "profile": (args.profile or os.environ.get("HERMES_PROFILE") or "default").strip(),
+        "source": args.source,
+        "status": args.status,
+        "host": os.uname().nodename,
+    }
+    _write(entry)
+    print(f"praise: recorded {entry['id']} [{entry['status']}] shape={shape}")
+    if not os.environ.get("PRAISE_NO_SYNC") and args.source == "user":
+        sync(quiet=True)
+    return 0
+
+
+def cmd_suggest(args) -> int:
+    args.source = "bot-proposed"
+    args.status = "pending"
+    return cmd_add(args)
+
+
+def cmd_confirm(args) -> int:
+    target = None
+    for p in sorted(LEDGER.glob("*.json")) if LEDGER.is_dir() else []:
+        if p.stem == args.id:
+            target = p
+            break
+    if target is None:
+        print(f"praise: no entry {args.id}", file=sys.stderr)
+        return 2
+    entry = json.loads(target.read_text(encoding="utf-8"))
+    entry["status"] = "approved"
+    entry["confirmed_at"] = _now()
+    _write(entry)
+    print(f"praise: confirmed {entry['id']} shape={entry['shape']}")
+    if not os.environ.get("PRAISE_NO_SYNC"):
+        sync(quiet=True)
+    return 0
+
+
+def cmd_list(args) -> int:
+    entries = load(include_pending=args.all)
+    if args.json:
+        print(json.dumps(entries, indent=2, ensure_ascii=False))
+        return 0
+    if not entries:
+        print("praise: no entries" + ("" if args.all else " (try --all for pending)"))
+        return 0
+    for e in entries[-args.limit:]:
+        day = (e.get("ts") or "")[:10]
+        flag = "" if e.get("status", "approved") == "approved" else f" [{e.get('status')}]"
+        print(f"{e['id']}  {day}  {e['shape']}{flag}")
+        print(f"    {_clip(e.get('behavior', ''), 200)}")
+        if e.get("quote"):
+            print(f'    "{_clip(e["quote"], 160)}"')
+        if e.get("evidence"):
+            print(f"    evidence: {_clip(e['evidence'], 160)}")
+    return 0
+
+
+def cmd_check(args) -> int:
+    try:
+        entries = load()
+    except Exception as exc:  # noqa: BLE001
+        print(f"praise: cannot check: {exc}", file=sys.stderr)
+        return 2
+    counts = _shape_counts(entries)
+    repeats = {s: n for s, n in counts.items() if n >= 2}
+    if repeats:
+        print("praise: promotion candidates (a shape praised twice is an earned rule):")
+        for shape, n in sorted(repeats.items(), key=lambda kv: -kv[1]):
+            print(f"  {n}x  {shape}")
+        return 1
+    print(f"praise: {len(entries)} approved, no shape praised twice, pass")
+    return 0
+
+
+def cmd_block(args) -> int:
+    print(render_block(args.max_chars))
+    return 0
+
+
+def cmd_hook(args) -> int:
+    """pre_llm_call shell hook: inject the praise block on the first turn of a session only."""
+    try:
+        raw = sys.stdin.read()
+        payload = json.loads(raw) if raw.strip() else {}
+        if not isinstance(payload, dict):
+            return 0
+        extra = payload.get("extra") or {}
+        first = extra.get("is_first_turn")
+        if not (first is True or first == 1 or str(first).lower() == "true"):
+            return 0
+        if payload.get("parent_session_id"):
+            return 0  # subagent: no praise block in child prompts
+        block = render_block()
+        if block:
+            sys.stdout.write(json.dumps({"context": block}))
+    except Exception as exc:  # noqa: BLE001 — a hook must never break a session
+        _log(f"hook error: {exc}")
+        return 0
+    return 0
+
+
+def cmd_sync(args) -> int:
+    return sync(quiet=False)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="praise", description="Chris's praise ledger")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def add_common(p):
+        p.add_argument("--quote", default="", help="his exact words")
+        p.add_argument("--behavior", default="", help="what earned it, one line")
+        p.add_argument("--shape", default="", help="short key for the behaviour")
+        p.add_argument("--evidence", default="", help="proof: session, file, commit")
+        p.add_argument("--profile", default="", help="bot that earned it (default: $HERMES_PROFILE or default)")
+        p.add_argument("--allow-empty-quote", action="store_true", help=argparse.SUPPRESS)
+
+    p_add = sub.add_parser("add", help="record a praise Chris gave")
+    add_common(p_add)
+    p_add.add_argument("--source", default="user", choices=["user", "bot-proposed"])
+    p_add.add_argument("--status", default="approved", choices=["approved", "pending"])
+    p_add.set_defaults(func=cmd_add)
+
+    p_sug = sub.add_parser("suggest", help="nominate work you think deserves praise (pending)")
+    add_common(p_sug)
+    p_sug.set_defaults(func=cmd_suggest)
+
+    p_conf = sub.add_parser("confirm", help="approve a pending nomination")
+    p_conf.add_argument("id")
+    p_conf.set_defaults(func=cmd_confirm)
+
+    p_list = sub.add_parser("list", help="show entries")
+    p_list.add_argument("--all", action="store_true", help="include pending")
+    p_list.add_argument("--json", action="store_true")
+    p_list.add_argument("--limit", type=int, default=20)
+    p_list.set_defaults(func=cmd_list)
+
+    p_check = sub.add_parser("check", help="promotion candidates; exit 1 when one exists")
+    p_check.set_defaults(func=cmd_check)
+
+    p_block = sub.add_parser("block", help="the text injected at session start")
+    p_block.add_argument("--max-chars", type=int, default=1100)
+    p_block.set_defaults(func=cmd_block)
+
+    p_hook = sub.add_parser("hook", help="pre_llm_call shell hook (stdin JSON)")
+    p_hook.set_defaults(func=cmd_hook)
+
+    p_sync = sub.add_parser("sync", help="union-sync the ledger with the other machine")
+    p_sync.set_defaults(func=cmd_sync)
+
+    return ap
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

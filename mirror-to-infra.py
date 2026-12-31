@@ -49,6 +49,9 @@ FLAT = [
     ("doctrine.md", "doctrine.md"),
     ("fleet-rules.md", "fleet-rules.md"),
     ("ARCHITECTURE.md", "ARCHITECTURE.md"),
+    # The retirement ledger. Its repo copy under docs/ had been a stale Dec 27
+    # snapshot while the live file grew; it has a live source, so mirror it.
+    ("RETIRED.md", "docs/RETIRED.md"),
     ("fleet.yaml", "fleet.yaml"),
     ("aux-rail-policy.json", "aux-rail-policy.json"),
     ("config.yaml", "config/config.yaml"),
