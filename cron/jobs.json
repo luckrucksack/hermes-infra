@@ -138,24 +138,24 @@
       "schedule_display": "30 3 * * *",
       "repeat": {
         "times": null,
-        "completed": 1
+        "completed": 2
       },
       "enabled": true,
       "state": "scheduled",
       "paused_at": null,
       "paused_reason": null,
       "created_at": "2026-12-29T19:43:43.769324-08:00",
-      "next_run_at": "2026-12-31T03:30:00-08:00",
-      "last_run_at": "2026-12-30T03:36:58.824691-08:00",
+      "next_run_at": "2027-01-01T03:30:00-08:00",
+      "last_run_at": "2026-12-31T03:37:00.878689-08:00",
       "last_status": "error",
-      "last_error": "Script exited with code 127\nstdout:\n2026-12-30T03:30:58-0800 START tier=critical paths=39 free_before=10.81GiB gomemlimit=384MiB pack_size=16MiB\n2026-12-30T03:30:58-0800 attempt 1\n/Users/chriscoon/.hermes/bin/recovery-backup: line 209: restic: command not found\n2026-12-30T03:30:58-0800 attempt 1 failed rc=127; backing off before retry\n2026-12-30T03:31:58-0800 attempt 2\n/Users/chriscoon/.hermes/bin/recovery-backup: line 209: restic: command not found\n2026-12-30T03:31:58-0800 attempt 2 failed rc=127; backing off before retry\n2026-12-30T03:33:58-0800 attempt 3\n/Users/chriscoon/.hermes/bin/recovery-backup: line 209: restic: command not found\n2026-12-30T03:33:58-0800 attempt 3 failed rc=127; backing off before retry\n2026-12-30T03:36:58-0800 END tier=critical rc=127 free_before=10.81GiB free_after=10.70GiB\n2026-12-30T03:36:58-0800 START tier=state streaming dumps free_before=10.70GiB\n2026-12-30T03:36:58-0800 state stream: state.db\n/Users/chriscoon/.hermes/bin/recovery-backup: line 285: restic: command not found\n2026-12-30T03:36:58-0800 state stream state.db failed rc=141\n2026-12-30T03:36:58-0800 state stream: profiles/eberron-campaign//state.db\n/Users/chriscoon/.hermes/bin/recovery-backup: line 285: restic: command not found\n2026-12-30T03:36:58-0800 state stream profiles/eberron-campaign//state.db failed rc=141\n2026-12-30T03:36:58-0800 state stream: profiles/extremophilia-actual-play//state.db\n/Users/chriscoon/.hermes/bin/recovery-backup: line 285: restic: command not found\n2026-12-30T03:36:58-0800 state stream profiles/extremophilia-actual-play//state.db failed rc=141\n2026-12-30T03:36:58-0800 state stream: profiles/ttrpg//state.db\n/Users/chriscoon/.hermes/bin/recovery-backup: line 285: restic: command not found\n2026-12-30T03:36:58-0800 state stream profiles/ttrpg//state.db failed rc=141\n2026-12-30T03:36:58-0800 END tier=state rc=1 free_before=10.70GiB free_after=10.70GiB\n2026-12-30T03:36:58-0800 BOUND forget --keep-last 1 --group-by tags\n/Users/chriscoon/.hermes/bin/reco",
+      "last_error": "Script exited with code 3\nstdout:\n2026-12-31T03:32:02-0800 START tier=critical paths=39 free_before=11.03GiB gomemlimit=384MiB pack_size=16MiB\n2026-12-31T03:32:02-0800 attempt 1\n/Users/chriscoon/.hermes/BOT.md does not exist, skipping\nopen repository\nusing parent snapshot 341e0479\nload index files\nstart scan on [/Users/chriscoon/.hermes/.env /Users/chriscoon/.hermes/config.yaml /Users/chriscoon/.hermes/fleet.yaml /Users/chriscoon/.hermes/SOUL.md /Users/chriscoon/.hermes/doctrine.md /Users/chriscoon/.hermes/ARCHITECTURE.md /Users/chriscoon/.hermes/architecture-state.json /Users/chriscoon/.hermes/auth.json /Users/chriscoon/.hermes/api_keys_reference.md /Users/chriscoon/.hermes/.room-link-grant-secret /Users/chriscoon/.hermes/plans /Users/chriscoon/.hermes/runbooks /Users/chriscoon/.hermes/transcripts /Users/chriscoon/.hermes/memories /Users/chriscoon/.hermes/skills /Users/chriscoon/.hermes/skills-canonical /Users/chriscoon/.hermes/cron /Users/chriscoon/.hermes/scripts /Users/chriscoon/.hermes/bin /Users/chriscoon/.hermes/conduit /Users/chriscoon/.hermes/secret-vault /Users/chriscoon/.ssh/hermes_b100_ed25519 /Users/chriscoon/.ssh/hermes_b100_ed25519.pub /Users/chriscoon/.hermes/profiles /Users/chriscoon/ssdi_case /Users/chriscoon/.config /Users/chriscoon/Library/LaunchAgents /Users/chriscoon/Library/Application Support/FoundryVTT/Config /Users/chriscoon/Library/Application Support/Hermes /Users/chriscoon/.codex/auth.json /Users/chriscoon/.codex/config.toml /Users/chriscoon/workspace /Users/chriscoon/ttrpg_gm /Users/chriscoon/CozyVTT /Users/chriscoon/Coding /Users/chriscoon/.memory-tencentdb /Users/chriscoon/.hermes/plugins /Users/chriscoon/.hermes/backups]\nstart backup on [/Users/chriscoon/.hermes/.env /Users/chriscoon/.hermes/config.yaml /Users/chriscoon/.hermes/fleet.yaml /Users/chriscoon/.hermes/SOUL.md /Users/chriscoon/.hermes/doctrine.md /Users/chriscoon/.hermes/ARCHITECTURE.md /Users/chriscoon/.hermes/architecture-state.json /Users/chriscoon/.hermes/auth.json /Us",
       "last_delivery_error": null,
       "last_delivery_unverified": null,
       "last_failure": {
-        "at": "2026-12-30T03:36:58.824691-08:00",
-        "detail": "Script exited with code 127\nstdout:\n2026-12-30T03:30:58-0800 START tier=critical paths=39 free_before=10.81GiB gomemlimit=384MiB pack_size=16MiB\n2026-12-30T03:30:58-0800 attempt 1\n/Users/chriscoon/.hermes/bin/recovery-backup: line 209: restic: command not found\n2026-12-30T03:30:58-0800 attempt 1 failed rc=127; backing off before retry\n2026-12-30T03:31:58-0800 attempt 2\n/Users/chriscoon/.hermes/bin/recovery-backup: line 209: restic: command not found\n2026-12-30T03:31:58-0800 attempt 2 failed rc=127; backing off before retry\n2026-12-30T03:33:58-0800 attempt 3\n/Users/chriscoon/.hermes/bin/recovery-backup: line 209: restic: command not found\n2026-12-30T03:33:58-0800 attempt 3 failed rc=127; backing off before retry\n2026-12-30T03:36:58-0800 END tier=critical rc=127 free_before=10.81GiB free_after=10.70GiB\n2026-12-30T03:36:58-0800 START tier=state streaming dumps free_before=10.70GiB\n2026-12-30T03:36:58-0800 state stream: state.db\n/Users/chriscoon/.hermes/bin/recovery-backup: line 285: restic: command not found\n2026-12-30T03:36:58-0800 state stream state.db failed rc=141\n2026-12-30T03:36:58-0800 state stream: profiles/eberron-campaign//state.db\n/Users/chriscoon/.hermes/bin/recovery-backup: line 285: restic: command not found\n2026-12-30T03:36:58-0800 state stream profiles/eberron-campaign//state.db failed rc=141\n2026-12-30T03:36:58-0800 state stream: profiles/extremophilia-actual-play//state.db\n/Users/chriscoon/.hermes/bin/recovery-backup: line 285: restic: command not found\n2026-12-30T03:36:58-0800 state stream profiles/extremophilia-actual-play//state.db failed rc=141\n2026-12-30T03:36:58-0800 state stream: profiles/ttrpg//state.db\n/Users/chriscoon/.hermes/bin/recovery-backup: line 285: restic: command not found\n2026-12-30T03:36:58-0800 state stream profiles/ttrpg//state.db failed rc=141\n2026-12-30T03:36:58-0800 END tier=state rc=1 free_before=10.70GiB free_after=10.70GiB\n2026-12-30T03:36:58-0800 BOUND forget --keep-last 1 --group-by tags\n/Users/chriscoon/.hermes/bin/reco"
+        "at": "2026-12-31T03:37:00.878689-08:00",
+        "detail": "Script exited with code 3\nstdout:\n2026-12-31T03:32:02-0800 START tier=critical paths=39 free_before=11.03GiB gomemlimit=384MiB pack_size=16MiB\n2026-12-31T03:32:02-0800 attempt 1\n/Users/chriscoon/.hermes/BOT.md does not exist, skipping\nopen repository\nusing parent snapshot 341e0479\nload index files\nstart scan on [/Users/chriscoon/.hermes/.env /Users/chriscoon/.hermes/config.yaml /Users/chriscoon/.hermes/fleet.yaml /Users/chriscoon/.hermes/SOUL.md /Users/chriscoon/.hermes/doctrine.md /Users/chriscoon/.hermes/ARCHITECTURE.md /Users/chriscoon/.hermes/architecture-state.json /Users/chriscoon/.hermes/auth.json /Users/chriscoon/.hermes/api_keys_reference.md /Users/chriscoon/.hermes/.room-link-grant-secret /Users/chriscoon/.hermes/plans /Users/chriscoon/.hermes/runbooks /Users/chriscoon/.hermes/transcripts /Users/chriscoon/.hermes/memories /Users/chriscoon/.hermes/skills /Users/chriscoon/.hermes/skills-canonical /Users/chriscoon/.hermes/cron /Users/chriscoon/.hermes/scripts /Users/chriscoon/.hermes/bin /Users/chriscoon/.hermes/conduit /Users/chriscoon/.hermes/secret-vault /Users/chriscoon/.ssh/hermes_b100_ed25519 /Users/chriscoon/.ssh/hermes_b100_ed25519.pub /Users/chriscoon/.hermes/profiles /Users/chriscoon/ssdi_case /Users/chriscoon/.config /Users/chriscoon/Library/LaunchAgents /Users/chriscoon/Library/Application Support/FoundryVTT/Config /Users/chriscoon/Library/Application Support/Hermes /Users/chriscoon/.codex/auth.json /Users/chriscoon/.codex/config.toml /Users/chriscoon/workspace /Users/chriscoon/ttrpg_gm /Users/chriscoon/CozyVTT /Users/chriscoon/Coding /Users/chriscoon/.memory-tencentdb /Users/chriscoon/.hermes/plugins /Users/chriscoon/.hermes/backups]\nstart backup on [/Users/chriscoon/.hermes/.env /Users/chriscoon/.hermes/config.yaml /Users/chriscoon/.hermes/fleet.yaml /Users/chriscoon/.hermes/SOUL.md /Users/chriscoon/.hermes/doctrine.md /Users/chriscoon/.hermes/ARCHITECTURE.md /Users/chriscoon/.hermes/architecture-state.json /Users/chriscoon/.hermes/auth.json /Us"
       },
-      "failure_streak": 1,
+      "failure_streak": 2,
       "deliver": "local",
       "origin": {
         "platform": "discord",
@@ -168,14 +168,14 @@
       "enabled_toolsets": null,
       "workdir": null,
       "last_dispatch": {
-        "scheduled_at": "2026-12-30T03:30:00-08:00",
-        "dispatched_at": "2026-12-30T03:30:57.482354-08:00",
-        "lateness_seconds": 57.5,
+        "scheduled_at": "2026-12-31T03:30:00-08:00",
+        "dispatched_at": "2026-12-31T03:32:01.104392-08:00",
+        "lateness_seconds": 121.1,
         "kind": "on_time"
       },
       "fire_claim": null,
       "last_run_silent": false
     }
   ],
-  "updated_at": "2026-12-30T03:36:58.829537-08:00"
+  "updated_at": "2026-12-31T03:37:00.888544-08:00"
 }

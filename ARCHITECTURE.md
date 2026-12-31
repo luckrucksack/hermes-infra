@@ -8,7 +8,7 @@
 > database. Not the design of the system (an architecture document) and not the
 > record of why a choice was made (an ADR, architecture decision record): the live
 > inventory of what exists, where it runs, what version it is, and who updates it.
-> Generated 2026-12-31 03:03 PST on Chriss-MacBook-Air.
+> Generated 2026-12-31 03:49 PST on Chriss-MacBook-Air.
 > Every fact below was read from the running machine, not from memory.
 > Hand-maintained content is limited to what a probe cannot know: each bot's
 > purpose and the machine it belongs to (both declared in `fleet.yaml`), and
@@ -19,7 +19,7 @@
 - macOS 27.0.1 on arm64, host `Chriss-MacBook-Air`, user `chriscoon`
 - Hermes Agent **v1.1.1 (2026.9.24)** · stable · local `4f19896848cf`
 - Install: `/Users/chriscoon/.hermes/hermes-agent` (git)
-- Disk: 67Gi used of 108Gi, 9.0Gi available (89%) — read 03:03 PST; free space moves on its own (purgeable), so this is a reading, not a budget
+- Disk: 67Gi used of 108Gi, 11Gi available (86%) — read 03:49 PST; free space moves on its own (purgeable), so this is a reading, not a budget
 - **4 bot profiles** (see the roster below)
 
 ## Peer host
@@ -30,7 +30,7 @@ hostname reads `hermina`. This document is generated on one of the two, and the
 section below describes the other; the peer's own live inventory is the
 `ARCHITECTURE.md` in its own `~/.hermes`.
 
-- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 6 days, 10 hours, 16 minutes
+- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 6 days, 11 hours, 2 minutes
 - Disk: 21G of 468G, 423G free (5% used)
 - Hermes: Hermes Agent v1.1.1 (2026.9.24) · stable · local 4f19896848cf
 - Gateway `:8642` **up** · DNS `:53` **up** · 100.93.246.24   hermina             luckyrucksack@  linux  -
@@ -53,7 +53,7 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 115 · .env keys: 55 · SOUL.md: yes
-- Session store: 1.0G
+- Session store: 864M
 - Plugins on: `adaptive-router`, `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `model-providers/antigravity-acp`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`
 
 ### `eberron-campaign`
@@ -123,12 +123,12 @@ not listed above.
 
 Launchd jobs matching the stack (running pid, or last exit status):
 
-- `ai.hermes.dashboard` — running (pid 54950)
-- `ai.hermes.gateway` — running (pid 10183) · last exit 75 (EX_TEMPFAIL by design: the gateway's own restart request, not a fault)
+- `ai.hermes.dashboard` — running (pid 38832)
+- `ai.hermes.gateway` — running (pid 38855)
 - `ai.hermes.inline-comments` — running (pid 8785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `ai.hermes.webui` — running (pid 21762)
 - `application.com.nousresearch.hermes.65681826.65683185` — running (pid 47796)
-- `com.hermes.arch-watch` — running (pid 30918)
+- `com.hermes.arch-watch` — running (pid 44455)
 - `com.hermes.bedit-view` — running (pid 98149)
 - `com.hermes.camofox` — running (pid 63261)
 - `com.hermes.daily-digest` — loaded, last exit 0
@@ -298,6 +298,7 @@ Scripts in `~/.hermes/scripts`:
 - `port-up` — is this port answering, on every address its service may bind?
 - `post-update-land.sh` — land a restarted gateway on the new code WITHOUT cutting a
 - `praise-hook-install.py` — praise-hook-install — register the praise-inject pre_llm_call hook in every profile
+- `prune-state-db.py` — Relevance-based prune of ~/.hermes/state.db.
 - `reclaim-state-db.sh` — One-shot reclaim: return state.db's free pages to the OS.
 - `recovery-backup-daily.sh` — Runs the two recovery tiers recovery-status watches for freshness (critical
 - `reembed-backfill.sh` — One-shot body for the "Finish the memory embedding backfill" cron job.
@@ -401,7 +402,7 @@ Helpers in `~/.hermes/bin`:
   - last run 2026-12-26T00:26 → ok
 - **recovery-backup daily** — `30 3 * * *` (script only, no LLM)
   - script: `recovery-backup-daily.sh` · delivers to `local`
-  - last run 2026-12-30T03:36 → error
+  - last run 2026-12-31T03:37 → error
 
 ## Skills and plugins
 

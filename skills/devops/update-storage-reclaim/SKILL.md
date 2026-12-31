@@ -674,6 +674,40 @@ trigram index; after it the index measured 106 + 78 MB. No message changes.
 - `sessions.auto_prune` decides whether anything ever prunes. Off here, so the
   store only grows; the upstream default is on at 90 days.
 
+## After the index: the carried duplicates compaction leaves behind
+
+`messages` keeps a soft-archive copy of every carried row: a compaction re-inserts
+the whole carried transcript as fresh rows (`compacted=1`) and flags the old ones
+`active=0, compacted=0`. A row that is byte-identical to a visible twin (every
+payload column, same role and timestamp, same `message_uid` in the same session)
+is a superseded copy and is dead. A row whose content differs from the twin holds
+the original and stays; a row with no visible twin is a rewound turn and stays.
+
+`~/.hermes/scripts/prune-state-db.py` does the prune (dry run by default,
+`--apply` to write). It recomputes the dead set inside one `BEGIN IMMEDIATE`,
+skips every id a surviving `state_meta` value mentions (admission results keep
+`persisted_turn` row ids, receipts keep request rows), repoints
+`tool_attempts.request_row` and `message_rare_rows.id` to the twin, archives the
+deleted rows to `~/.hermes/backups/state-db-prune-<date>/dead-message-rows.jsonl.gz`,
+and prints counts before/after. `hermes sessions prune --max-messages 0 --yes`
+clears ended empty shells first. Measured 2026-12-31: 26,406 rows and 840 orphan
+`gateway.local_policy.v1:*` receipts deleted, 214 MB left on the freelist, then
+`reclaim-state-db.sh` took the file 1.06 GiB -> 828 MiB.
+
+What stays, and why: active and compacted transcripts, the reasoning columns
+(replay reads `reasoning`, `reasoning_content` and `reasoning_details` back into
+the assistant message, so clearing one changes what is sent), the trigram index,
+`worker_receipts` (idempotency for live worker executions). After the prune the
+largest slice left is assistant reasoning text, ~260 MB of 828 MB; dropping it
+for ended sessions is Chris's call, not a cleanup.
+
+Checks that prove the prune: `PRAGMA quick_check`, then
+`INSERT INTO messages_fts(messages_fts, rank) VALUES('integrity-check', 1)` and the
+same on `messages_fts_trigram` (both pass in ~5-12 s), plus counts of `messages`,
+`active=1` rows and the live session's own rows unchanged. Run the script on a
+`.backup` copy first; the rehearsal is what catches a column the archive cannot
+serialize (`display_identity` is a BLOB).
+
 ## Where the depth lives
 
 - `references/reclaim-automation.md` the guard's design and the evidence under it: which

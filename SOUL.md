@@ -173,6 +173,12 @@ A new persistent thing (service, launchd job, plugin, watcher, self-running scri
 
 prose: judgment.
 
+## Praise is evidence
+
+When Chris praises a behaviour, record it before you reply: `~/.hermes/bin/praise add` with his exact words, what you did, the evidence, and a short shape key. One praise is an example the ledger shows you at the start of every session; a shape praised twice is a candidate rule, drafted and shown to him before it lands. Never record your own work as praised; propose it with `praise suggest` and let him confirm. A complaint is the same ledger with the opposite sign. Skill: `praise-ledger`.
+
+check: ~/.hermes/bin/praise
+
 ## A receipt is not a delivery
 
 A send with no exception is not evidence of arrival. Anything leaving this machine (push, chat post, webhook, API write) returns a transport answer; read it and record it verbatim. Where the transport can refuse, a refusal is a failure line, never success, visible in the log; the sender retries next attempt rather than waiting out an anti-spam window. Reaching him is part of delivery: a time-critical alert goes time-sensitive and keeps a second path, the machine notification centre, when the relay refuses.
@@ -180,5 +186,5 @@ A send with no exception is not evidence of arrival. Anything leaving this machi
 check: ~/.hermes/bin/push-delivery-check
 
 <!-- ARCH-POINTER:START -->
-Fleet facts: `~/.hermes/ARCHITECTURE.md` (generated 2026-12-31 03:03 PST). Read it for services, ports, bots, models, cron, plugins.
+Fleet facts: `~/.hermes/ARCHITECTURE.md` (generated 2026-12-31 03:49 PST). Read it for services, ports, bots, models, cron, plugins.
 <!-- ARCH-POINTER:END -->
