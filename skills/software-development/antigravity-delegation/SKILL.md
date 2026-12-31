@@ -61,6 +61,20 @@ proves itself from the shell is not evidence the agent can call it. Test one
 call end to end before trusting any MCP wiring here, and prefer a brief through
 `agy-run`.
 
+## Pitfall: agy editing its own launcher mid-run
+
+If the brief's path-rewrite scope includes `~/.hermes/bin/agy-run`, agy edits the
+running bash script and bash's next read hits the changed bytes: the run dies with
+`line N: syntax error` and no summary or ledger line, even though its file edits
+landed. Either exclude `bin/agy-run` from the rewrite scope and patch its paths by
+hand afterwards, or launch from a copy (`cp agy-run /tmp/a && /tmp/a ...`). After a
+crashed run, trust the filesystem, not the log: verify with grep and the checkers.
+
+For mechanical layout work, give agy an explicit `old -> new` mapping table and the
+list of directories to rewrite; it applies the table reliably across shell, python
+and json (including `os.path.join(H,"scripts","x")` forms) when the brief names
+them. Then run one stale-reference grep yourself, because the reply may never arrive.
+
 ## Commands
 
 ```bash
