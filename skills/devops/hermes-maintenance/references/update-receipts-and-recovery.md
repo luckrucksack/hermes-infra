@@ -103,6 +103,44 @@ rm -v ~/.hermes/installs/<hash>/source-completion-pending ~/.hermes/installs/<ha
 target version and retrying it is what failed 6 times. The fix is deleting
 the stale markers, not re-running the update.
 
+### "Backup skipped (no files found or write failed)" is a per-file error, not disk space
+
+`create_pre_update_backup()` returns `None` and leaves `backups/pre-update-*.incomplete.zip`
+whenever the archive records ANY per-file error: one bad member marks the whole zip
+incomplete and the caller drops it. The console line names nothing; the host's
+`~/.hermes/logs/agent.log` does, right before it:
+
+```bash
+grep -E "Full-zip backup aborted|zip write failed|Full-zip backup skipped" ~/.hermes/logs/agent.log | tail -5
+```
+
+Two causes seen on a live HERMES_HOME (both fixed by local patch 0010, live on both
+hosts: skip `._*` AppleDouble stubs, skip a file that vanished between the walk and the
+write instead of recording an error):
+
+- macOS AppleDouble stubs (`._notepad.db`, 163 B, "AppleDouble encoded Macintosh file")
+  carried into a copied profile tree on Linux. Any `*.db` name goes to the SQLite
+  snapshotter, which fails on the stub and aborts the archive
+  (`profiles/bosgame-b1/cron/._notepad.db`, Hermina 2026-12-31).
+- Transient files (telemetry `task_ledger/*.json`, `conduit-live-steps.json`,
+  `desktop/interrupted_turns.json`) removed between the file walk and the write
+  (Mac 2026-12-31: 3 vanished files, a 1.87 GB salvage dropped).
+
+Verify a fix by calling the function itself and reading the zip, not the console:
+
+```bash
+cd ~/.hermes/hermes-agent
+venv/bin/python -c "import sys; sys.path.insert(0,'.'); import hermes_bootstrap; \
+from hermes_cli.backup import create_pre_update_backup; print(create_pre_update_backup())"
+python -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); print(len(z.namelist()), z.testzip())" <zip>
+```
+
+`import hermes_bootstrap` first: the launcher loads the dependency paths from it, so a
+bare `python -c "from hermes_cli.backup import ..."` dies with `ModuleNotFoundError:
+ruamel` on a host whose deps live in the uv cache (Hermina). A successful run replaces
+the old salvage; delete the leftover `.incomplete.zip` after the fresh zip passes
+`testzip()` (report `df` before and after).
+
 ### Stale autostash entries accumulate (and are safe to clear once archived)
 
 Every update stashes local changes as `hermes-update-autostash-<ts>` and never drops them;

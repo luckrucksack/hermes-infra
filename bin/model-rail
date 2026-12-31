@@ -51,6 +51,9 @@ def load_rail():
 
 def judge(rail, provider, model):
     """Reason this (provider, model) pair can bill, or None when it is free."""
+    # A named exception: allowed_paid_ids lists ids that may bill on purpose.
+    if model in rail.get("allowed_paid_ids", []):
+        return None
     if model in rail["paid_ids"]:
         return f"'{model}' is a known paid id"
     rule = rail["free_providers"].get(provider)
@@ -109,6 +112,8 @@ def main() -> int:
             value = job.get("model")
             if isinstance(value, str) and value:
                 seen += 1
+                if value in rail.get("allowed_paid_ids", []):
+                    continue
                 if value in rail["paid_ids"]:
                     findings.append((jobs_path, f"jobs[{i}].model (job {job.get('id','?')})",
                                      "-", value, "known paid id"))
@@ -125,7 +130,8 @@ def main() -> int:
               "or the next rail-apply re-applies the old one.")
         return 1
 
-    print(f"model-rail: free holds — {seen} model slot(s) across {len(targets)} config(s), none can bill")
+    allowed = ", ".join(rail.get("allowed_paid_ids", [])) or "none"
+    print(f"model-rail: rail holds — {seen} model slot(s) across {len(targets)} config(s), none bills outside the named exceptions ({allowed})")
     return 0
 
 
