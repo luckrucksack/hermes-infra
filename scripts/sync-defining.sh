@@ -58,20 +58,22 @@ for f in "${FILES[@]}"; do
   fi
 done
 
-# The bespoke skills tree has ONE owner: the repo's skills/ directory (mirrored
-# from the Mac's skills-canonical by mirror-to-infra.py). --pull adopts it
-# non-destructively: every file the repo carries overwrites the live copy, and
-# skills the repo never carries (bundled, hub, the generated routing block) are
-# left alone. Without this the two canonical trees drifted apart: 9 skills
-# existed only on hermina and 12 differed in content.
-if [ "$ADOPT" = 1 ] && [ -d "$REPO/skills" ]; then
-  n=$(rsync -a --itemize-changes "$REPO/skills/" "$LIVE/skills-canonical/" 2>/dev/null | grep -c '^[<>ch]' || true)
-  echo "skills-canonical: $n path(s) adopted from repo"
-fi
-
 if [ "$ADOPT" = 1 ]; then
   python3 "$HOME/.hermes/scripts/gen-architecture.py" >/dev/null 2>&1 \
     && echo "regenerated SOUL.md/ARCHITECTURE.md" || echo "WARN: generator failed"
+fi
+
+# ONE canonical skills tree. The Mac's skills-canonical is the owner: the repo's
+# skills/ copy is a whitespace-normalised public snapshot (mirror-to-infra's
+# normalize()), so it cannot be the byte owner, and pulling it back churned every
+# file. The publisher pushes the live tree straight to hermina after the repo
+# push. Non-destructive: nothing on the box is deleted, and the union merge of
+# 2026-12-31 put every box-only skill into the Mac tree first.
+if [ "$PUBLISH" = 1 ] && [ -f "$HOME/.ssh/hermes_b100_ed25519" ]; then
+  rsync -a --exclude '.bundled_manifest' --exclude '.hub' --exclude '.archive' \
+    -e "ssh -i $HOME/.ssh/hermes_b100_ed25519 -o BatchMode=yes -o ConnectTimeout=8" \
+    "$LIVE/skills-canonical/" "chriscoon@192.168.86.181:.hermes/skills-canonical/" \
+    && echo "skills-canonical pushed to hermina" || echo "WARN: skills push to hermina failed"
 fi
 
 if [ "$PUBLISH" = 1 ]; then
