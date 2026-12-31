@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: luckrucksack <120098804+luckrucksack@users.noreply.github.com>
+Subject: [PATCH] auxiliary: compression timeout floor 120s instead of 300s
+
+A local edit carried on both hosts since before 2026-12-31 and not covered by
+any patch in the series, so an update would revert it silently. Covers the
+existing line as-is; delete this patch and revert the line if it was a throwaway.
+
+Hermes-Patch-Marker: agent/auxiliary_client.py:_COMPRESSION_TIMEOUT_FLOOR_SECONDS = 120.0
+---
+diff --git a/agent/auxiliary_client.py b/agent/auxiliary_client.py
+index c2b48499d3..e6b9357793 100644
+--- a/agent/auxiliary_client.py
++++ b/agent/auxiliary_client.py
+@@ -5981,7 +5981,7 @@ _DEFAULT_AUX_TIMEOUT = 30.0
+ # stream to time out and the compressor to fall back to the deterministic context marker (#54915). A floor
+ # is harmless for fast compression models (they finish before the deadline) and is a minimum, so a higher
+ # config value is kept unchanged.
+-_COMPRESSION_TIMEOUT_FLOOR_SECONDS = 300.0
++_COMPRESSION_TIMEOUT_FLOOR_SECONDS = 120.0
+ 
+ 
+ # Read-time resolution of auxiliary.<task> (plugin defaults, inherit_from) lives in its own module;
