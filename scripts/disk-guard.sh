@@ -119,20 +119,37 @@
 
 set -u
 
-VOLUME=/System/Volumes/Data
+OS="$(uname -s)"
+if [ "$OS" = "Linux" ]; then
+    VOLUME="${DISK_GUARD_VOLUME:-/}"
+    THRESHOLD_GB=${DISK_GUARD_THRESHOLD_GB:-50}
+    PANIC_GB=${DISK_GUARD_PANIC_GB:-20}
+    TARGET_GB=${DISK_GUARD_TARGET_GB:-35}
+    RECOVER_GB=${DISK_GUARD_RECOVER_GB:-35}
+    POOL_FLOOR_MB=${DISK_GUARD_POOL_FLOOR_MB:-256}
+    POOL_REFILL_MB=${DISK_GUARD_POOL_REFILL_MB:-512}
+    LEAK_MB_PER_HR=${DISK_GUARD_LEAK_MB_PER_HR:-100}
+else
+    VOLUME="${DISK_GUARD_VOLUME:-/System/Volumes/Data}"
+    # The light-pass trigger: below this the guard tidies residue, logs, orphaned
+    # mounts and superseded snapshots on every tick, because those cost nothing to
+    # rebuild. It is not an installability floor — a macOS major installer wants
+    # roughly 40 GB, which this container cannot offer at all.
+    THRESHOLD_GB=${DISK_GUARD_THRESHOLD_GB:-15}
+    # The escalation mark: at or below this the full ladder runs.
+    PANIC_GB=${DISK_GUARD_PANIC_GB:-5}
+    TARGET_GB=${DISK_GUARD_TARGET_GB:-8}
+    RECOVER_GB=${DISK_GUARD_RECOVER_GB:-8}
+    POOL_FLOOR_MB=${DISK_GUARD_POOL_FLOOR_MB:-256}
+    POOL_REFILL_MB=${DISK_GUARD_POOL_REFILL_MB:-512}
+    LEAK_MB_PER_HR=${DISK_GUARD_LEAK_MB_PER_HR:-50}
+fi
 # Units. Every figure below is binary, because df reports in 1024-byte blocks:
 # KB is 1024 bytes, MB is 1024 KB, and GiB is 1024 MB. GiB is written out rather
 # than shortened to GB because a GB is decimal and about 7% larger, and the gates
 # this machine meets speak decimal GB: a macOS installer asking for 15 GB needs
 # about 14 GiB free. The KB pair on every line is the raw df reading, so a line
 # can be checked without trusting the rounded figure beside it.
-# The light-pass trigger: below this the guard tidies residue, logs, orphaned
-# mounts and superseded snapshots on every tick, because those cost nothing to
-# rebuild. It is not an installability floor — a macOS major installer wants
-# roughly 40 GB, which this container cannot offer at all.
-THRESHOLD_GB=${DISK_GUARD_THRESHOLD_GB:-15}
-# The escalation mark: at or below this the full ladder runs.
-PANIC_GB=${DISK_GUARD_PANIC_GB:-5}
 # A low reading has to hold to be believed. One instantaneous sample cannot tell a
 # real fill from a fast one, and burning a warm cache on a dip that had already
 # recovered hands the pipeline a re-download — the treadmill again, this time set
@@ -144,50 +161,6 @@ PANIC_GB=${DISK_GUARD_PANIC_GB:-5}
 # in it to exclude. This is how long the second sample waits, and it is spent only
 # when the first reading is already below the mark.
 PANIC_CONFIRM_S=${DISK_GUARD_PANIC_CONFIRM_S:-20}
-# Where the ladder stops. Reclaiming to the trigger rather than past it is what
-# left the disk at 3-5 GB for hours on 2026-12-15.
-#
-# 8 GB. The standing order was 15, and this is the one number in the guard that
-# was changed away from it, so the reason has to be worth it. Two reasons:
-#
-#   * The ladder only runs below PANIC_GB (5 GB), and this machine now lives
-#     between 8 and 13 GB free with the fleet running. A walk target of 15 is a
-#     target the machine is always below, so the full ladder would run on every
-#     tick — every cache burned continuously, chasing a number that is not
-#     reachable from where the machine actually sits. 15 is still the light-pass
-#     trigger above, which is where a number that cannot be reached does no harm.
-#   * An earlier version of this comment justified 8 by a ceiling of ~9.2 GB
-#     computed from the container's fixed volumes, and then recorded that the
-#     arithmetic was wrong: a full pass was reported to reach 13.42 GB free from
-#     2.52 GB on 2026-12-20, so the ceiling is not a fixed number. That figure is
-#     not in the guard's retained log — the log rotates to its last 256 KB, and
-#     the highest reading still in it is 12.37 GB at 06:22Z on 2026-12-20, with
-#     21.79 GB on 2026-12-13 before the machine filled — so it is carried here as
-#     a report, not as something this file measured.
-#
-# The alert's clear mark is RECOVER_GB below and is deliberately NOT this number.
-TARGET_GB=${DISK_GUARD_TARGET_GB:-8}
-# Where a standing alert clears: how much free space counts as comfortable again.
-# Separate from TARGET_GB on purpose. The walk target says how much room to
-# chase; this says when the alarm is over. Tied to the target, a target the
-# machine cannot reach makes the alert un-clearable, and it re-fires every
-# NOTIFY_REPEAT_S forever. That coupling is the only reason 8 ever looked
-# necessary. Default 8 reproduces today's behaviour exactly.
-RECOVER_GB=${DISK_GUARD_RECOVER_GB:-8}
-# Episode memory, part one. A full pass that returned less than this did not
-# fail: it found the pool empty. Measured 2026-12-20 — twelve full passes between
-# 03:15Z and 06:07Z, the last nine returning 17 to 58 MB each, every one ending
-# below the target and every one sweeping the same empty rungs. The floor sits
-# between those and the passes that were doing real work the same night: 431,
-# 623 and 1,001 MB.
-POOL_FLOOR_MB=${DISK_GUARD_POOL_FLOOR_MB:-256}
-# Episode memory, part two. How far free space has to fall below the level a
-# spent pass ended on before the ladder is worth running again, because a further
-# fall means something new is filling and the pool may have restocked. Measured
-# fills on this machine were 500 MB (a browser component package), 1.2 GB
-# (codex-runtimes), 1.4 GB (a speech-model re-download) and 4.3 GB (Docker);
-# drift while the pool was empty stayed under 100 MB between ticks.
-POOL_REFILL_MB=${DISK_GUARD_POOL_REFILL_MB:-512}
 # An alert is re-sent at most this often while the condition holds, and the
 # alert state clears only once free space is back over the recovery mark.
 NOTIFY_REPEAT_S=${DISK_GUARD_REPEAT_S:-21600}
@@ -208,29 +181,32 @@ DROP_ALERT_REPEAT_S=${DISK_GUARD_DROP_ALERT_REPEAT_S:-7200}
 LOG_TRUNCATE_MB=${DISK_GUARD_LOG_TRUNCATE_MB:-64}
 LOG_KEEP_KB=8192
 
-HH=/Users/chriscoon/.hermes
+HH="${DISK_GUARD_HERMES_HOME:-$HOME/.hermes}"
 LOGDIR=$HH/logs
 LOG=$LOGDIR/disk-guard.log
 SCRATCH=$HH/cache/scratch
 PRUNED=$HH/cache/pruned
-INSTALLS=$HH/installs
 BACKUPS=$HH/backups
 STATE=$HH/state/disk-guard.state
+HISTORY=$HH/state/disk-free-history.tsv
 # The installer's workspace. It builds a fresh ~730 MB copy of its own Python
 # environment per attempt and never removes the old ones, which made it the single
 # biggest family of trash on this machine (measured 2026-12-21: 4.8 GB).
 INSTALLS=""
 for _d in "$HH"/installs/*/; do [ -d "$_d" ] && { INSTALLS="${_d%/}"; break; }; done
-PY=/Users/chriscoon/.hermes/hermes-agent/venv/bin/python3
-# Fallback: the tools interpreter. It imports conduit_push but lacks
-# `cryptography`, so the relay accepts the push with the content stripped —
-# a title with no body. Preferred interpreter first; this only covers a
-# missing venv.
-PY_FALLBACK=/Users/chriscoon/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3
+PY="$HH/hermes-agent/venv/bin/python3"
+PY_FALLBACK=""
+for _p in "$HH"/tools/python-*/bin/python3 "$(command -v python3 || true)"; do
+    [ -x "$_p" ] && { PY_FALLBACK="$_p"; break; }
+done
+[ -x "$PY" ] || PY="$PY_FALLBACK"
 # A rung that hangs must not hold the whole job: each external command gets a
-# ceiling. Absolute path — launchd gives this job a minimal PATH.
-TO=/opt/homebrew/bin/timeout
-[ -x "$TO" ] || TO=""
+# ceiling. Absolute path first — launchd/systemd give a minimal PATH.
+if [ -x /opt/homebrew/bin/timeout ]; then
+    TO=/opt/homebrew/bin/timeout
+else
+    TO="$(command -v timeout || true)"
+fi
 
 # ------------------------------------------------------------- spend floor ----
 # The prepaid OpenRouter balance. Nothing else on this machine watches it, and
@@ -279,8 +255,12 @@ free_kb() { df -k "$VOLUME" 2>/dev/null | awk 'NR==2{print $4}'; }
 # 3855 MB in use, free space swinging 7 GB in three hours with nothing large on
 # disk to explain it. Any report about "what ate it" is wrong without this number.
 swap_used_mb() {
-    sysctl -n vm.swapusage 2>/dev/null \
-        | awk '{for(i=1;i<=NF;i++) if($i=="used"){gsub(/M/,"",$(i+2)); printf "%d", $(i+2)}}'
+    if [ "$OS" = "Linux" ]; then
+        awk '/^SwapTotal:/{t=$2} /^SwapFree:/{f=$2} END{if(t>0) printf "%d", (t-f)/1024; else print 0}' /proc/meminfo 2>/dev/null
+    else
+        sysctl -n vm.swapusage 2>/dev/null \
+            | awk '{for(i=1;i<=NF;i++) if($i=="used"){gsub(/M/,"",$(i+2)); printf "%d", $(i+2)}}'
+    fi
 }
 gb() { awk -v k="$1" 'BEGIN{printf "%.2f", k/1048576}'; }
 mb() { awk -v k="$1" 'BEGIN{printf "%.1f", k/1024}'; }
@@ -340,11 +320,11 @@ notify() {
     fi
     interp="$PY"
     [ -x "$interp" ] || interp="$PY_FALLBACK"
-    "$interp" - "$title" "$body" "$level" <<'PYEOF' >>"$LOG" 2>&1
+    "$interp" - "$title" "$body" "$level" "$HH" <<'PYEOF' >>"$LOG" 2>&1
 import json, sys
-title, body, level = sys.argv[1], sys.argv[2], (sys.argv[3] if len(sys.argv) > 3 else "active")
-sys.path.insert(0, "/Users/chriscoon/.hermes/hermes-agent")
-sys.path.insert(0, "/Users/chriscoon/.hermes/plugins")
+title, body, level, hh = sys.argv[1], sys.argv[2], (sys.argv[3] if len(sys.argv) > 3 else "active"), sys.argv[4]
+sys.path.insert(0, f"{hh}/hermes-agent")
+sys.path.insert(0, f"{hh}/plugins")
 try:
     from conduit_push import client, events, session_titles
     name = session_titles.bot_name() or "default"
@@ -374,9 +354,11 @@ PYEOF
     # but this is the one caller that forces it, because a low-space alert whose
     # phone push was refused is exactly the case the fleet rule keeps the
     # machine's own notification centre as a second path for.
-    printf '%s\tNOTIFY-FALLBACK\trelay rc=%s, banner\n' "$(ts)" "$rc" >>"$LOG"
-    if "$HOME/.hermes/bin/mac-banner" "$title" "$body" --force >/dev/null 2>&1; then
+    printf '%s\tNOTIFY-FALLBACK\trelay rc=%s, local fallback\n' "$(ts)" "$rc" >>"$LOG"
+    if [ "$OS" = "Darwin" ] && "$HOME/.hermes/bin/mac-banner" "$title" "$body" --force >/dev/null 2>&1; then
         printf '%s\tNOTIFY-FALLBACK-DELIVERED\tbanner\t%s\n' "$(ts)" "$title" >>"$LOG"
+    elif [ "$OS" = "Linux" ] && command -v notify-send >/dev/null 2>&1 && notify-send "$title" "$body" >/dev/null 2>&1; then
+        printf '%s\tNOTIFY-FALLBACK-DELIVERED\tnotify-send\t%s\n' "$(ts)" "$title" >>"$LOG"
     else
         printf '%s\tNOTIFY-FAILED\tno path delivered\t%s\n' "$(ts)" "$title" >>"$LOG"
     fi
@@ -588,6 +570,12 @@ protected() {
         "$INSTALLS"|"$INSTALLS"/*) return 0 ;;
         "$BACKUPS"|"$BACKUPS"/*) return 0 ;;
         "$HH/state.db"*|"$HH/.env"|"$HH/config.yaml") return 0 ;;
+        "$HH/searxng-src"|"$HH/searxng-src"/*) return 0 ;;
+        "$HH"/profiles/*/sessions|"$HH"/profiles/*/sessions/*) return 0 ;;
+        "$HH"/profiles/*/memories|"$HH"/profiles/*/memories/*) return 0 ;;
+        "$HH"/profiles/*/state.db*|"$HH"/profiles/*/.env) return 0 ;;
+        "$HOME/.cache/codex-runtimes"|"$HOME/.cache/codex-runtimes"/*) return 0 ;;
+        "$HOME/models"|"$HOME/models"/*) return 0 ;;
         # The live speech-to-text model the `metal` command provider loads on every
         # transcription — ~/.hermes/models/whisper/ggml-large-v3-turbo-q5_0.bin,
         # 547 MB, wired at config.yaml stt.providers.metal.command. Deleting it is
@@ -835,6 +823,7 @@ prune_install_generations() {
 # back for free, and an image whose backing file is gone can never be used again.
 
 orphaned_mounts() {
+    [ "$OS" = "Darwin" ] || return 0
     local dev img before after delta
     while IFS=$'\t' read -r dev img; do
         [ -n "${dev:-}" ] || continue
@@ -875,8 +864,26 @@ orphaned_mounts() {
 # instead of pretending the ladder ran out of options.
 # Prints "total_mb<TAB>largest_mb<TAB>command", or nothing when there is none.
 deleted_open_stats() {
+    # Dedup by NODE (inode) detected from lsof header, so one deleted file held
+    # open across many descriptors (e.g., dashboard holding 61 fds to retired
+    # state.db files) is counted once instead of 61 times.
     lsof +L1 2>/dev/null | awk '
-        NR > 1 && $7 + 0 > 1048576 { total += $7; if ($7 + 0 > max) { max = $7 + 0; who = $1 } }
+        NR == 1 {
+            node_col = 9; size_col = 7
+            for (i = 1; i <= NF; i++) {
+                if ($i == "NODE") node_col = i
+                if ($i == "SIZE/OFF") size_col = i
+            }
+            next
+        }
+        $size_col + 0 > 1048576 {
+            node = $node_col
+            if (!(node in seen)) {
+                seen[node] = 1
+                total += $size_col
+                if ($size_col + 0 > max) { max = $size_col + 0; who = $1 }
+            }
+        }
         END { if (total > 0) printf "%.0f\t%.0f\t%s", total / 1048576, max / 1048576, who }'
 }
 
@@ -884,7 +891,7 @@ deleted_open() {
     local line
     line=$(deleted_open_stats)
     [ -n "$line" ] || return 0
-    printf '%s\tHIDDEN\tfiles deleted but still held open %s MB, the largest %s MB held by %s\tonly the holding program exiting gives these back\n' \
+    printf '%s\tHIDDEN\tfiles deleted but still held open %s MB (unique inodes), the largest %s MB held by %s\tonly the holding program exiting gives these back\n' \
         "$(ts)" "$(printf '%s' "$line" | cut -f1)" "$(printf '%s' "$line" | cut -f2)" \
         "$(printf '%s' "$line" | cut -f3)" >>"$LOG"
 }
@@ -896,11 +903,13 @@ hidden_summary() {
     line=$(deleted_open_stats)
     out=""
     if [ -n "$line" ]; then
-        out="Still held: $(printf '%s' "$line" | cut -f1) MB in files deleted but still open by a running program, the largest $(printf '%s' "$line" | cut -f2) MB held by $(printf '%s' "$line" | cut -f3)."
+        out="Still held: $(printf '%s' "$line" | cut -f1) MB in files deleted but still open (unique inodes) by a running program, the largest $(printf '%s' "$line" | cut -f2) MB held by $(printf '%s' "$line" | cut -f3)."
     fi
-    cfox=$(du -sk "$HOME/Library/Caches/camoufox" 2>/dev/null | awk '{print $1}')
-    if [ -n "${cfox:-}" ] && [ "$cfox" -gt 524288 ]; then
-        out="$out $(awk -v k="$cfox" 'BEGIN{printf "%.1f", k/1048576}') GiB in ~/Library/Caches/camoufox is the browser bundle itself and is running right now, so it is not deleted."
+    if [ "$OS" = "Darwin" ]; then
+        cfox=$(du -sk "$HOME/Library/Caches/camoufox" 2>/dev/null | awk '{print $1}')
+        if [ -n "${cfox:-}" ] && [ "$cfox" -gt 524288 ]; then
+            out="$out $(awk -v k="$cfox" 'BEGIN{printf "%.1f", k/1048576}') GiB in ~/Library/Caches/camoufox is the browser bundle itself and is running right now, so it is not deleted."
+        fi
     fi
     [ -n "$out" ] || out="Nothing is being held open."
     printf '%s' "$out"
@@ -928,7 +937,7 @@ housekeeping() {
         printf '%s\tDRYRUN\tlogs over %s MB\t%s candidates\n' "$(ts)" "$LOG_TRUNCATE_MB" \
             "$(find "$LOGDIR" -type f -name "*.log" -size +$(( LOG_TRUNCATE_MB * 1024 ))k 2>/dev/null | wc -l | tr -d ' ')" >>"$LOG"
         printf '%s\tDRYRUN\tscratch older than 3d\t%s entries\n' "$(ts)" \
-            "$(find "$SCRATCH" -mindepth 1 -maxdepth 1 -Btime +3 -mtime +3 2>/dev/null | wc -l | tr -d ' ')" >>"$LOG"
+            "$(if [ "$OS" = "Darwin" ]; then find "$SCRATCH" -mindepth 1 -maxdepth 1 -Btime +3 -mtime +3 2>/dev/null; else find "$SCRATCH" -mindepth 1 -maxdepth 1 -mtime +3 2>/dev/null; fi | wc -l | tr -d ' ')" >>"$LOG"
         printf '%s\tDRYRUN\ttemp residue older than 1d\t%s candidates\n' "$(ts)" \
             "$(tmp_residue_count)" >>"$LOG"
         return 0
@@ -975,7 +984,7 @@ housekeeping() {
         # directory created days ago but written today is in use.
         while IFS= read -r f; do
             rm -rf "$f" 2>/dev/null && n=$(( n + 1 ))
-        done < <(find "$SCRATCH" -mindepth 1 -maxdepth 1 -Btime +3 -mtime +3 2>/dev/null)
+        done < <(if [ "$OS" = "Darwin" ]; then find "$SCRATCH" -mindepth 1 -maxdepth 1 -Btime +3 -mtime +3 2>/dev/null; else find "$SCRATCH" -mindepth 1 -maxdepth 1 -mtime +3 2>/dev/null; fi)
         after=$(free_kb)
         delta=$(( after - before ))
         if [ "$n" -gt 0 ]; then
@@ -1035,19 +1044,27 @@ tmp_residue_find() {
     # runs with it, so the age gate applies to each child.
     base="$tmp/pytest-of-$(id -un)"
     if [ -d "$base" ]; then
-        find "$base" -mindepth 1 -maxdepth 1 -Btime +1 -mtime +1 2>/dev/null
+        if [ "$OS" = "Darwin" ]; then
+            find "$base" -mindepth 1 -maxdepth 1 -Btime +1 -mtime +1 2>/dev/null
+        else
+            find "$base" -mindepth 1 -maxdepth 1 -mtime +1 2>/dev/null
+        fi
     fi
     for name in $TMP_RESIDUE_NAMES; do
-        find "$tmp" -mindepth 1 -maxdepth 1 -name "$name" -Btime +1 -mtime +1 2>/dev/null
+        if [ "$OS" = "Darwin" ]; then
+            find "$tmp" -mindepth 1 -maxdepth 1 -name "$name" -Btime +1 -mtime +1 2>/dev/null
+        else
+            find "$tmp" -mindepth 1 -maxdepth 1 -name "$name" -mtime +1 2>/dev/null
+        fi
     done
     find "$tmp" -mindepth 1 -maxdepth 1 -name 'hermes-webui-test-server-*.log' -mtime +1 2>/dev/null
-    # Browser code-signing clones (see CODE_SIGN_CLONE_GLOB). One level in: the
-    # *.code_sign_clone directory belongs to the producer and may be live, its
-    # code_sign_clone.* children are one per signing session.
-    for d in $CODE_SIGN_CLONE_GLOB; do
-        [ -d "$d" ] || continue
-        find "$d" -mindepth 1 -maxdepth 1 -name 'code_sign_clone.*' -Btime +1 -mtime +1 2>/dev/null
-    done
+    # Browser code-signing clones (macOS only; see CODE_SIGN_CLONE_GLOB).
+    if [ "$OS" = "Darwin" ]; then
+        for d in $CODE_SIGN_CLONE_GLOB; do
+            [ -d "$d" ] || continue
+            find "$d" -mindepth 1 -maxdepth 1 -name 'code_sign_clone.*' -Btime +1 -mtime +1 2>/dev/null
+        done
+    fi
 }
 
 tmp_residue_count() { tmp_residue_find | wc -l | tr -d ' '; }
@@ -1074,7 +1091,52 @@ tmp_residue_sweep() {
     fi
 }
 
+# ------------------------------------------------------- leak slope ----------
+# Track free-space history across ticks so a slow leak (e.g. 50-100 MB/hr) is
+# caught before the disk hits PANIC, not just a sudden 500 MB drop in one tick.
+record_and_check_slope() {
+    local now_epoch rate_line slope_mb_hr span_h
+    now_epoch=$(date +%s)
+    if [ "$DRY" = "0" ]; then
+        printf '%s\t%s\n' "$now_epoch" "$BEFORE" >>"$HISTORY"
+        # Keep the last 288 rows (~3 days at 15 min intervals)
+        if [ "$(wc -l <"$HISTORY" 2>/dev/null || echo 0)" -gt 300 ]; then
+            tail -n 288 "$HISTORY" >"$HISTORY.tmp" && mv "$HISTORY.tmp" "$HISTORY"
+        fi
+    fi
+    [ -f "$HISTORY" ] || return 0
+    rate_line=$(awk -v now="$now_epoch" -v cur="$BEFORE" '
+        NF == 2 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ {
+            age = now - $1
+            if (age >= 3600 && age <= 93600 && age > best24_age) { best24_age = age; best24_kb = $2 }
+            if (age >= 3600 && age <= 25200 && age > best6_age)  { best6_age = age;  best6_kb = $2 }
+        }
+        END {
+            if (best24_age > 0) {
+                r24 = (cur - best24_kb) / 1024 / (best24_age / 3600)
+                r6 = (best6_age > 0) ? (cur - best6_kb) / 1024 / (best6_age / 3600) : r24
+                printf "%.1f\t%.1f\t%.1f\n", r6, r24, best24_age / 3600
+            }
+        }' "$HISTORY" 2>/dev/null)
+    [ -n "$rate_line" ] || return 0
+    local r6 r24
+    r6=$(printf '%s' "$rate_line" | cut -f1)
+    r24=$(printf '%s' "$rate_line" | cut -f2)
+    span_h=$(printf '%s' "$rate_line" | cut -f3)
+    printf '%s\tRATE\t6h=%s MB/hr\t%sh=%s MB/hr\tlimit=-%s MB/hr\n' \
+        "$(ts)" "$r6" "$span_h" "$r24" "$LEAK_MB_PER_HR" >>"$LOG"
+    if [ "$DRY" = "0" ] && awk -v s="$span_h" -v r="$r24" -v lim="$LEAK_MB_PER_HR" 'BEGIN{exit !(s >= 6.0 && r <= -lim)}'; then
+        slope_mb_hr=$(awk -v r="$r24" 'BEGIN{printf "%.0f", -r}')
+        printf '%s\tLEAK-RATE\tfree space falling %s MB/hr over %sh\trun leak-scan to find the writer before reclaiming\n' \
+            "$(ts)" "$slope_mb_hr" "$span_h" >>"$LOG"
+        alert "leak-rate" "active" "Disk free space leaking (${slope_mb_hr} MB/hr)" \
+            "Disk free $(gb "$BEFORE") GiB, falling ${slope_mb_hr} MB/hr over ${span_h}h. Run leak-scan before the reclaim ladder."
+    fi
+}
+
+
 housekeeping
+record_and_check_slope
 
 # What ate it. Free space can fall several GB and come back on its own between two
 # ticks, and a guard that only reports "it is gone again" answers nothing. When a
@@ -1136,6 +1198,7 @@ service_tree() {
 }
 
 restart_orphan_log_holders() {
+    [ "$OS" = "Darwin" ] || return 0
     local label pid tree held before after last now
     for label in $ORPHAN_LOG_SERVICES; do
         pid=$(launchctl list "$label" 2>/dev/null | sed -n 's/.*"PID" = \([0-9]*\).*/\1/p')
@@ -1186,12 +1249,8 @@ light_pass() {
 # Sizes are the measurement of 2026-12-16 on this machine, so the order is the
 # evidence's order and not a habit's.
 class_b() {
-    # uv's own cache, 668 MB. `uv cache clean` cleans whatever UV_CACHE_DIR
-    # points at, and unset that is ~/.cache/uv — empty here — while the cache
-    # this machine actually fills lives under the Hermes home. The old ladder
-    # ran the bare command, so its most-fired rung logged
-    # "PURGED uv cache ... delta +0 MB" 262 times and the 668 MB was never
-    # touched. Point it at the real one, then handle the default path too.
+    # uv's own cache. `uv cache clean` cleans whatever UV_CACHE_DIR points at,
+    # and unset that is ~/.cache/uv while Hermes fills $HH/cache/uv.
     if [ -x "$HH/bin/uv" ] && [ "$DRY" = "0" ]; then
         local before after delta
         before=$(free_kb)
@@ -1210,17 +1269,19 @@ class_b() {
     else
         reclaim "uv cache ($HH/cache/uv)" "$HH/cache/uv"
     fi
-    reclaim "pip cache" "/Users/chriscoon/Library/Caches/pip"
-    reclaim "npm cache" "/Users/chriscoon/.npm/_cacache"
-    reclaim "pnpm store" "/Users/chriscoon/Library/pnpm/store"
-    # The store this machine actually uses. Measured 2026-12-17: the Library
-    # path above had been absent on every run, while this one held 1.7 GB that
-    # no rung could reach — the same defect the uv rung had before its fix.
-    reclaim "pnpm store ($HH/cache/pnpm)" "$HH/cache/pnpm"
-    # Homebrew's download cache, 47 MB: brew refetches on demand.
-    reclaim "homebrew cache" "/Users/chriscoon/Library/Caches/Homebrew"
-    # 23 MB of crate sources; cargo re-fetches.
-    reclaim "cargo registry cache" "/Users/chriscoon/.cargo/registry/cache"
+    if [ "$OS" = "Darwin" ]; then
+        reclaim "pip cache" "$HOME/Library/Caches/pip"
+        reclaim "npm cache" "$HOME/.npm/_cacache"
+        reclaim "pnpm store" "$HOME/Library/pnpm/store"
+        reclaim "pnpm store ($HH/cache/pnpm)" "$HH/cache/pnpm"
+        reclaim "homebrew cache" "$HOME/Library/Caches/Homebrew"
+        reclaim "cargo registry cache" "$HOME/.cargo/registry/cache"
+    else
+        reclaim "pip cache" "$HOME/.cache/pip"
+        reclaim "npm cache" "$HOME/.npm/_cacache"
+        reclaim "pnpm store ($HH/cache/pnpm)" "$HH/cache/pnpm"
+        reclaim "cargo registry cache" "$HOME/.cargo/registry/cache"
+    fi
 }
 
 # Class C: browser, Electron and model caches. Held back to the escalation
@@ -1228,71 +1289,44 @@ class_b() {
 # gigabytes of it. ~/Library/Caches/camoufox is deliberately absent: it holds
 # the running browser bundle, not a cache, and deleting it breaks the fleet.
 class_c() {
-    reclaim "torch cache" "/Users/chriscoon/.cache/torch"
-    # NOT swept. This is the faster-whisper speech-to-text model cache, and the
-    # voice pipeline re-downloads it the moment it is gone. Measured
-    # 2026-12-17: this rung freed +3074, +3000 and +1539 MB on three runs an
-    # hour apart, and each time the cache had grown back. Catching a run live
-    # showed run_real.py pulling models--Systran--faster-whisper-medium into it
-    # (1.4 GB, 894 MB of it a .incomplete blob) while free space fell 9.28 -> 6.85
-    # GB in three minutes. Deleting the model is what pushed free space back under
-    # the panic mark, so this rung was fighting the refill it caused: one
-    # download, kept, beats a re-download every twenty minutes. Restore the line
-    # only when the disk is genuinely at the wall and the model can be spared, and
-    # expect the pipeline to fetch it again.
-    # reclaim "huggingface cache" "/Users/chriscoon/.cache/huggingface"
-    reclaim "electron cache" "/Users/chriscoon/Library/Caches/electron"
-    # Brave's real cache root. The path above had been absent on every run;
-    # org.sparkle-project.Sparkle under this one held 867 MB of downloaded
-    # update payloads on 2026-12-19, which the ladder never reached.
-    reclaim "brave cache" "/Users/chriscoon/Library/Caches/com.brave.Browser"
-    reclaim "chrome cache" "/Users/chriscoon/Library/Caches/Google/Chrome"
-    reclaim "firefox cache" "/Users/chriscoon/Library/Caches/Firefox"
-    # Firefox's real cache root. The path above had been absent on every run;
-    # this one held 580 MB of downloaded update payloads on 2026-12-17.
-    reclaim "firefox update cache" "/Users/chriscoon/Library/Caches/Mozilla"
-    reclaim "safari cache" "/Users/chriscoon/Library/Caches/com.apple.Safari"
-    reclaim "vscode cache" "/Users/chriscoon/Library/Caches/com.microsoft.VSCode"
-    reclaim "vscode cached data" "/Users/chriscoon/Library/Application Support/Code/CachedData"
-    reclaim "cursor cache" "/Users/chriscoon/Library/Caches/Cursor"
-    reclaim "slack cache" "/Users/chriscoon/Library/Caches/com.tinyspeck.slackmacgap"
-    reclaim "discord cache" "/Users/chriscoon/Library/Caches/com.hnc.Discord"
-    reclaim "zen cache" "/Users/chriscoon/Library/Caches/zen"
-    reclaim "playwright browser cache" "/Users/chriscoon/Library/Caches/ms-playwright"
-    # Component stores that keep every version they ever fetched. Brave's
-    # certificate-revocation store measured 578 MB across 63 versions on
-    # 2026-12-16 while Chrome's kept 3, so this is one component updater that
-    # never prunes. Only the superseded copies go: the newest stays, so nothing
-    # is re-downloaded and revocation checking keeps working.
+    reclaim "torch cache" "$HOME/.cache/torch"
+    # NOT swept: huggingface cache holds live speech/local models.
+    if [ "$OS" = "Linux" ]; then
+        reclaim "chrome-tv cache" "$HOME/.cache/chrome-tv"
+        reclaim "mozilla cache" "$HOME/.cache/mozilla"
+        reclaim "brave cache" "$HOME/.cache/BraveSoftware"
+        reclaim "playwright browser cache" "$HOME/.cache/ms-playwright"
+        reclaim "uv cache (~/.cache/uv)" "$HOME/.cache/uv"
+        return 0
+    fi
+    reclaim "electron cache" "$HOME/Library/Caches/electron"
+    reclaim "brave cache" "$HOME/Library/Caches/com.brave.Browser"
+    reclaim "chrome cache" "$HOME/Library/Caches/Google/Chrome"
+    reclaim "firefox cache" "$HOME/Library/Caches/Firefox"
+    reclaim "firefox update cache" "$HOME/Library/Caches/Mozilla"
+    reclaim "safari cache" "$HOME/Library/Caches/com.apple.Safari"
+    reclaim "vscode cache" "$HOME/Library/Caches/com.microsoft.VSCode"
+    reclaim "vscode cached data" "$HOME/Library/Application Support/Code/CachedData"
+    reclaim "cursor cache" "$HOME/Library/Caches/Cursor"
+    reclaim "slack cache" "$HOME/Library/Caches/com.tinyspeck.slackmacgap"
+    reclaim "discord cache" "$HOME/Library/Caches/com.hnc.Discord"
+    reclaim "zen cache" "$HOME/Library/Caches/zen"
+    reclaim "playwright browser cache" "$HOME/Library/Caches/ms-playwright"
     reclaim_superseded_versions "brave certificate-revocation (superseded)" \
-        "/Users/chriscoon/Library/Application Support/BraveSoftware/Brave-Browser/CertificateRevocation" 1
+        "$HOME/Library/Application Support/BraveSoftware/Brave-Browser/CertificateRevocation" 1
     reclaim_superseded_versions "chrome certificate-revocation (superseded)" \
-        "/Users/chriscoon/Library/Application Support/Google/Chrome/CertificateRevocation" 1
-    # Downloaded component packages. Deleting one costs a refetch; the installed
-    # copy lives elsewhere, so nothing stops working.
-    reclaim "brave component crx cache" "/Users/chriscoon/Library/Application Support/BraveSoftware/Brave-Browser/component_crx_cache"
-    reclaim "brave extension crx cache" "/Users/chriscoon/Library/Application Support/BraveSoftware/Brave-Browser/extensions_crx_cache"
-    reclaim "chrome component crx cache" "/Users/chriscoon/Library/Application Support/Google/Chrome/component_crx_cache"
-    reclaim "chrome extension crx cache" "/Users/chriscoon/Library/Application Support/Google/Chrome/extensions_crx_cache"
-    # Google's own updater keeps the component packages it downloads here, not
-    # under Chrome/. Measured 2026-12-17: 781 MB, one file of it 791,840,357
-    # bytes — the guard's own growth probe caught that file being written.
-    reclaim "google updater crx cache" "/Users/chriscoon/Library/Application Support/Google/GoogleUpdater/crx_cache"
-    # Photos' media analysis. The scene-taxonomy indexes are downloads; the
-    # analysis cache is rebuilt by re-reading the library, so the cost is local
-    # CPU rather than network and no original photo is touched. That cost is
-    # exactly why it sits in the escalation and not in the light pass.
-    for idx in /Users/chriscoon/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/PFScene*.index; do
+        "$HOME/Library/Application Support/Google/Chrome/CertificateRevocation" 1
+    reclaim "brave component crx cache" "$HOME/Library/Application Support/BraveSoftware/Brave-Browser/component_crx_cache"
+    reclaim "brave extension crx cache" "$HOME/Library/Application Support/BraveSoftware/Brave-Browser/extensions_crx_cache"
+    reclaim "chrome component crx cache" "$HOME/Library/Application Support/Google/Chrome/component_crx_cache"
+    reclaim "chrome extension crx cache" "$HOME/Library/Application Support/Google/Chrome/extensions_crx_cache"
+    reclaim "google updater crx cache" "$HOME/Library/Application Support/Google/GoogleUpdater/crx_cache"
+    for idx in "$HOME"/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/PFScene*.index; do
         [ -e "$idx" ] && reclaim "photos scene index $(basename "$idx")" "$idx"
     done
     reclaim "media analysis cache" \
-        "/Users/chriscoon/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/com.apple.mediaanalysisd"
-    # The uv package cache, last on purpose. It is disposable — the installed
-    # environment holds the packages — but every deletion costs a re-download of
-    # whatever wheels the next install wants, so it is taken only after every
-    # dead cache above. Measured 2026-12-17: it refilled to ~1 GB between two
-    # runs eighteen minutes apart.
-    reclaim "uv cache (~/.cache/uv)" "/Users/chriscoon/.cache/uv"
+        "$HOME/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/com.apple.mediaanalysisd"
+    reclaim "uv cache (~/.cache/uv)" "$HOME/.cache/uv"
 }
 
 # 4. superseded snapshot trees — only when a verified archive exists

@@ -1,0 +1,524 @@
+#!/usr/bin/env python3
+"""route - classify a task and run it on the paid surface that fits.
+
+Chris pays for ChatGPT, Gemini and Antigravity already; the OpenRouter meter is
+for interactive turns and tool loops. This is the automatic choice the
+paid-surfaces-first skill describes in prose.
+
+  route "explain what a WAL file is in one paragraph"     # one-off -> ask chatgpt
+  echo "long question" | route --json
+  route --dir /repo "what does listing_token_budget do?"  # repo read -> codex exec
+  route --dir /repo "review the uncommitted changes"      # diff review -> codex review
+  route --dir /repo "fix the off-by-one in parse()"       # repo change -> agy-run
+  route --dir /repo --class repo-read --provider gemini "audit X"
+  route --dry-run "question"                              # decision + availability, no spend
+  route --status                                          # doors, quota, codex, agy
+
+Classification (first match wins):
+  review       repo/dir + a review verb and diff context (diff, branch, PR, commit,
+               uncommitted, staged, changes) or --class review
+  repo-change  --dir (or a git cwd) + an imperative change verb at the start of the
+               prompt, or --class repo-change. Never guessed from an ambiguous prompt:
+               the read-only default is the safe one.
+  repo-read    --dir (or a git cwd with repo/code signals) and no change imperative
+  bulk         --class bulk, or more than 12000 chars of prompt
+  one-off      everything else
+
+Surfaces and fallbacks:
+  one-off / bulk      ask chatgpt <-> ask gemini (bulk and long prompts try gemini first)
+  repo-read           codex exec (read-only) -> agy-run --mode plan
+  review              codex exec review -> agy-run --mode plan with a review brief
+  repo-change         agy-run --mode accept-edits --yolo -> codex exec (workspace-write)
+
+Quota: gemini is skipped when the plan's five-hour limit is under 10% or the
+weekly limit under 5% (read from `ask doors` / `agy usage`).
+
+The answer goes to stdout; a one-line receipt (surface, model, tokens, seconds,
+$0.00) goes to stderr so `$(route ...)` stays the answer alone. --json puts the
+receipt and the answer in one object on stdout. Every run appends to
+~/.hermes/logs/route.log.
+
+Exit codes: 0 answered, 2 no surface available, 3 every surface failed, 4 timeout.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+ASK = os.path.join(HOME, ".hermes", "bin", "ask")
+AGY_RUN = os.path.join(HOME, ".hermes", "bin", "agy-run")
+TIMEOUT_BIN = os.path.join(HOME, ".hermes", "bin", "timeout")
+LEDGER = os.path.join(HOME, ".hermes", "logs", "route.log")
+CODEX_CANDIDATES = [
+    "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
+    os.path.join(HOME, "Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"),
+]
+AGY_CANDIDATES = [os.path.join(HOME, ".local", "bin", "agy")]
+
+GEMINI_MIN_5H = 10     # percent remaining; below this route will not lean on the plan
+GEMINI_MIN_WEEK = 5
+BULK_CHARS = 12000
+
+GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
+GEMINI_API_DEFAULT = "gemini-4-hydrogen"      # AI Studio key (GEMINI_API_KEY in ~/.hermes/.env)
+GEMINI_API_LADDER = ["gemini-4-hydrogen", "gemini-3.5-flash", "gemini-flash-latest"]
+
+CHANGE_START = re.compile(
+    r"^\s*(?:please\s+|now\s+|go\s+ahead\s+and\s+|can\s+you\s+|could\s+you\s+)?"
+    r"(fix|implement|refactor|migrate|rename|add|update|edit|change|remove|delete|rewrite|"
+    r"convert|sweep|port|replace|create|write|apply|move|split|merge|extract|clean|drop|"
+    r"patch|bump|upgrade)\b", re.I)
+CHANGE_LATER = re.compile(
+    r"\b(?:and|then|please)\s+(fix|implement|refactor|migrate|rename|update|edit|remove|"
+    r"delete|rewrite|convert|port|replace|create|apply|move|split|merge|extract|patch|bump)\b", re.I)
+REVIEW_VERB = re.compile(r"\b(review|critique)\b", re.I)
+REVIEW_CTX = re.compile(
+    r"\b(diff|branch|pr|pull request|commit|patch|uncommitted|staged|working tree|"
+    r"my changes|the changes|this change|changeset)\b", re.I)
+REPO_SIGNAL = re.compile(
+    r"\b(repo|repository|codebase|file|function|class|method|module|script|test|tests|"
+    r"source|implementation|package|directory|folder)\b|[\w.-]+/[\w.-]+|\b\w+\.(py|js|ts|tsx|go|rs|sh|md|json|yaml|yml|toml)\b",
+    re.I)
+
+
+def die(code, msg):
+    print(f"route: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def which(paths, env_var=None):
+    if env_var and os.environ.get(env_var) and os.access(os.environ[env_var], os.X_OK):
+        return os.environ[env_var]
+    for p in paths:
+        if os.path.isfile(p) and os.access(p, os.X_OK):
+            return p
+    return None
+
+
+def git_root(path):
+    try:
+        p = subprocess.run(["git", "-C", path, "rev-parse", "--show-toplevel"],
+                           capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    root = p.stdout.strip()
+    return root if p.returncode == 0 and root else None
+
+
+def run_cmd(cmd, timeout, cwd=None, stdin_text=None):
+    """Run with a hard wall. Returns (rc, stdout, stderr, seconds)."""
+    full = cmd
+    if os.path.isfile(TIMEOUT_BIN) and os.access(TIMEOUT_BIN, os.X_OK):
+        full = [TIMEOUT_BIN, str(int(timeout) + 5)] + cmd
+    t0 = time.time()
+    try:
+        p = subprocess.run(full, capture_output=True, text=True, timeout=timeout + 30,
+                           cwd=cwd, input=stdin_text if stdin_text is not None else None,
+                           stdin=None if stdin_text is not None else subprocess.DEVNULL)
+        rc, out, err = p.returncode, p.stdout or "", p.stderr or ""
+    except subprocess.TimeoutExpired as e:
+        rc = 124
+        out = (e.stdout or b"").decode("utf-8", "replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        err = (e.stderr or b"").decode("utf-8", "replace") if isinstance(e.stderr, bytes) else (e.stderr or "")
+    return rc, out, err, round(time.time() - t0, 2)
+
+
+# --- availability and quota ------------------------------------------------
+
+def availability():
+    """Doors, quota and binaries, read from `ask doors` and the filesystem."""
+    info = {"chatgpt": False, "gemini": False, "codex": which(CODEX_CANDIDATES, "CODEX_BIN"),
+            "agy": which(AGY_CANDIDATES, "AGY_BIN"), "gemini_5h_pct": None,
+            "gemini_week_pct": None, "doors_raw": ""}
+    rc, out, err, _ = run_cmd([ASK, "doors"], 90)
+    info["doors_raw"] = (out + err).strip()
+    for line in out.splitlines():
+        if line.startswith("chatgpt") and "ready" in line.split()[1:2]:
+            info["chatgpt"] = True
+        if line.startswith("gemini") and "ready" in line.split()[1:2]:
+            info["gemini"] = True
+    m = re.search(r"Five Hour Limit Remaining\s+(\d+)%", out)
+    if m:
+        info["gemini_5h_pct"] = int(m.group(1))
+    m = re.search(r"Weekly Limit Remaining\s+(\d+)%", out)
+    if m:
+        info["gemini_week_pct"] = int(m.group(1))
+    info["gemini_quota_ok"] = (
+        info["gemini_5h_pct"] is None or info["gemini_5h_pct"] >= GEMINI_MIN_5H) and (
+        info["gemini_week_pct"] is None or info["gemini_week_pct"] >= GEMINI_MIN_WEEK)
+    return info
+
+
+def gemini_usable(info):
+    return bool(info["gemini"] and info["agy"] and info["gemini_quota_ok"])
+
+
+# --- classification --------------------------------------------------------
+
+def classify(task, dir_arg, cls, cwd):
+    if cls:
+        return cls
+    text = task.strip()
+    is_repo = bool(dir_arg) or git_root(cwd) is not None
+    if is_repo:
+        if REVIEW_VERB.search(text) and REVIEW_CTX.search(text):
+            return "review"
+        if CHANGE_START.search(text) or CHANGE_LATER.search(text):
+            return "repo-change"
+        return "repo-read"
+    if len(text) > BULK_CHARS:
+        return "bulk"
+    if git_root(cwd) and REPO_SIGNAL.search(text):
+        return "repo-read"
+    return "one-off"
+
+
+# --- runners ---------------------------------------------------------------
+
+def usage_tokens(usage):
+    if not isinstance(usage, dict):
+        return None
+    for key in ("total_tokens", "totalTokenCount"):
+        if isinstance(usage.get(key), (int, float)):
+            return int(usage[key])
+    if "input_tokens" in usage or "output_tokens" in usage:
+        return int(usage.get("input_tokens") or 0) + int(usage.get("output_tokens") or 0)
+    if "promptTokenCount" in usage or "candidatesTokenCount" in usage:
+        return (int(usage.get("promptTokenCount") or 0) + int(usage.get("candidatesTokenCount") or 0)
+                + int(usage.get("thoughtsTokenCount") or 0))
+    return None
+
+
+def run_ask(provider, task, timeout):
+    rc, out, err, secs = run_cmd([ASK, provider, "--json", "--timeout", str(int(timeout))], timeout, stdin_text=task)
+    if rc != 0:
+        raise RuntimeError(f"ask {provider} exit {rc}: {(err or out).strip()[:300]}")
+    try:
+        data = json.loads(out)
+    except ValueError:
+        raise RuntimeError(f"ask {provider} returned non-JSON: {out[:200]}")
+    answer = (data.get("answer") or "").strip()
+    if not answer:
+        raise RuntimeError(f"ask {provider} returned no text")
+    return {"surface": f"ask:{provider}", "model": data.get("model") or "plan default",
+            "answer": answer, "tokens": usage_tokens(data.get("usage")),
+            "seconds": data.get("seconds", secs), "path": data.get("path"),
+            "fell_back_because": data.get("fell_back_because")}
+
+
+def gemini_api_key():
+    """The AI Studio key from ~/.hermes/.env. Never printed; billed to the Cloud account."""
+    path = os.path.join(HOME, ".hermes", ".env")
+    try:
+        for line in open(path):
+            if line.startswith("GEMINI_API_KEY="):
+                return line.split("=", 1)[1].strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return ""
+
+
+def run_gemini_api(task, timeout):
+    """One-off via the paid AI Studio API. Never chosen automatically: it bills the
+    ~$10/month Cloud credits, unlike the plan doors and agy."""
+    import urllib.error
+    import urllib.request
+    key = gemini_api_key()
+    if not key:
+        raise RuntimeError("GEMINI_API_KEY is not set in ~/.hermes/.env")
+    last = None
+    for model in GEMINI_API_LADDER:
+        url = GEMINI_API_URL.format(model) + "?key=" + key
+        body = json.dumps({"contents": [{"role": "user", "parts": [{"text": task}]}]}).encode()
+        req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+        t0 = time.time()
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.load(resp)
+        except urllib.error.HTTPError as err:
+            last = f"{model}: HTTP {err.code} {err.read()[:160].decode('utf-8', 'replace')}"
+            if err.code in (400, 404):
+                continue
+            raise RuntimeError(f"gemini-api {last}")
+        except Exception as err:
+            raise RuntimeError(f"gemini-api unreachable: {type(err).__name__}")
+        parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+        answer = "".join(p.get("text") or "" for p in parts).strip()
+        if not answer:
+            last = f"{model}: no text returned"
+            continue
+        usage = data.get("usageMetadata") or {}
+        return {"surface": "api:gemini", "model": model, "answer": answer,
+                "tokens": usage.get("totalTokenCount"), "seconds": round(time.time() - t0, 2),
+                "billed": "gemini cloud credits"}
+    raise RuntimeError(f"gemini-api {last}")
+
+
+def _codex_events(out):
+    answer, tokens = None, None
+    for line in out.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if ev.get("type") == "item.completed":
+            item = ev.get("item") or {}
+            if item.get("type") == "agent_message" and (item.get("text") or "").strip():
+                answer = item["text"].strip()
+        elif ev.get("type") == "turn.completed":
+            u = ev.get("usage") or {}
+            total = int(u.get("input_tokens") or 0) + int(u.get("output_tokens") or 0)
+            tokens = total or None  # codex exec review reports zeros; None shows as '?'
+    return answer, tokens
+
+
+def run_codex(task, dir_path, timeout, review=False, base=None, sandbox="read-only"):
+    exe = which(CODEX_CANDIDATES, "CODEX_BIN")
+    if not exe:
+        raise RuntimeError("no codex CLI found")
+    if review:
+        cmd = [exe, "exec", "review", "--json"]
+        if task.strip():
+            # codex-cli 0.179 rejects a PROMPT together with --uncommitted/--base; with a
+            # prompt and no flag it reviews the uncommitted tree by default.
+            cmd += [task]
+        elif base:
+            cmd += ["--base", base]
+        else:
+            cmd += ["--uncommitted"]
+        cwd = dir_path
+    else:
+        cmd = [exe, "exec", "--json", "--sandbox", sandbox, "--skip-git-repo-check",
+               "--ephemeral", "--color", "never", "-C", dir_path, task]
+        cwd = dir_path
+    rc, out, err, secs = run_cmd(cmd, timeout, cwd=cwd)
+    answer, tokens = _codex_events(out)
+    if rc != 0 or not answer:
+        tail = "\n".join((err or out).strip().splitlines()[-4:])[:300]
+        raise RuntimeError(f"codex {'review' if review else 'exec'} exit {rc}: {tail}")
+    return {"surface": "codex:review" if review else "codex:exec",
+            "model": "plan default (codex)", "answer": answer, "tokens": tokens, "seconds": secs}
+
+
+def run_agy(task, dir_path, timeout, mode="plan", yolo=False):
+    if not os.path.isfile(AGY_RUN):
+        raise RuntimeError("agy-run wrapper missing")
+    cmd = [AGY_RUN, "--dir", dir_path, "--prompt", task, "--mode", mode,
+           "--timeout", str(int(timeout)), "--no-fleet"]
+    if yolo:
+        cmd.append("--yolo")
+    rc, out, err, secs = run_cmd(cmd, timeout + 20)
+    if rc != 0:
+        raise RuntimeError(f"agy-run exit {rc}: {(err or out).strip()[:300]}")
+    status = re.search(r"^status\s+(\S+)", out, re.M)
+    tokens = re.search(r"^tokens\s+in\s+\S+\s+out\s+\S+\s+cached\s+\S+\s+total\s+(\d+)", out, re.M)
+    dur = re.search(r"duration\s+([\d.]+)s", out)
+    body = out.split("\n----\n", 1)[1] if "\n----\n" in out else ""
+    denied = re.search(r"^DENIED\s+(.+)$", body, re.M)
+    answer = (body.split("\nDENIED", 1)[0] if body else "").strip()
+    if not status or status.group(1) != "SUCCESS" or not answer:
+        raise RuntimeError(f"agy status {status.group(1) if status else 'missing'}: {answer[:200] or out[:200]}")
+    if denied:
+        raise RuntimeError(f"agy denied actions (needs --yolo?): {denied.group(1)[:120]}")
+    return {"surface": f"agy:{mode}", "model": "gemini plan (agy)", "answer": answer,
+            "tokens": int(tokens.group(1)) if tokens else None,
+            "seconds": float(dur.group(1)) if dur else secs}
+
+
+# --- planning --------------------------------------------------------------
+
+def resolve_provider(cls, provider, has_dir):
+    """--provider forces a surface; the class follows the surface's family.
+
+    With --dir, the door surfaces (chatgpt, gemini) stay in the repo family:
+    chatgpt means codex exec, gemini means agy plan. Without --dir they are
+    one-off questions.
+    """
+    if not provider:
+        return cls, None
+    if provider == "gemini-api":
+        return "one-off", provider
+    if provider in ("chatgpt", "gemini"):
+        return ("repo-read" if has_dir else "one-off"), provider
+    if provider == "codex":
+        return "repo-read", "codex"
+    return "repo-change", "agy"
+
+
+def plan_for(cls, info, provider_hint, long_prompt):
+    """Ordered surface labels to try. Empty when nothing can serve it."""
+    chatgpt_ok = info["chatgpt"] or bool(info["codex"])
+    gem_ok = gemini_usable(info)
+    codex_ok = bool(info["codex"])
+    agy_ok = bool(info["agy"]) and info["gemini_quota_ok"]
+
+    steps = []
+    if cls in ("one-off", "bulk"):
+        prefer_gem = cls == "bulk" or long_prompt or provider_hint == "gemini"
+        order = ["gemini", "chatgpt"] if prefer_gem else ["chatgpt", "gemini"]
+        if provider_hint:
+            order = [provider_hint] + [p for p in order if p != provider_hint]
+        for p in order:
+            if p == "chatgpt" and chatgpt_ok:
+                steps.append("ask:chatgpt")
+            if p == "gemini" and gem_ok:
+                steps.append("ask:gemini")
+        if provider_hint == "gemini-api":
+            steps.insert(0, "api:gemini")
+    elif cls == "repo-read":
+        if provider_hint == "gemini" and gem_ok:
+            steps.append("agy:plan")
+        if codex_ok:
+            steps.append("codex:exec")
+        if agy_ok and "agy:plan" not in steps:
+            steps.append("agy:plan")
+    elif cls == "review":
+        if codex_ok:
+            steps.append("codex:review")
+        if agy_ok:
+            steps.append("agy:plan")
+    elif cls == "repo-change":
+        if provider_hint == "codex" and codex_ok:
+            steps.append("codex:write")
+        if agy_ok:
+            steps.append("agy:accept-edits")
+        if codex_ok and "codex:write" not in steps:
+            steps.append("codex:write")
+    return steps
+
+
+def execute(label, cls, task, dir_path, timeout, base):
+    if label.startswith("ask:"):
+        return run_ask(label.split(":", 1)[1], task, timeout)
+    if label == "api:gemini":
+        return run_gemini_api(task, timeout)
+    if label == "codex:exec":
+        return run_codex(task, dir_path, timeout)
+    if label == "codex:review":
+        return run_codex(task, dir_path, timeout, review=True, base=base)
+    if label == "codex:write":
+        return run_codex(task, dir_path, timeout, sandbox="workspace-write")
+    if label == "agy:plan":
+        brief = task
+        if cls == "review":
+            brief = ("Review the uncommitted changes in this repository. List concrete findings "
+                     "(file, line, problem, fix) worst first, and say so plainly if the diff is clean.\n\n"
+                     + task)
+        return run_agy(brief, dir_path, timeout, mode="plan", yolo=True)
+    if label == "agy:accept-edits":
+        return run_agy(task, dir_path, timeout, mode="accept-edits", yolo=True)
+    raise ValueError(f"unknown step {label}")
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="route", description=__doc__.splitlines()[0])
+    ap.add_argument("task", nargs="?", help="the task or question (or pipe it on stdin)")
+    ap.add_argument("--dir", help="repository or workspace directory")
+    ap.add_argument("--json", action="store_true", help="one JSON object: receipt + answer")
+    ap.add_argument("--class", dest="cls",
+                    choices=["one-off", "bulk", "repo-read", "review", "repo-change"],
+                    help="override the classifier")
+    ap.add_argument("--provider", choices=["chatgpt", "gemini", "gemini-api", "codex", "agy"],
+                    help="force one surface (fallback still applies on failure)")
+    ap.add_argument("--base", help="review against this base branch (default: uncommitted)")
+    ap.add_argument("--timeout", type=int, default=0, help="seconds for the surface call")
+    ap.add_argument("--dry-run", action="store_true", help="print the decision and exit, no spend")
+    ap.add_argument("--status", action="store_true", help="doors, quota and binaries")
+    args = ap.parse_args()
+
+    if args.status:
+        info = availability()
+        print(f"chatgpt  {'ready' if info['chatgpt'] else 'unavailable'}")
+        print(f"gemini   {'ready' if info['gemini'] else 'unavailable'}  "
+              f"5h {info['gemini_5h_pct'] if info['gemini_5h_pct'] is not None else '?'}%  "
+              f"week {info['gemini_week_pct'] if info['gemini_week_pct'] is not None else '?'}%  "
+              f"usable={gemini_usable(info)}")
+        print(f"codex    {info['codex'] or 'missing'}")
+        print(f"agy      {info['agy'] or 'missing'}")
+        print(f"gemini-api key {'present' if gemini_api_key() else 'missing'} (paid AI Studio, --provider gemini-api only)")
+        return 0
+
+    task = (args.task if args.task is not None else sys.stdin.read()).strip()
+    if not task:
+        die(2, "no task given (pass it as an argument or pipe it on stdin)")
+
+    cwd = os.getcwd()
+    dir_path = os.path.abspath(args.dir) if args.dir else None
+    cls = classify(task, dir_path, args.cls, cwd)
+    cls, provider_hint = resolve_provider(cls, args.provider, dir_path is not None)
+    if dir_path is None and cls in ("repo-read", "review", "repo-change"):
+        dir_path = git_root(cwd) or cwd
+
+    info = availability()
+    long_prompt = len(task) > BULK_CHARS
+    steps = plan_for(cls, info, provider_hint, long_prompt)
+
+    if args.dry_run:
+        print(json.dumps({"class": cls, "dir": dir_path,
+                          "plan": steps,
+                          "availability": {k: info[k] for k in
+                                           ("chatgpt", "gemini", "codex", "agy",
+                                            "gemini_5h_pct", "gemini_week_pct", "gemini_quota_ok")}},
+                         indent=2))
+        return 0
+    if not steps:
+        die(2, f"no surface available for class {cls}")
+
+    timeout = args.timeout or {"one-off": 300, "bulk": 300, "repo-read": 600,
+                               "review": 600, "repo-change": 1800}.get(cls, 600)
+    attempts, result, t_start = [], None, time.time()
+    for label in steps:
+        t0 = time.time()
+        try:
+            result = execute(label, cls, task, dir_path, timeout, args.base)
+            attempts.append({"surface": label, "ok": True, "seconds": round(time.time() - t0, 2)})
+            break
+        except Exception as err:  # every runner reports failure by raising
+            attempts.append({"surface": label, "ok": False, "seconds": round(time.time() - t0, 2),
+                             "error": str(err)[:300]})
+    total_secs = round(time.time() - t_start, 2)
+
+    if result is None:
+        note = "; ".join(f"{a['surface']}: {a.get('error', '')[:120]}" for a in attempts)
+        with open(LEDGER, "a") as fh:
+            fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')}\t{cls}\t-\t-\t-\t{total_secs}\t$0.00\tFAIL\t{note}\n")
+        die(4 if any("timed out" in a.get("error", "") or "exit 124" in a.get("error", "")
+                     for a in attempts) else 3, f"every surface failed: {note}")
+
+    tokens = result.get("tokens")
+    cost_txt = f"billed={result['billed']}" if result.get("billed") else "cost=$0.00"
+    receipt = (f"route: {cls} -> {result['surface']} ({result['model']}) "
+               f"tokens={tokens if tokens is not None else '?'} "
+               f"seconds={result.get('seconds', total_secs)} {cost_txt}")
+    failed = [a for a in attempts if not a["ok"]]
+    if failed:
+        receipt += f" [fell back from {failed[0]['surface']}: {failed[0].get('error', '')[:100]}]"
+
+    with open(LEDGER, "a") as fh:
+        fh.write("\t".join([time.strftime("%Y-%m-%dT%H:%M:%S%z"), cls, result["surface"],
+                            str(result["model"]), str(tokens), str(result.get("seconds", total_secs)),
+                            (result.get("billed") or "$0.00"), "OK", str(dir_path or ""),
+                            (failed[0]["surface"] if failed else "")]) + "\n")
+
+    if args.json:
+        print(json.dumps({"class": cls, "surface": result["surface"], "model": result["model"],
+                          "tokens": tokens, "seconds": result.get("seconds", total_secs),
+                          "cost_usd": 0.0, "billed": result.get("billed", "plan (already paid)"),
+                          "answer": result["answer"], "dir": dir_path,
+                          "path": result.get("path"), "attempts": attempts}, indent=2))
+    else:
+        print(result["answer"])
+        sys.stdout.flush()  # keep the answer ahead of the stderr receipt when both hit a terminal
+        print(receipt, file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

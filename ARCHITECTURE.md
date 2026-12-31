@@ -8,7 +8,7 @@
 > database. Not the design of the system (an architecture document) and not the
 > record of why a choice was made (an ADR, architecture decision record): the live
 > inventory of what exists, where it runs, what version it is, and who updates it.
-> Generated 2026-12-29 00:11 PST on Chriss-MacBook-Air.
+> Generated 2026-12-31 02:22 PST on Chriss-MacBook-Air.
 > Every fact below was read from the running machine, not from memory.
 > Hand-maintained content is limited to what a probe cannot know: each bot's
 > purpose and the machine it belongs to (both declared in `fleet.yaml`), and
@@ -19,8 +19,8 @@
 - macOS 27.0.1 on arm64, host `Chriss-MacBook-Air`, user `chriscoon`
 - Hermes Agent **v1.1.1 (2026.9.24)** · stable · local `4f19896848cf`
 - Install: `/Users/chriscoon/.hermes/hermes-agent` (git)
-- Disk: 66Gi used of 108Gi, 11Gi available (86%) — read 00:11 PST; free space moves on its own (purgeable), so this is a reading, not a budget
-- **5 bot profiles** (see the roster below)
+- Disk: 67Gi used of 108Gi, 9.7Gi available (88%) — read 02:22 PST; free space moves on its own (purgeable), so this is a reading, not a budget
+- **4 bot profiles** (see the roster below)
 
 ## Peer host
 
@@ -30,7 +30,7 @@ hostname reads `hermina`. This document is generated on one of the two, and the
 section below describes the other; the peer's own live inventory is the
 `ARCHITECTURE.md` in its own `~/.hermes`.
 
-- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 4 days, 7 hours, 24 minutes
+- `192.168.86.181` — hermina, Linux 6.8.0-163-generic, up 6 days, 9 hours, 35 minutes
 - Disk: 21G of 468G, 423G free (5% used)
 - Hermes: Hermes Agent v1.1.1 (2026.9.24) · stable · local 4f19896848cf
 - Gateway `:8642` **up** · DNS `:53` **up** · 100.93.246.24   hermina             luckyrucksack@  linux  -
@@ -56,17 +56,6 @@ Root profile and the main chat surface. Owns the shared services (gateway, webui
 - Session store: 1.0G
 - Plugins on: `adaptive-router`, `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `model-providers/antigravity-acp`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`
 
-### `bosgame-b1`
-General-purpose bot, named for hermina's hardware. A second copy exists on the Mac today and its placement is under review, so this row reads box until that is decided.
-
-- Machine: `box`
-- Model: `deepseek/deepseek-v4.1-flash-1214` via `openrouter`
-- Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
-- Memory caps: MEMORY 3000 / USER 1800 chars
-- Skills: 113 · .env keys: 40 · SOUL.md: yes
-- Session store: 100M
-- Plugins on: `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `session-handoff`, `web-trafilatura`, `weixin`
-
 ### `eberron-campaign`
 Eberron campaign GM, a sealed world of its own, entered from the phone.
 
@@ -75,7 +64,7 @@ Eberron campaign GM, a sealed world of its own, entered from the phone.
 - Fallbacks: `upstage/solar-mini-4-5:free via nous` → `gemini-3.1-flash-lite via gemini` → `nvidia/nemotron-3.5-lightning-30b-a3b via nvidia` → `nvidia/nemotron-3.5-lightning:free via openrouter` → `openai/gpt-oss-120b via groq`
 - Memory caps: MEMORY 3000 / USER 1800 chars
 - Skills: 121 · .env keys: 41 · SOUL.md: yes
-- Session store: 2.9M
+- Session store: 12M
 - Plugins on: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `qqbot`, `web-trafilatura`, `weixin`
 
 ### `extremophilia-actual-play`
@@ -135,13 +124,13 @@ not listed above.
 Launchd jobs matching the stack (running pid, or last exit status):
 
 - `ai.hermes.dashboard` — running (pid 54950)
-- `ai.hermes.gateway` — running (pid 84591) · last exit 75 (EX_TEMPFAIL by design: the gateway's own restart request, not a fault)
+- `ai.hermes.gateway` — running (pid 10183) · last exit 75 (EX_TEMPFAIL by design: the gateway's own restart request, not a fault)
 - `ai.hermes.inline-comments` — running (pid 8785) · last exit -15 (SIGTERM by design: a staleness restart, not a fault)
 - `ai.hermes.webui` — running (pid 84716)
 - `application.com.nousresearch.hermes.65681826.65683185` — running (pid 47796)
-- `com.hermes.arch-watch` — loaded, last exit 0
+- `com.hermes.arch-watch` — running (pid 1991)
 - `com.hermes.bedit-view` — running (pid 98149)
-- `com.hermes.camofox` — running (pid 58337)
+- `com.hermes.camofox` — running (pid 63261)
 - `com.hermes.daily-digest` — loaded, last exit 0
 - `com.hermes.disk-guard` — loaded, last exit 0
 - `com.hermes.doctrine-gate` — loaded, last exit 0
@@ -205,7 +194,7 @@ claim and can be one run old; treat `hermes plugins check` as the authority:
 - `qqbot` — https://github.com/NousResearch/hermes-official-plugins · `29d4315d151f` — matches its install pin `29d4315d151f`
 - `weixin` — https://github.com/NousResearch/hermes-official-plugins · `29d4315d151f` — matches its install pin `29d4315d151f`
 
-- last recorded `hermes plugins check` (`pm_20261229T060127Z-plugin-check-84595-b8b33cc3cdbf4496aa00ab45c38f841e.json`) ran 2026-12-29T06:01:27.138543+00:00 (14 plugins, outcome `updates-available`); updates available at that moment: `camofox`, `google`, `hermes-mobile-app-connector`, `qqbot`, `weixin`
+- last recorded `hermes plugins check` (`pm_20261231T060241Z-plugin-check-10187-ff227a3e1b384392947d13d1ca534501.json`) ran 2026-12-31T06:02:41.125732+00:00 (14 plugins, outcome `updates-available`); updates available at that moment: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `qqbot`, `weixin`
   - the check pipeline writes this receipt; running the command by hand does not, so an update landed since that timestamp will not show here.
 
 ## Update pipeline — `~/.hermes/bin/stack-update`
@@ -236,8 +225,8 @@ Not part of Hermes core: nothing here is restored by an update, so each line is 
 
 - **:8420 embedding-key failover** — LOADED
   - module: `/Users/chriscoon/.hermes/scripts/tencentdb-embed-failover.mjs` · NODE_OPTIONS declared in: `start-tencentdb-gateway.sh`
-  - proof: marker `~/.hermes/run/embed-failover/<pid>.json` for a live gateway pid (gateway pids 26474, 26489, 55571, 73298, 73316, 78839, 83139, 83153; markers 26474, 26489, 26490, 73298, 73316, 73317, 83139, 83153, 83154)
-- **Auxiliary rail** — 14 aux slots in the default profile on gemini/gemini-3.1-flash-lite (11), llamacpp/qwen2.5-1.5b-instruct (1), nous/upstage/solar-mini-4-5:free (1), openrouter/nvidia/nemotron-3.5-lightning:free (1); google provider plugin: `/Users/chriscoon/.hermes/plugins/google`. The declared rail and any profile that differs: `fleet-check --only rail`
+  - proof: marker `~/.hermes/run/embed-failover/<pid>.json` for a live gateway pid (gateway pids 26474, 26489, 39614, 39628, 55571, 73298, 73316, 78839; markers 26474, 26489, 26490, 39614, 39628, 39629, 73298, 73316, 73317)
+- **Auxiliary rail** — 15 aux slots in the default profile on gemini/gemini-3.1-flash-lite (11), llamacpp/qwen2.5-1.5b-instruct (1), nous/upstage/solar-mini-4-5:free (2), openrouter/nvidia/nemotron-3.5-lightning:free (1); google provider plugin: `/Users/chriscoon/.hermes/plugins/google`. The declared rail and any profile that differs: `fleet-check --only rail`
 - **Dashboard chat routing** — `dashboard.sessions: legacy`
 - **Plugins on:** `adaptive-router`, `camofox`, `conduit_push`, `disk-cleanup`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `model-providers/antigravity-acp`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`
 - **Plugins off:** none
@@ -309,6 +298,7 @@ Scripts in `~/.hermes/scripts`:
 - `port-up` — is this port answering, on every address its service may bind?
 - `post-update-land.sh` — land a restarted gateway on the new code WITHOUT cutting a
 - `reclaim-state-db.sh` — One-shot reclaim: return state.db's free pages to the OS.
+- `recovery-backup-daily.sh` — Runs the two recovery tiers recovery-status watches for freshness (critical
 - `reembed-backfill.sh` — One-shot body for the "Finish the memory embedding backfill" cron job.
 - `retire-mac-bosgame-b1.sh` — remove the Mac's copy of Hermina's Bot, after the
 - `safari-cookies-to-state.py` — no description line
@@ -319,6 +309,7 @@ Scripts in `~/.hermes/scripts`:
 - `start-llm-router.sh` — Launch the LLM fallback router with the provider keys from ~/.hermes/.env.
 - `start-searxng.sh` — Start SearXNG (self-hosted metasearch) under launchd.
 - `start-tencentdb-gateway.sh` — TencentDB Agent Memory Gateway launcher wrapper (launchd-managed).
+- `storage-sweep.sh` — periodic deeper storage sweep + human-readable report.
 - `sync-defining.sh` — Keep the defining files equal across both Hermes homes, event-driven.
 - `system-probe.sh` — canonical LIVE state dump.
 - `tencentdb-embed-failover.mjs` — Embedding-key failover for the TencentDB memory gateway (W62).
@@ -362,7 +353,7 @@ Helpers in `~/.hermes/bin`:
 - `infra-push` — push hermes-infra, then tell the other home to pull and regenerate.
 - `inline-comments` — inline-comments — turn a markdown artifact into a page he can comment on in place.
 - `key-form` — key-form — paste a secret into a local web page; it lands in .env.
-- `leak-scan` — what grew, what is unbounded, what leaked.
+- `leak-scan` — what grew, what is unbounded, what leaked (macOS + Linux).
 - `low-resource` — low-resource - shed load on purpose, and bring it back.
 - `mac-banner` — the one place this machine posts a macOS banner.
 - `model-rail` — model-rail — prove no configured model slot can bill.
@@ -385,6 +376,7 @@ Helpers in `~/.hermes/bin`:
 - `recovery-status` — recovery-status - the machine-readable answer to "is the backup current and
 - `reliability-page` — The reliability page: seven questions about this machine, answered by real
 - `repo-flyover` — repo-flyover — mechanical, high-signal sweep of a git repository.
+- `route` — route - classify a task and run it on the paid surface that fits.
 - `screencap.sh` — Screenshot helper - once this script gets screen recording permission,
 - `set-key` — set-key — install a secret into a .env var straight from the macOS clipboard.
 - `skill-layer` — which layer does this skill or file live in: update-managed or bespoke?
@@ -404,23 +396,19 @@ Helpers in `~/.hermes/bin`:
 - **Finish the memory embedding backfill** — `once in 24h` (DISABLED)
   - script: `reembed-backfill.sh` · delivers to `inbox`
   - last run 2026-12-26T00:26 → ok
-
-### `bosgame-b1`
-
-- **Tailscale login reminder (hermina)** — `once at 2026-12-23 14:00` (DISABLED)
-  - script: `—` · delivers to `all`
-  - last run 2026-12-23T14:01 → delivery_failed
+- **recovery-backup daily** — `30 3 * * *` (script only, no LLM)
+  - script: `recovery-backup-daily.sh` · delivers to `local`
+  - last run 2026-12-30T03:36 → error
 
 ## Skills and plugins
 
 - Root skills: 114
-- `bosgame-b1`: 113
 - `eberron-campaign`: 121
 - `extremophilia-actual-play`: 118
 - `ttrpg`: 67
 - Plugin directories: `adaptive-router`, `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `hermes-session-reset-policy`, `memory-dream-guard`, `memory_tencentdb`, `model-providers`, `qqbot`, `reply-comments`, `session-handoff`, `web-trafilatura`, `weixin`
 - Desktop clients: Conduit 1.2.0
-- Last recorded `hermes plugins check` (2026-12-29T06:01:27.138543+00:00): 14 plugin(s) checked, updates available then: `camofox`, `google`, `hermes-mobile-app-connector`, `qqbot`, `weixin`
+- Last recorded `hermes plugins check` (2026-12-31T06:02:41.125732+00:00): 14 plugin(s) checked, updates available then: `camofox`, `conduit_push`, `google`, `hermes-mobile-app-connector`, `qqbot`, `weixin`
 
 ## How this file stays true
 

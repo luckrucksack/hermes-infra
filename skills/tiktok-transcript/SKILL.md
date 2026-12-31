@@ -82,6 +82,7 @@ for the same video were compared and agree on content.
 - Auto-captions sometimes omit punctuation or mishear a name. The script does not fix
   either. When you read the transcript, say plainly if a name looks wrong instead of
   quietly correcting it.
+- yt-dlp 2026.12.x refuses curl_cffi 0.18+ and reports every impersonate target as unavailable (`Impersonate target "chrome" is not available`). The script pins `curl-cffi<0.18` in its uvx call; a hand-run `yt-dlp --impersonate chrome` needs the same pin.
 - A profile URL or a photo carousel is not a video. Use the direct
   `/video/<id>` link. The script says so when yt-dlp reports no formats.
 - TikTok can ask for a login. The script tells you that and points at the direct link

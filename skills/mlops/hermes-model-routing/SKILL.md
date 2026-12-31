@@ -324,16 +324,18 @@ to retrieval.
 <!-- ROUTING:START (generated from ~/.hermes/config.yaml by gen-architecture.py; do not edit) -->
 ## The rail, as built
 
-Generated from `~/.hermes/config.yaml` (sha256 `1684eba00e36`) by `gen-architecture.py`; a rebuild rewrites this block, so do not edit inside it.
+Generated from `~/.hermes/config.yaml` (sha256 `76f76276b6b5`) by `gen-architecture.py`; a rebuild rewrites this block, so do not edit inside it.
 
 - Main: `openrouter` / `deepseek/deepseek-v4.1-flash-1214`
 - Aliases: none
 - Main fallback chain (5 legs): `nous` / `upstage/solar-mini-4-5:free` -> `gemini` / `gemini-3.1-flash-lite` -> `nvidia` / `nvidia/nemotron-3.5-lightning-30b-a3b` -> `openrouter` / `nvidia/nemotron-3.5-lightning:free` -> `groq` / `openai/gpt-oss-120b`
-- Auxiliary slots: 14
+- Auxiliary slots: 15
   - `gemini` / `gemini-3.1-flash-lite` (11): compression, curator, kanban_decomposer, mcp, monitor, profile_describer, skills_hub, triage_specifier, tts_audio_tags, vision, web_extract
+  - `nous` / `upstage/solar-mini-4-5:free` (2): background_review, conduit_work_watch
   - `llamacpp` / `qwen2.5-1.5b-instruct` (1): title_generation
-  - `nous` / `upstage/solar-mini-4-5:free` (1): background_review
   - `openrouter` / `nvidia/nemotron-3.5-lightning:free` (1): approval
-- Auxiliary fallback chain (every slot, 4 legs): `nous` / `upstage/solar-mini-4-5:free` -> `nvidia` / `nvidia/nemotron-3.5-lightning-30b-a3b` -> `openrouter` / `nvidia/nemotron-3.5-lightning:free` -> `groq` / `openai/gpt-oss-120b`
-- Profile differences: none
+- Auxiliary fallback chains differ by slot:
+  - approval, background_review, compression, curator, kanban_decomposer, mcp, monitor, profile_describer, skills_hub, title_generation, triage_specifier, tts_audio_tags, vision, web_extract: `nous` / `upstage/solar-mini-4-5:free` -> `nvidia` / `nvidia/nemotron-3.5-lightning-30b-a3b` -> `openrouter` / `nvidia/nemotron-3.5-lightning:free` -> `groq` / `openai/gpt-oss-120b`
+  - conduit_work_watch: none
+- Profile differences: eberron-campaign leaves 1 aux slot(s) unset: conduit_work_watch; extremophilia-actual-play leaves 1 aux slot(s) unset: conduit_work_watch; ttrpg leaves 1 aux slot(s) unset: conduit_work_watch
 <!-- ROUTING:END -->

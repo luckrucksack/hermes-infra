@@ -28,6 +28,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import socket
 import sqlite3
 import subprocess
@@ -50,7 +51,11 @@ GUARD = os.path.join(HH, "scripts", "disk-guard.sh")
 GUARD_STATE = os.path.join(HH, "state", "disk-guard.state")
 WORKSTREAMS_DB = os.path.join(HH, "conduit", "workstreams.db")
 LINK_STATUS = os.path.join(HH, "conduit-link-status.json")
-BRIEFING_HOME = os.path.join(HH, "profiles", "daily-briefing")
+# The briefing moved to hermina (the BOSGAME box) on 2026-12-30; the Mac
+# profile was retired. The check reads the job on the box over SSH.
+BRIEFING_HOST = "chriscoon@192.168.86.181"
+BRIEFING_KEY = os.path.join(HOME, ".ssh", "hermes_b100_ed25519")
+BRIEFING_HOME = "/home/chriscoon/.hermes/profiles/daily-briefing"
 BRIEFING_JOBS = os.path.join(BRIEFING_HOME, "cron", "jobs.json")
 BRIEFING_LOG = os.path.join(BRIEFING_HOME, "logs", "agent.log")
 BRIEFING_AUDIO = os.path.join(BRIEFING_HOME, "briefing", "out")
@@ -109,6 +114,26 @@ def read_text(path: str) -> str | None:
         return None
 
 
+def _ssh(remote_cmd: str, timeout: int = 20) -> tuple[int, str]:
+    return run(["ssh", "-i", BRIEFING_KEY, "-o", "BatchMode=yes",
+                "-o", "IdentitiesOnly=yes", "-o", "ConnectTimeout=8",
+                BRIEFING_HOST, remote_cmd], timeout=timeout)
+
+
+def read_remote_text(path: str, tail_bytes: int | None = None) -> str | None:
+    if tail_bytes is None:
+        cmd = f"cat {shlex.quote(path)}"
+    else:
+        cmd = f"tail -c {int(tail_bytes)} {shlex.quote(path)}"
+    code, out = _ssh(cmd)
+    return out if code == 0 else None
+
+
+def remote_exists(path: str) -> bool:
+    code, _ = _ssh(f"test -e {shlex.quote(path)}")
+    return code == 0
+
+
 def ro_connect(path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
     conn.row_factory = sqlite3.Row
@@ -138,20 +163,23 @@ def plain(text: str) -> str:
 # --------------------------------------------------------------------------
 
 BRIEFING_CMD = (
-    "grep -E '\"(last_run_at|last_status|last_delivery_error|next_run_at)\"' "
+    "ssh -i ~/.ssh/hermes_b100_ed25519 chriscoon@192.168.86.181 "
+    "\"grep -E '\\\"(last_run_at|last_status|last_delivery_error|next_run_at)\\\"' "
     "~/.hermes/profiles/daily-briefing/cron/jobs.json\n"
-    "grep 'Conduit call request' ~/.hermes/profiles/daily-briefing/logs/agent.log | tail -1\n"
-    "ls ~/.hermes/profiles/daily-briefing/briefing/out/briefing-$(date +%F).mp3"
+    "ssh -i ~/.ssh/hermes_b100_ed25519 chriscoon@192.168.86.181 "
+    "\"grep 'Conduit call request' ~/.hermes/profiles/daily-briefing/logs/agent.log | tail -1\"\n"
+    "ssh -i ~/.ssh/hermes_b100_ed25519 chriscoon@192.168.86.181 "
+    "\"ls ~/.hermes/profiles/daily-briefing/briefing/out/briefing-$(date +%F).mp3\""
 )
 
 
 def check_briefing() -> dict:
     question = "Did my briefing call come this morning?"
-    raw = read_text(BRIEFING_JOBS)
+    raw = read_remote_text(BRIEFING_JOBS)
     if raw is None:
         return cannot(question=question, cid="briefing", command=BRIEFING_CMD,
-                      source=BRIEFING_JOBS,
-                      why="The briefing scheduler's job file could not be read.")
+                      source=f"{BRIEFING_HOST}:{BRIEFING_JOBS}",
+                      why="The briefing scheduler's job file on hermina could not be read (ssh failed).")
     try:
         jobs = json.loads(raw)["jobs"]
     except (ValueError, KeyError) as exc:
@@ -178,9 +206,9 @@ def check_briefing() -> dict:
             last_dt = None
 
     audio = os.path.join(BRIEFING_AUDIO, f"briefing-{today.isoformat()}.mp3")
-    audio_today = os.path.exists(audio)
+    audio_today = remote_exists(audio)
     rang_today = False
-    log = read_text(BRIEFING_LOG)
+    log = read_remote_text(BRIEFING_LOG, tail_bytes=400000)
     if log:
         tail = log[-400000:]
         rang_today = bool(re.search(rf"^{today.isoformat()} .*Conduit call request", tail, re.M))
@@ -427,13 +455,17 @@ def check_disk() -> dict:
     target = guard_constant("TARGET_GB", 8.0)
     free_gib = free_kb / 1048576
     detail = (f"Free {free_gib:.2f} GiB. The guard's marks: quiet below {threshold:g}, "
-              f"escalates below {panic:g}, walks to {target:g}. Measured on {volume}.")
-    if free_gib >= threshold:
-        return check("disk", question, OK, f"{free_gib:.1f} GiB free, over the {threshold:g} GiB mark.",
+              f"escalates below {panic:g}, walks to {target:g}. Measured on {volume}. "
+              f"The quiet mark ({threshold:g} GiB) is above this volume's ~9 GiB ceiling, "
+              f"so the health mark here is the guard's reachable target ({target:g} GiB, "
+              f"also the floor the recovery backup needs to start).")
+    if free_gib >= target:
+        return check("disk", question, OK,
+                     f"{free_gib:.1f} GiB free, at or over the {target:g} GiB target.",
                      detail, DISK_CMD, f"{volume}, {GUARD}")
     if free_gib >= panic:
         return check("disk", question, WARN,
-                     f"{free_gib:.1f} GiB free, under the {threshold:g} GiB mark but above the "
+                     f"{free_gib:.1f} GiB free, under the {target:g} GiB target but above the "
                      f"{panic:g} GiB floor.", detail, DISK_CMD, f"{volume}, {GUARD}")
     return check("disk", question, FAIL,
                  f"{free_gib:.1f} GiB free, under the {panic:g} GiB floor.",

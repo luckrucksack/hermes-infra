@@ -15,7 +15,8 @@
 
 set -uo pipefail
 
-HH=/Users/chriscoon/.hermes
+HH="${HERMES_HOME:-$HOME/.hermes}"
+SWEEP="$HH/scripts/storage-sweep.sh"
 GUARD="$HH/scripts/disk-guard.sh"
 DIGEST="$HH/scripts/memory-dream-digest.py"
 
@@ -29,23 +30,28 @@ else
 fi
 
 echo
-echo "=== weekly disk sweep ==="
-if [ -x "$GUARD" ]; then
-    # The guard writes its findings to its own log and stays silent on stdout.
-    # Print only the lines this run produced, so the cron prompt sees exactly
-    # what the weekly pass did rather than the whole history.
+echo "=== weekly storage sweep ==="
+if [ -x "$SWEEP" ]; then
+    "$SWEEP" 2>&1
+    GUARD_RC=$?
+elif [ -x "$GUARD" ]; then
+    # Fallback only if storage-sweep.sh is absent.
     MARK=$(wc -l < "$HH/logs/disk-guard.log" 2>/dev/null || echo 0)
-    "$GUARD" --force >/dev/null 2>&1
+    "$GUARD" --dry-run >/dev/null 2>&1
     GUARD_RC=$?
     tail -n +$(( MARK + 1 )) "$HH/logs/disk-guard.log" 2>/dev/null
 else
-    echo "MISSING: $GUARD"
+    echo "MISSING: $SWEEP"
     GUARD_RC=127
 fi
 
 echo
 echo "=== weekly-maintenance summary ==="
-echo "digest_rc=$DIGEST_RC guard_rc=$GUARD_RC"
-df -h /System/Volumes/Data | tail -1 | awk '{print "disk_free=" $4 " (df on /System/Volumes/Data, 1 GB = 1024 MB)  in_use=" $5}'
+echo "digest_rc=$DIGEST_RC sweep_rc=$GUARD_RC"
+if [ "$(uname -s)" = "Linux" ]; then
+    df -h / | tail -1 | awk '{print "disk_free=" $4 " (df on /, 1 GiB = 1024 MiB)  in_use=" $5}'
+else
+    df -h /System/Volumes/Data | tail -1 | awk '{print "disk_free=" $4 " (df on /System/Volumes/Data, 1 GiB = 1024 MiB)  in_use=" $5}'
+fi
 
 exit 0

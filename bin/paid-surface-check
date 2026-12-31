@@ -63,7 +63,7 @@ WRITE = frozenset((
 PREAMBLE = re.compile(r"^You're working on a task for .{0,60}?who coordinates", re.I)
 # A brief that names the routing decision carries one of these.
 SURFACE = re.compile(
-    r"paid-surfaces-first|codex exec|codex-cli|\bagy-run\b|\bagy\b|"
+    r"paid-surfaces-first|codex exec|codex-cli|\bagy-run\b|\bagy\b|\bbin/route\b|"
     r"ask (chatgpt|gemini)|plan surface|paid surface|surface:",
     re.I,
 )
@@ -80,9 +80,10 @@ READ_SHARE = 0.06     # read tools as a share of all tool calls
 WRITE_SHARE = 0.12    # write tools as a share of all tool calls
 
 BRIEF_LINE = (
-    "Surface: repo read via codex exec (read-only); repo-scale change via\n"
-    "  bin/agy-run; one-off questions via bin/ask chatgpt|gemini. Interactive\n"
-    "  chat and tool loops stay on the meter. See skill paid-surfaces-first."
+    "Surface: bin/route picks it (repo read via codex exec, diff review via\n"
+    "  codex exec review, repo-scale change via bin/agy-run, one-off via bin/ask\n"
+    "  chatgpt|gemini). Interactive chat and tool loops stay on the meter.\n"
+    "  See skill paid-surfaces-first."
 )
 
 

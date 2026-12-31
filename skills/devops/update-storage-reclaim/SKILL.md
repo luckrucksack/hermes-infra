@@ -274,10 +274,43 @@ space fell from 37 GiB to 25.7 GiB in four days of ordinary use. A reclaim is a
 repeated chore, not a fix, say so, and prefer folding it into an existing
 periodic job over a heroic one-off purge.
 
-## Automation: what the guard does on its own
+## Automation: what runs where, when, how to read it, and how to stop it
 
-`~/.hermes/scripts/disk-guard.sh` runs on the existing `com.hermes.disk-guard` launchd job
-(900 s, `RunAtLoad`). No new timer: a backstop sweep belongs on a job that already exists.
+Both machines run the **same OS-portable scripts** (macOS `Hermes` and Linux `Hermina`), with OS-specific thresholds and paths selected at runtime via `uname -s`.
+
+### Fleet storage schedule
+
+| Machine | Component | Schedule / trigger | Script | Log / report | Thresholds (GiB free) |
+|---|---|---|---|---|---|
+| Mac (`Hermes`) | Guard + leak slope | `com.hermes.disk-guard` launchd job, every 900 s (`RunAtLoad`) | `~/.hermes/scripts/disk-guard.sh` | `~/.hermes/logs/disk-guard.log`, `~/.hermes/state/disk-free-history.tsv` | light < 15, panic < 5, target 8, leak > 50 MB/h (6h+ span) |
+| Mac (`Hermes`) | Deeper sweep | Existing weekly `memory-dream` cron (`weekly-maintenance.sh`, Sunday 06:00) — **zero new launchd/cron jobs** | `~/.hermes/scripts/storage-sweep.sh` | `~/.hermes/reports/storage-sweep-latest.md`, `~/.hermes/logs/storage-sweep.log` | safe apply (gc when garbage > 0, `pnpm store prune`, stale build staging > 5d, stale test caches > 14d, logs > 64 MB) |
+| Hermina (`box`) | Guard + leak slope | `hermes-disk-guard.timer` (`systemd --user`), every 15 min (`OnBootSec=2min`, `Persistent=true`) | `~/.hermes/scripts/disk-guard.sh` | `~/.hermes/logs/disk-guard.log`, `~/.hermes/state/disk-free-history.tsv` | light < 50, panic < 20, target 35, leak > 100 MB/h (6h+ span) |
+| Hermina (`box`) | Deeper sweep | `hermes-storage-sweep.timer` (`systemd --user`), Sunday 06:00 (`Persistent=true`) | `~/.hermes/scripts/storage-sweep.sh` | `~/.hermes/reports/storage-sweep-latest.md`, `~/.hermes/logs/storage-sweep.log` | same safe apply; also reports `/var/cache/apt` and systemd journal (sudo required) |
+| Both | Cross-machine leak check | On demand (and local snapshot refreshed after each `storage-sweep.sh` run) | `~/.hermes/bin/leak-scan --both` | stdout / `~/.hermes/state/leak-scan.tsv` | slope, growth diff, unbounded files, inode-deduped deleted-open files, long-lived procs |
+
+Why Hermina added two user timers: before 2026-12-30 Hermina had zero disk-guard or sweep timers (`launchpadlib-cache-clean.timer` was the only `systemd --user` timer), and its copies of `disk-guard.sh` and `leak-scan` were macOS-only scripts that failed on Linux.
+
+### How to read the outputs
+
+- **Guard log:** `tail -n 30 ~/.hermes/logs/disk-guard.log`
+  - `OK` / `BELOW-THRESHOLD` / `SUMMARY`: every line carries a `df` pair (`disk free X -> Y KB`).
+  - `RATE` / `LEAK-RATE`: 6h and 24h free-space slope (MB/hr) from `~/.hermes/state/disk-free-history.tsv` (retains ~3 days).
+  - `HIDDEN`: deleted-but-open files **deduped by inode** (fixed 2026-12-30; before that, `disk-guard.sh` counted multi-fd files once per descriptor, reporting 5,348 MB when the true unique total was 837 MB).
+  - `NOTIFY` / `NOTIFY-FAILED`: reads the Conduit relay's answer verbatim. Note: on Hermina, if the `default` profile is not paired with Conduit, pushes log `NOTIFY-FAILED` honestly rather than claiming success.
+- **Sweep report:** `cat ~/.hermes/reports/storage-sweep-latest.md` (12 dated copies retained). Section 7 lists every deletion with its `df` pair; Section 8 lists every skipped item with its `du` size ("measured on disk, NOT freed") and reason.
+- **Leak check across both machines:** `~/.hermes/bin/leak-scan --both` (tries LAN `192.168.86.181`, falls back to Tailscale `100.93.246.24`; prints `cannot check` if unreachable).
+
+### How to run manually or stop it
+
+- Dry run: `~/.hermes/scripts/disk-guard.sh --dry-run` or `~/.hermes/scripts/storage-sweep.sh --dry-run`
+- Real run on Mac: `~/.hermes/scripts/storage-sweep.sh`
+- Real run on Hermina: `systemctl --user start hermes-disk-guard.service` / `systemctl --user start hermes-storage-sweep.service`
+- Stop on Mac: `launchctl bootout gui/$(id -u)/com.hermes.disk-guard` (and remove the `storage-sweep.sh` call from `~/.hermes/scripts/weekly-maintenance.sh` to pause the weekly sweep).
+- Stop on Hermina: `systemctl --user disable --now hermes-disk-guard.timer hermes-storage-sweep.timer`
+
+### Reclaim protection list (enforced in code)
+
+Both `disk-guard.sh` and `storage-sweep.sh` refuse to delete: `~/.cache/codex-runtimes`, `~/.hermes/models/whisper` (and `~/models`), `~/.hermes/searxng-src`, `profiles/*/sessions`, `profiles/*/memories`, `.env*`, `state.db*`, `config.yaml`, `backups/`, `installs/`, `cache/pruned`, and `~/Library/Caches/camoufox`.
 
 ### The spend floor rides the same tick
 

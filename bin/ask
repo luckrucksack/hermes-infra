@@ -56,7 +56,7 @@ THREADS_DIR = os.path.join(os.path.expanduser("~"), ".local", "share", "ask", "t
 AUTH_PATH = os.path.expanduser("~/.codex/auth.json")
 CHATGPT_RESPONSES = "https://chatgpt.com/backend-api/codex/responses"
 CHATGPT_MODELS = "https://chatgpt.com/backend-api/models"
-DEFAULT_CHATGPT_MODEL = "gpt-5.6-terra"
+DEFAULT_CHATGPT_MODEL = "gpt-5.6-luna"  # 5.6-terra was rejected by the codex backend (400), every call fell back to the CLI
 CODEX_PATHS = [
     "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
     os.path.expanduser("~/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"),

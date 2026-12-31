@@ -56,6 +56,7 @@ bin/recovery-drill
 bin/recovery-status
 bin/reliability-page
 bin/repo-flyover
+bin/route
 bin/screencap.sh
 bin/set-key
 bin/skill-layer
@@ -66,10 +67,6 @@ cron/jobs.json
 doctrine.md
 fleet-rules.md
 fleet.yaml
-profiles/bosgame-b1/BOT.md
-profiles/bosgame-b1/cron/jobs.json
-profiles/bosgame-b1/skills/devops/dns-path-privacy-audit/SKILL.md
-profiles/bosgame-b1/skills/devops/hermes-peer-fleet/SKILL.md
 profiles/eberron-campaign/BOT.md
 profiles/eberron-campaign/skills/ttrpg/references/big-five-voice-cards.md
 profiles/eberron-campaign/skills/ttrpg/references/desktop-input-and-foundry-clients.md
@@ -243,6 +240,7 @@ scripts/peer-health.sh
 scripts/port-up
 scripts/post-update-land.sh
 scripts/reclaim-state-db.sh
+scripts/recovery-backup-daily.sh
 scripts/reembed-backfill.sh
 scripts/retire-mac-bosgame-b1.sh
 scripts/runbooks/nvidia-leg3-wiring.md
@@ -254,6 +252,7 @@ scripts/start-camofox.sh
 scripts/start-llm-router.sh
 scripts/start-searxng.sh
 scripts/start-tencentdb-gateway.sh
+scripts/storage-sweep.sh
 scripts/sync-defining.sh
 scripts/system-probe.sh
 scripts/tencentdb-embed-failover.mjs

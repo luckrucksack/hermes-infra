@@ -1,135 +1,259 @@
 #!/bin/bash
-# leak-scan — what grew, what is unbounded, what leaked.
+# leak-scan — what grew, what is unbounded, what leaked (macOS + Linux).
 #
 # Answers four questions in one run, without an LLM and without cron:
+#   0. SLOPE       free-space rate of change from disk-guard's history
 #   1. GROWTH      which hot spots grew since the previous run, in bytes
 #   2. UNBOUNDED   large files in classes that historically have no cap
-#   3. HELD-OPEN   files still held after deletion (space no listing can see)
+#   3. HELD-OPEN   files still held after deletion (inode-deduped)
 #   4. LONG-LIVED  processes that outlived the work that started them
 #
-# State lives in $STATE, so the second run shows a slope rather than a snapshot.
-# Cost is one du pass over the hot spots plus one lsof; nothing here forks a
-# model.
-#
-#   leak-scan            measure, diff against last run, save new state
-#   leak-scan --save     measure and save state without diffing (first run)
-#   leak-scan --json     machine-readable
+# Usage:
+#   leak-scan            measure local host, diff against last run, save state
+#   leak-scan --save     measure local host and save baseline without diffing
+#   leak-scan --both     scan local host AND Hermina (peer) over SSH
+#   leak-scan --peer     scan Hermina (peer) only
 
 set -u
 
+OS="$(uname -s)"
 STATE="${LEAK_SCAN_STATE:-$HOME/.hermes/state/leak-scan.tsv}"
-MODE="${1:-diff}"
+HISTORY="${DISK_GUARD_HISTORY:-$HOME/.hermes/state/disk-free-history.tsv}"
+MODE="diff"
+RUN_PEER=0
+RUN_LOCAL=1
+
+for arg in "$@"; do
+    case "$arg" in
+        --save) MODE="save" ;;
+        --both) RUN_LOCAL=1; RUN_PEER=1 ;;
+        --peer) RUN_LOCAL=0; RUN_PEER=1 ;;
+        --json) echo "leak-scan: --json not implemented; emitting text" >&2 ;;
+    esac
+done
 
 UNBOUNDED_MB="${LEAK_SCAN_UNBOUNDED_MB:-8}"
 HELD_MB="${LEAK_SCAN_HELD_MB:-1}"
 LONG_HOURS="${LEAK_SCAN_LONG_HOURS:-6}"
 
-HOT=(
-    "$HOME/.hermes"
-    "$HOME/.hermes/logs"
-    "$HOME/.hermes/profiles"
-    "$HOME/.hermes/cache"
-    "$HOME/.hermes/tools"
-    "$HOME/.hermes/installs"
-    "$HOME/.hermes/hermes-agent"
-    "$HOME/.cache"
-    "$HOME/Library/Caches"
-    "$HOME/Library/Application Support"
-    "$HOME/Library/Logs"
-    "$HOME/Downloads"
-    "/private/var/folders"
-)
+PEER_USER="${LEAK_SCAN_PEER_USER:-chriscoon}"
+PEER_LAN="${LEAK_SCAN_PEER_LAN:-192.168.86.181}"
+PEER_TS="${LEAK_SCAN_PEER_TS:-100.93.246.24}"
+PEER_KEY="${LEAK_SCAN_PEER_KEY:-$HOME/.ssh/hermes_b100_ed25519}"
+
+if [ "$OS" = "Linux" ]; then
+    HOT=(
+        "$HOME/.hermes"
+        "$HOME/.hermes/logs"
+        "$HOME/.hermes/profiles"
+        "$HOME/.hermes/cache"
+        "$HOME/.hermes/tools"
+        "$HOME/.hermes/installs"
+        "$HOME/.hermes/hermes-agent"
+        "$HOME/.cache"
+        "$HOME/.local"
+        "$HOME/models"
+        "$HOME/Downloads"
+        "/var/cache/apt"
+        "/var/log"
+        "/tmp"
+    )
+    FIND_UNBOUNDED=(
+        "$HOME/.hermes"
+        "$HOME/.cache"
+        "$HOME/Downloads"
+        "/tmp"
+    )
+else
+    HOT=(
+        "$HOME/.hermes"
+        "$HOME/.hermes/logs"
+        "$HOME/.hermes/profiles"
+        "$HOME/.hermes/cache"
+        "$HOME/.hermes/tools"
+        "$HOME/.hermes/installs"
+        "$HOME/.hermes/hermes-agent"
+        "$HOME/.cache"
+        "$HOME/Library/Caches"
+        "$HOME/Library/Application Support"
+        "$HOME/Library/Logs"
+        "$HOME/Downloads"
+        "/private/var/folders"
+    )
+    FIND_UNBOUNDED=(
+        "$HOME/.hermes"
+        "$HOME/.cache"
+        "$HOME/Library/Caches"
+        "$HOME/Library/Logs"
+        "$HOME/Downloads"
+    )
+fi
 
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
-mb() { awk -v k="${1:-0}" 'BEGIN{printf "%.1f", k/1024}'; }
-
-# ---------- 1. growth ---------------------------------------------------------
-
-measure() {
-    local root
-    for root in "${HOT[@]}"; do
-        [ -d "$root" ] || continue
-        du -d 1 -k "$root" 2>/dev/null
-    done | awk -F'\t' '!seen[$2]++ {print $2 "\t" $1}' | sort
+file_mtime() {
+    if [ "$OS" = "Linux" ]; then
+        stat -c '%y' "$1" 2>/dev/null | cut -c1-16
+    else
+        stat -f%Sm -t '%Y-%m-%d %H:%M' "$1" 2>/dev/null
+    fi
 }
 
-cur="$(measure)"
+run_local() {
+    echo "########## leak-scan on $(hostname -s) ($OS) $(ts) ##########"
 
-if [ "$MODE" = "--save" ] || [ ! -f "$STATE" ]; then
-    mkdir -p "$(dirname "$STATE")"
-    printf '%s\n' "$cur" >"$STATE"
-    echo "leak-scan: baseline saved ($(printf '%s\n' "$cur" | wc -l | tr -d ' ') paths) -> $STATE"
-    MODE="--save"
-fi
+    # ---------- 0. free space & slope -----------------------------------------
+    local vol="/"
+    [ "$OS" = "Darwin" ] && [ -d /System/Volumes/Data ] && vol="/System/Volumes/Data"
+    echo "=== 0. FREE SPACE ($vol) ==="
+    df -k "$vol" 2>/dev/null | awk 'NR==2{printf "  avail: %.2f GiB (%s KB), used: %s\n", $4/1048576, $4, $5}'
+    if [ -f "$HISTORY" ]; then
+        local now_e cur_kb
+        now_e=$(date +%s)
+        cur_kb=$(df -k "$vol" 2>/dev/null | awk 'NR==2{print $4}')
+        awk -v now="$now_e" -v cur="$cur_kb" '
+            NF == 2 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ {
+                age = now - $1
+                if (age >= 3600 && age <= 93600 && age > b24a) { b24a = age; b24k = $2 }
+                if (age >= 3600 && age <= 25200 && age > b6a)  { b6a = age;  b6k = $2 }
+            }
+            END {
+                if (b24a > 0) printf "  slope: 24h=%.1f MB/hr (span %.1fh)\n", (cur-b24k)/1024/(b24a/3600), b24a/3600
+                if (b6a > 0)  printf "  slope:  6h=%.1f MB/hr (span %.1fh)\n", (cur-b6k)/1024/(b6a/3600), b6a/3600
+                if (b24a == 0) print "  slope: insufficient history (<1h)"
+            }' "$HISTORY" 2>/dev/null
+    else
+        echo "  slope: no history file ($HISTORY)"
+    fi
 
-if [ "$MODE" != "--save" ]; then
-    echo "=== 1. GROWTH since $(stat -f%Sm -t '%Y-%m-%d %H:%M' "$STATE" 2>/dev/null) ==="
-    printf '%s\n' "$cur" | sort >"$STATE.new"
-    join -t$'\t' -a1 -a2 -e0 -o '0,1.2,2.2' \
-        <(sort "$STATE") "$STATE.new" 2>/dev/null \
-    | awk -F'\t' '
-        { d = $3 - $2; if (d < 0) d = -d
-          if (d >= 1024) printf "%+10.1f MB  %s\n", ($3-$2)/1024, $1 }
-    ' | sort -rn | head -20
-    mv "$STATE.new" "$STATE"
-fi
-
-# ---------- 2. unbounded ------------------------------------------------------
-# One find, one batched stat. A per-file fork cost ~70s on the first cut.
-
-echo
-echo "=== 2. UNBOUNDED candidates (>${UNBOUNDED_MB} MB) ==="
-find "$HOME/.hermes" "$HOME/.cache" "$HOME/Library/Caches" "$HOME/Library/Logs" "$HOME/Downloads" \
-    -name node_modules -prune -o \
-    -type f -size "+${UNBOUNDED_MB}M" -exec stat -f '%z	%N' {} + 2>/dev/null \
-| sort -rn | head -25 | awk -F'\t' '
-    { cap = "no cap found"
-      if ($2 ~ /\/\.hermes\/logs\//) cap = "capped: disk-guard keeps 8MB"
-      else if ($2 ~ /\.db-wal$/) cap = "WAL: checkpoints, watch it"
-      printf "  %9.1f MB  %-58s %s\n", $1/1048576, $2, cap }'
-
-# ---------- 3. held open after deletion ---------------------------------------
-
-echo
-echo "=== 3. HELD OPEN after deletion (>${HELD_MB} MB, deduped by inode) ==="
-lsof +L1 2>/dev/null | awk -v min=$(( HELD_MB * 1048576 )) '
-    NR > 1 && $7+0 > min {
-        if (!($9 in seen)) {
-            seen[$9] = 1
-            total += $7
-            printf "  %8.1f MB  %s\n             held by %s (pid %s)\n", $7/1048576, $10, $1, $2
-        } else {
-            holders[$9] = holders[$9] ", " $1 ":" $2
-        }
+    # ---------- 1. growth -----------------------------------------------------
+    measure() {
+        local root
+        for root in "${HOT[@]}"; do
+            [ -d "$root" ] || continue
+            du -d 1 -k "$root" 2>/dev/null
+        done | awk -F'\t' '!seen[$2]++ {print $2 "\t" $1}' | sort
     }
-    END {
-        if (total > 0) printf "  ---- %.1f MB total in deleted-but-open files\n", total/1048576
-        else print "  none"
-    }'
 
-# ---------- 4. long-lived processes -------------------------------------------
+    local cur
+    cur="$(measure)"
+    echo
+    if [ "$MODE" = "save" ] || [ ! -f "$STATE" ]; then
+        mkdir -p "$(dirname "$STATE")"
+        printf '%s\n' "$cur" >"$STATE"
+        echo "=== 1. GROWTH ==="
+        echo "  baseline saved ($(printf '%s\n' "$cur" | wc -l | tr -d ' ') paths) -> $STATE"
+    else
+        echo "=== 1. GROWTH since $(file_mtime "$STATE") ==="
+        printf '%s\n' "$cur" | sort >"$STATE.new"
+        join -t$'\t' -a1 -a2 -e0 -o '0,1.2,2.2' \
+            <(sort "$STATE") "$STATE.new" 2>/dev/null \
+        | awk -F'\t' '
+            { d = $3 - $2; if (d < 0) d = -d
+              if (d >= 1024) printf "%+10.1f MB  %s\n", ($3-$2)/1024, $1 }
+        ' | sort -rn | head -20
+        mv "$STATE.new" "$STATE"
+    fi
 
-echo
-echo "=== 4. LONG-LIVED (>${LONG_HOURS}h) — user-installed only ==="
-echo "  (Apple's own daemons are launchd's children by design and are filtered out;"
-echo "   what is left is what a bot or the user started. ppid 1 there means launchd"
-echo "   owns it: a LaunchAgent, or a process whose parent died. Check launchctl list.)"
-ps -Ao pid,ppid,etime,comm 2>/dev/null | awk -v lim=$(( LONG_HOURS * 3600 )) '
-    NR > 1 && $1+0 != 1 && $4 !~ /^\/(System|usr\/libexec|usr\/sbin|usr\/bin|sbin|Library\/Apple)\// {
-        e = $3; d = 0; h = 0; m = 0; s = 0
-        if (e ~ /-/) { split(e, a, "-"); d = a[1]; e = a[2] }
-        n = split(e, b, ":")
-        if (n == 3) { h = b[1]; m = b[2]; s = b[3] }
-        else if (n == 2) { m = b[1]; s = b[2] }
-        secs = d*86400 + h*3600 + m*60 + s
-        if (secs > lim) printf "%d\t%d\t%d\t%s\n", secs, $1, $2, $4
-    }' | sort -rn | head -20 | while IFS=$'\t' read -r secs pid ppid comm; do
-    hrs=$(awk -v s="$secs" 'BEGIN{printf "%.1f", s/3600}')
-    note=""
-    [ "$ppid" = "1" ] && note="  [ppid 1: launchd job, or an orphan]"
-    printf "  %6sh  pid=%-6s ppid=%-5s %s%s\n" "$hrs" "$pid" "$ppid" "$comm" "$note"
-done
+    # ---------- 2. unbounded --------------------------------------------------
+    echo
+    echo "=== 2. UNBOUNDED candidates (>${UNBOUNDED_MB} MB) ==="
+    if [ "$OS" = "Linux" ]; then
+        find "${FIND_UNBOUNDED[@]}" -name node_modules -prune -o \
+            -type f -size "+${UNBOUNDED_MB}M" -exec stat -c '%s	%n' {} + 2>/dev/null
+    else
+        find "${FIND_UNBOUNDED[@]}" -name node_modules -prune -o \
+            -type f -size "+${UNBOUNDED_MB}M" -exec stat -f '%z	%N' {} + 2>/dev/null
+    fi | sort -rn | head -25 | awk -F'\t' '
+        { cap = "no cap found"
+          if ($2 ~ /\/\.hermes\/logs\//) cap = "capped: disk-guard keeps 8MB"
+          else if ($2 ~ /\.db-wal$/) cap = "WAL: checkpoints, watch it"
+          printf "  %9.1f MB  %-58s %s\n", $1/1048576, $2, cap }'
 
-echo
-echo "leak-scan done $(ts)"
+    # ---------- 3. held open after deletion -----------------------------------
+    echo
+    echo "=== 3. HELD OPEN after deletion (>${HELD_MB} MB, deduped by inode) ==="
+    lsof +L1 2>/dev/null | awk -v min=$(( HELD_MB * 1048576 )) '
+        NR == 1 {
+            node_col = 9; size_col = 7; name_col = 10
+            for (i = 1; i <= NF; i++) {
+                if ($i == "NODE") node_col = i
+                if ($i == "SIZE/OFF") size_col = i
+                if ($i == "NAME") name_col = i
+            }
+            next
+        }
+        $size_col + 0 > min {
+            node = $node_col
+            if (!(node in seen)) {
+                seen[node] = 1
+                total += $size_col
+                name = ""
+                for (i = name_col; i <= NF; i++) name = name (i == name_col ? "" : " ") $i
+                printf "  %8.1f MB  %s\n             held by %s (pid %s)\n", $size_col/1048576, name, $1, $2
+            }
+        }
+        END {
+            if (total > 0) printf "  ---- %.1f MB total in deleted-but-open files (unique inodes)\n", total/1048576
+            else print "  none"
+        }'
+
+    # ---------- 4. long-lived processes ---------------------------------------
+    echo
+    echo "=== 4. LONG-LIVED (>${LONG_HOURS}h) — user-installed only ==="
+    if [ "$OS" = "Linux" ]; then
+        ps -eo pid,ppid,etime,comm 2>/dev/null | awk -v lim=$(( LONG_HOURS * 3600 )) '
+            NR > 1 && $1+0 > 2 && $2+0 != 2 && $4 !~ /^(systemd|kworker|ksoftirqd|migration|rcu_|dbus-|pipewire|wireplumber|gvfs|xfce|lightdm|Xorg|sshd|cron|NetworkManager|avahi|bluetooth|colord|cups|polkit|udisks|upower|accounts|ModemManager|thermald|wpa_)/ {
+                e = $3; d = 0; h = 0; m = 0; s = 0
+                if (e ~ /-/) { split(e, a, "-"); d = a[1]; e = a[2] }
+                n = split(e, b, ":")
+                if (n == 3) { h = b[1]; m = b[2]; s = b[3] }
+                else if (n == 2) { m = b[1]; s = b[2] }
+                secs = d*86400 + h*3600 + m*60 + s
+                if (secs > lim) printf "%d\t%d\t%d\t%s\n", secs, $1, $2, $4
+            }'
+    else
+        ps -Ao pid,ppid,etime,comm 2>/dev/null | awk -v lim=$(( LONG_HOURS * 3600 )) '
+            NR > 1 && $1+0 != 1 && $4 !~ /^\/(System|usr\/libexec|usr\/sbin|usr\/bin|sbin|Library\/Apple)\// {
+                e = $3; d = 0; h = 0; m = 0; s = 0
+                if (e ~ /-/) { split(e, a, "-"); d = a[1]; e = a[2] }
+                n = split(e, b, ":")
+                if (n == 3) { h = b[1]; m = b[2]; s = b[3] }
+                else if (n == 2) { m = b[1]; s = b[2] }
+                secs = d*86400 + h*3600 + m*60 + s
+                if (secs > lim) printf "%d\t%d\t%d\t%s\n", secs, $1, $2, $4
+            }'
+    fi | sort -rn | head -20 | while IFS=$'\t' read -r secs pid ppid comm; do
+        hrs=$(awk -v s="$secs" 'BEGIN{printf "%.1f", s/3600}')
+        printf "  %6sh  pid=%-6s ppid=%-5s %s\n" "$hrs" "$pid" "$ppid" "$comm"
+    done
+    echo
+    echo "leak-scan done on $(hostname -s) $(ts)"
+}
+
+run_peer() {
+    local host="" out=""
+    local flag="--"
+    [ "$MODE" = "save" ] && flag="--save"
+    for cand in "$PEER_LAN" "$PEER_TS"; do
+        if ssh -i "$PEER_KEY" -o BatchMode=yes -o ConnectTimeout=5 "$PEER_USER@$cand" 'true' >/dev/null 2>&1; then
+            host="$cand"
+            break
+        fi
+    done
+    if [ -z "$host" ]; then
+        echo
+        echo "########## PEER (hermina): cannot check — neither $PEER_LAN nor $PEER_TS answered SSH ##########"
+        return 2
+    fi
+    echo
+    ssh -i "$PEER_KEY" -o BatchMode=yes -o ConnectTimeout=10 "$PEER_USER@$host" \
+        "\$HOME/.hermes/bin/leak-scan $( [ "$flag" = "--save" ] && echo --save )"
+}
+
+rc=0
+[ "$RUN_LOCAL" = "1" ] && run_local || true
+if [ "$RUN_PEER" = "1" ]; then
+    run_peer || rc=$?
+fi
+exit "$rc"

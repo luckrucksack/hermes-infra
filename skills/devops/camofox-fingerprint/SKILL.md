@@ -141,3 +141,35 @@ A single contradictory pair sinks the whole spoof, get these exact before worryi
 ## Honest limits
 
 Fingerprint work is the easy half. Most modern detection is behavioral, request rate, mouse-path entropy, form-fill speed. `humanize: true` covers some of it; the rest is pacing, and not hammering a site matters more than any config value.
+
+## Dark mode: the launcher pref does not work, inject at page level
+
+Measured 2026-12-29 on the installed 158.0.1-beta.41 build with macOS itself in
+Dark appearance: `prefers-color-scheme` stays `light` and a blank page renders
+white with `layout.css.prefers-color-scheme.content-override: 0`,
+`ui.systemUsesDarkTheme: 1`, `browser.theme.content-theme: 0` and
+`browser.display.background_color: #141414` set through every route the launcher
+offers: the `launchOptions({ firefox_user_prefs })` argument, the `CAMOU_PREFS_*`
+env chunks (applied via `defaultPref` in the bundled `camoufox.cfg`), and
+Playwright's runtime `firefoxUserPrefs`. None of them change the reported scheme
+or the canvas colour. `camoufox.cfg` comments that the colour scheme follows the
+host, but this build reports light on a dark host.
+
+The working form is page-level, in the `human-launch` plugin on
+`session:created`: `context.addInitScript` a `<style>` with
+`:root { color-scheme: dark; }`. Narrow on purpose: a site that sets its own
+colours keeps them, and a blank or loading page renders dark. Verify with
+`getComputedStyle(document.documentElement).colorScheme === 'dark'`; the
+`prefers-color-scheme` media query still reports light.
+
+Upstream route: the pref should work through `firefox_user_prefs`; report the
+build and this measurement to Camoufox before working around it again.
+
+## Headless is the default again
+
+`plugins.human-launch.headless: true` in `camofox.config.json` (the plugin reads
+its own config block since 2026-11-16). The trade: camoufox's stealth value is in
+headed mode, a real window with a compositor and real font metrics, so a site
+that sniffs for a compositor sees headless. Nothing routine on this Mac needs a
+visible window; `camofox-headed-login.mjs` launches its own headed browser and
+is not on a cron.

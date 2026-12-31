@@ -26,14 +26,62 @@ Before a read-heavy, bulk or repo-scale job, name the surface and what it costs
 him there: nothing in dollars. If you cannot name the surface, the job is
 interactive and stays on the meter.
 
+## route: the automatic choice
+
+`~/.hermes/bin/route` makes the choice the table below describes in prose. Give
+it the task (argument or stdin); it classifies, checks doors, quota and the
+codex binary, runs the surface, and falls back on failure. The answer goes to
+stdout; a one-line receipt goes to stderr; every run appends to
+`~/.hermes/logs/route.log`.
+
+```bash
+~/.hermes/bin/route "explain what a WAL file is in one paragraph"
+~/.hermes/bin/route --dir /repo "what does listing_token_budget do?"
+~/.hermes/bin/route --dir /repo "review the uncommitted changes"
+~/.hermes/bin/route --dir /repo "fix the off-by-one in parse()"
+~/.hermes/bin/route --json "question"              # receipt + answer, one object
+echo "long question" | ~/.hermes/bin/route         # task on stdin
+~/.hermes/bin/route --dry-run "question"           # class, plan and availability, no spend
+~/.hermes/bin/route --status                       # doors, quota, codex, agy, API key
+~/.hermes/bin/route --provider gemini-api "q"      # paid AI Studio API, opt-in only
+```
+
+Classes: `one-off` and `bulk` (>12k chars) use `ask chatgpt`/`ask gemini`;
+`repo-read` uses `codex exec` read-only then `agy-run --mode plan`; `review`
+uses `codex exec review` then agy plan; `repo-change` uses
+`agy-run --mode accept-edits --yolo` then `codex exec --sandbox workspace-write`.
+Change intent is only read from an imperative verb at the start of the prompt
+(or `--class repo-change`): an ambiguous prompt with `--dir` stays read-only.
+A one-off receipt looks like:
+
+```
+route: one-off -> ask:chatgpt (gpt-5.6-luna) tokens=57 seconds=1.55 cost=$0.00
+```
+
+Gemini is skipped when the plan's five-hour limit is under 10% or the weekly
+limit under 5%. `--provider chatgpt|gemini|codex|agy` forces a surface (a
+directory keeps it in the repo family); `--class` overrides the classifier.
+Exit codes: 0 answered, 2 nothing available, 3 every surface failed, 4 timeout.
+
+## Gemini AI Studio key (separate, billed)
+
+`GEMINI_API_KEY` in `~/.hermes/.env` is an AI Studio key: it bills the Google
+Cloud account (~$10/month credits), not the Gemini plan the app and agy use.
+`route` never picks it automatically; only `--provider gemini-api` spends it
+(default model `gemini-4-hydrogen`, ladder `gemini-3.5-flash`,
+`gemini-flash-latest`; receipt says `billed=gemini cloud credits` instead of
+`cost=$0.00`). Never print the key.
+
 ## Which surface
 
 | The work | Surface | Costs |
 |----------|---------|-------|
+| Anything (automatic) | `~/.hermes/bin/route ...` | as below |
 | Read a repo and answer a question about it | `codex exec` (read-only) | ChatGPT plan |
 | Review a diff, a branch or a PR | `codex exec review` | ChatGPT plan |
 | Repo-scale change, migration, sweep | `~/.hermes/bin/agy-run` | Gemini plan |
 | One-off analysis, summary or draft | `~/.hermes/bin/ask chatgpt\|gemini` | ChatGPT / Gemini plan |
+| One-off via paid API (opt-in) | `route --provider gemini-api` | Google Cloud credits |
 
 ## codex exec: a repo read or review
 
@@ -76,6 +124,11 @@ $CX exec review --base origin/main            # review against a branch
 $CX exec review --uncommitted                 # staged, unstaged and untracked
 ```
 
+codex-cli 0.179 rejects a PROMPT together with `--uncommitted` or `--base`
+("the argument '[PROMPT]' cannot be used with '--uncommitted'"). A prompt with
+no flag reviews the uncommitted tree, which is what `route --dir DIR "review ..."`
+uses. `exec review --json` reports zero usage tokens: route prints `tokens=?`.
+
 ## agy-run: repo-scale change
 
 Antigravity's CLI (`~/.local/bin/agy`, 1.6.3) spends the Gemini plan. Drive it
@@ -91,10 +144,10 @@ through the wrapper, which logs every run.
 - Default mode is `accept-edits`. `plan` is read-only and the right mode for an
   audit. Plan mode cannot deliver a file: ask for the document in the reply and
   write it yourself.
-- `--yolo` is required headless. Without it every tool that needs a permission
-  prompt is auto-denied and the run still reports `status: SUCCESS` with an
-  empty response. A SUCCESS is not a result: read `response` and
-  `denied_actions`.
+- `--yolo` is required headless in every mode, `plan` included: without it
+  every tool that needs a permission prompt is auto-denied and the run still
+  reports `status: SUCCESS` with an empty response. A SUCCESS is not a result:
+  read `response` and `denied_actions`.
 - Every run appends to `~/.hermes/logs/agy-runs.log` with `turns=`, `tokens=`
   and `dur=`, so Gemini credit is accountable like OpenRouter spend.
 - The brief: path, the exact change, acceptance criteria, the verification

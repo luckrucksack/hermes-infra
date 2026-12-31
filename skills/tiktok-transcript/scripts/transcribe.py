@@ -32,7 +32,9 @@ def yt_dlp_cmd() -> list[str]:
     if shutil.which("yt-dlp") and importlib.util.find_spec("curl_cffi"):
         return ["yt-dlp"]
     if shutil.which("uvx"):
-        return ["uvx", "--quiet", "--with", "curl-cffi", "yt-dlp"]
+        # yt-dlp 2026.12.x rejects curl_cffi 0.18+ ("unsupported"), which kills every
+        # impersonate target; pin below 0.18 until yt-dlp raises its ceiling.
+        return ["uvx", "--quiet", "--with", "curl-cffi<0.18", "yt-dlp"]
     sys.exit("yt-dlp is missing. Install it with: uv tool install yt-dlp  (then add curl-cffi)")
 
 

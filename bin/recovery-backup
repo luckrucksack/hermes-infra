@@ -39,6 +39,10 @@
 #     see ~/.hermes/recovery-excludes.txt.
 set -euo pipefail
 
+# Hermes cron runs with a bare PATH; restic and rclone live in /opt/homebrew/bin.
+# Without this the daily cron job failed every tier with "restic: command not found".
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
 export RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-$HOME/.hermes/.restic-password}"
 export GOMEMLIMIT="${GOMEMLIMIT:-384MiB}"
 export GOGC="${GOGC:-40}"
@@ -61,13 +65,12 @@ DATA_VOL="/System/Volumes/Data"
 # here (a cold run with no parent snapshot cost 1.77 GiB).
 FREE_FLOOR_GB="${RECOVERY_FREE_FLOOR_GB:-8}"    # refuse to start below this
 HARD_FLOOR_GB="${RECOVERY_HARD_FLOOR_GB:-6}"    # kill the run below this, live
-# The state tier has to stage the session stores on this disk before restic sees
-# them, so it needs the start floor AND the staging. Measured 2026-12-20: the ten
-# databases vacuum into 2,229 MB, so the tier needs 8 + 3 = 11 GiB free, which
-# this machine never has (its honest ceiling is about 9 GiB). That is a real
-# finding, not a setting to tune: see the runbook. The check below exists so the
-# tier refuses BEFORE spending the staging rather than after.
-STATE_STAGE_GB="${RECOVERY_STATE_STAGE_GB:-3}"  # measured staging, GiB
+# The state tier streams each database as a SQL dump straight into restic's
+# stdin (state_tier below), so it needs no staging on this disk. VACUUM INTO
+# staging was retired 2026-12-29: measured 2026-12-20 the databases vacuum into
+# 2,229 MB, so staging needed 8 + 3 = 11 GiB free against a ~9 GiB ceiling and
+# the tier could never run. The streaming shape costs only the 8 GiB start
+# floor plus the compressed dump (a few hundred MB).
 PACK_SIZE="${RECOVERY_PACK_SIZE:-16}"           # MiB per pack
 
 # Uploads are what break here, and the mode matters more than the throttle.
@@ -260,6 +263,47 @@ run_backup() {
   return "$rc"
 }
 
+# The state tier without staging: each database is dumped as SQL on stdout and
+# piped into restic's stdin. --stdin-filename gives it a stable path inside the
+# snapshot (state-dumps/<name>.sql). Each database carries its own tag group
+# (state + state:<name>) so bound_repo's --keep-last 1 --group-by tags keeps
+# one snapshot of each database instead of one across all of them.
+# Restore: restic restore <id> --target <dir> --include '.../state-dumps/<name>.sql'
+#          then: sqlite3 <target>/state.db < <name>.sql
+state_tier() {
+  local db rel name rc=0 fail=0 before after
+  before=$(free_gb)
+  if [ "$(free_kb)" -lt $(( FREE_FLOOR_GB * 1048576 )) ]; then
+    log "REFUSED tier=state free ${before} GiB is below the ${FREE_FLOOR_GB} GiB start floor"
+    return 3
+  fi
+  init_repo
+  log "START tier=state streaming dumps free_before=${before}GiB"
+  for db in "${STATE_DBS[@]}"; do
+    [ -f "$db" ] || continue
+    rel="${db#$HOME/.hermes/}"
+    name="${rel//\//__}"
+    log "state stream: $rel"
+    set +e
+    sqlite3 "file:$db?mode=ro" .dump 2>>"$LOG" | \
+      restic -r "$LOCAL_REPO" backup \
+        --stdin --stdin-filename "state-dumps/$name.sql" \
+        --tag state --tag "state:$name" \
+        --pack-size "$PACK_SIZE" 2>&1 | tail -3 | tee -a "$LOG"
+    rc=${PIPESTATUS[0]}
+    set -e
+    if [ "$rc" -ne 0 ]; then
+      log "state stream $rel failed rc=$rc"
+      fail=1
+    fi
+  done
+  after=$(free_gb)
+  log "END tier=state rc=$fail free_before=${before}GiB free_after=${after}GiB"
+  bound_repo
+  mirror
+  return "$fail"
+}
+
 case "${1:-}" in
   config)   run_backup config   "${CONFIG_PATHS[@]}" ;;
   core)     run_backup core     "${CORE_PATHS[@]}" ;;
@@ -271,25 +315,14 @@ case "${1:-}" in
     rclone size "$REMOTE" 2>/dev/null | tail -1
     rclone check "$LOCAL_REPO" "$REMOTE" --size-only 2>&1 | tail -4
     ;;
-  state)
-    # Check BEFORE staging. The old order staged 2,229 MB and only then let
-    # run_backup discover the floor, so a refused run had already spent the
-    # space for nothing.
-    if [ "$(free_kb)" -lt $(( (FREE_FLOOR_GB + STATE_STAGE_GB) * 1048576 )) ]; then
-      log "REFUSED tier=state free $(free_gb) GiB is below the $(( FREE_FLOOR_GB + STATE_STAGE_GB )) GiB the session stores need (${STATE_STAGE_GB} GiB of staging on top of the ${FREE_FLOOR_GB} GiB start floor)"
-      exit 3
-    fi
-    mkdir -p "$STAGE"
-    trap 'rm -rf "$STAGE"' EXIT
-    for db in "${STATE_DBS[@]}"; do
-      [ -f "$db" ] || continue
-      rel="${db#$HOME/.hermes/}"
-      out="$STAGE/${rel//\//__}"
-      log "sqlite snapshot: $rel"
-      sqlite3 "file:$db?mode=ro" "VACUUM INTO '$out'" 2>&1 | tee -a "$LOG"
-    done
-    log "staged $(du -sh "$STAGE" | cut -f1) of session snapshots"
-    run_backup state "$STAGE"
+  state)    state_tier ;;
+  daily)
+    # What the launchd schedule runs: the two tiers recovery-status watches
+    # for freshness (critical and state). Each ends with its own bound+mirror.
+    rc=0
+    "$0" critical || rc=$?
+    "$0" state || rc=$?
+    exit "$rc"
     ;;
   all)
     "$0" config

@@ -114,7 +114,68 @@
       "canonical_completions": [
         "7eac8a4fcf3446cabcb73adcd8297e2f"
       ]
+    },
+    {
+      "id": "acce50f33f9c",
+      "name": "recovery-backup daily",
+      "prompt": "",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": "recovery-backup-daily.sh",
+      "no_agent": true,
+      "monitor_script": null,
+      "monitor_url": null,
+      "monitor_state": null,
+      "context_from": null,
+      "schedule": {
+        "kind": "cron",
+        "expr": "30 3 * * *",
+        "display": "30 3 * * *"
+      },
+      "schedule_display": "30 3 * * *",
+      "repeat": {
+        "times": null,
+        "completed": 1
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-12-29T19:43:43.769324-08:00",
+      "next_run_at": "2026-12-31T03:30:00-08:00",
+      "last_run_at": "2026-12-30T03:36:58.824691-08:00",
+      "last_status": "error",
+      "last_error": "Script exited with code 127\nstdout:\n2026-12-30T03:30:58-0800 START tier=critical paths=39 free_before=10.81GiB gomemlimit=384MiB pack_size=16MiB\n2026-12-30T03:30:58-0800 attempt 1\n/Users/chriscoon/.hermes/bin/recovery-backup: line 209: restic: command not found\n2026-12-30T03:30:58-0800 attempt 1 failed rc=127; backing off before retry\n2026-12-30T03:31:58-0800 attempt 2\n/Users/chriscoon/.hermes/bin/recovery-backup: line 209: restic: command not found\n2026-12-30T03:31:58-0800 attempt 2 failed rc=127; backing off before retry\n2026-12-30T03:33:58-0800 attempt 3\n/Users/chriscoon/.hermes/bin/recovery-backup: line 209: restic: command not found\n2026-12-30T03:33:58-0800 attempt 3 failed rc=127; backing off before retry\n2026-12-30T03:36:58-0800 END tier=critical rc=127 free_before=10.81GiB free_after=10.70GiB\n2026-12-30T03:36:58-0800 START tier=state streaming dumps free_before=10.70GiB\n2026-12-30T03:36:58-0800 state stream: state.db\n/Users/chriscoon/.hermes/bin/recovery-backup: line 285: restic: command not found\n2026-12-30T03:36:58-0800 state stream state.db failed rc=141\n2026-12-30T03:36:58-0800 state stream: profiles/eberron-campaign//state.db\n/Users/chriscoon/.hermes/bin/recovery-backup: line 285: restic: command not found\n2026-12-30T03:36:58-0800 state stream profiles/eberron-campaign//state.db failed rc=141\n2026-12-30T03:36:58-0800 state stream: profiles/extremophilia-actual-play//state.db\n/Users/chriscoon/.hermes/bin/recovery-backup: line 285: restic: command not found\n2026-12-30T03:36:58-0800 state stream profiles/extremophilia-actual-play//state.db failed rc=141\n2026-12-30T03:36:58-0800 state stream: profiles/ttrpg//state.db\n/Users/chriscoon/.hermes/bin/recovery-backup: line 285: restic: command not found\n2026-12-30T03:36:58-0800 state stream profiles/ttrpg//state.db failed rc=141\n2026-12-30T03:36:58-0800 END tier=state rc=1 free_before=10.70GiB free_after=10.70GiB\n2026-12-30T03:36:58-0800 BOUND forget --keep-last 1 --group-by tags\n/Users/chriscoon/.hermes/bin/reco",
+      "last_delivery_error": null,
+      "last_delivery_unverified": null,
+      "last_failure": {
+        "at": "2026-12-30T03:36:58.824691-08:00",
+        "detail": "Script exited with code 127\nstdout:\n2026-12-30T03:30:58-0800 START tier=critical paths=39 free_before=10.81GiB gomemlimit=384MiB pack_size=16MiB\n2026-12-30T03:30:58-0800 attempt 1\n/Users/chriscoon/.hermes/bin/recovery-backup: line 209: restic: command not found\n2026-12-30T03:30:58-0800 attempt 1 failed rc=127; backing off before retry\n2026-12-30T03:31:58-0800 attempt 2\n/Users/chriscoon/.hermes/bin/recovery-backup: line 209: restic: command not found\n2026-12-30T03:31:58-0800 attempt 2 failed rc=127; backing off before retry\n2026-12-30T03:33:58-0800 attempt 3\n/Users/chriscoon/.hermes/bin/recovery-backup: line 209: restic: command not found\n2026-12-30T03:33:58-0800 attempt 3 failed rc=127; backing off before retry\n2026-12-30T03:36:58-0800 END tier=critical rc=127 free_before=10.81GiB free_after=10.70GiB\n2026-12-30T03:36:58-0800 START tier=state streaming dumps free_before=10.70GiB\n2026-12-30T03:36:58-0800 state stream: state.db\n/Users/chriscoon/.hermes/bin/recovery-backup: line 285: restic: command not found\n2026-12-30T03:36:58-0800 state stream state.db failed rc=141\n2026-12-30T03:36:58-0800 state stream: profiles/eberron-campaign//state.db\n/Users/chriscoon/.hermes/bin/recovery-backup: line 285: restic: command not found\n2026-12-30T03:36:58-0800 state stream profiles/eberron-campaign//state.db failed rc=141\n2026-12-30T03:36:58-0800 state stream: profiles/extremophilia-actual-play//state.db\n/Users/chriscoon/.hermes/bin/recovery-backup: line 285: restic: command not found\n2026-12-30T03:36:58-0800 state stream profiles/extremophilia-actual-play//state.db failed rc=141\n2026-12-30T03:36:58-0800 state stream: profiles/ttrpg//state.db\n/Users/chriscoon/.hermes/bin/recovery-backup: line 285: restic: command not found\n2026-12-30T03:36:58-0800 state stream profiles/ttrpg//state.db failed rc=141\n2026-12-30T03:36:58-0800 END tier=state rc=1 free_before=10.70GiB free_after=10.70GiB\n2026-12-30T03:36:58-0800 BOUND forget --keep-last 1 --group-by tags\n/Users/chriscoon/.hermes/bin/reco"
+      },
+      "failure_streak": 1,
+      "deliver": "local",
+      "origin": {
+        "platform": "discord",
+        "chat_id": "1476404590986661999",
+        "chat_name": "stardoggie101",
+        "thread_id": null,
+        "user_id": "549719514170785797",
+        "scope_id": null
+      },
+      "enabled_toolsets": null,
+      "workdir": null,
+      "last_dispatch": {
+        "scheduled_at": "2026-12-30T03:30:00-08:00",
+        "dispatched_at": "2026-12-30T03:30:57.482354-08:00",
+        "lateness_seconds": 57.5,
+        "kind": "on_time"
+      },
+      "fire_claim": null,
+      "last_run_silent": false
     }
   ],
-  "updated_at": "2026-12-27T06:18:21.975481-08:00"
+  "updated_at": "2026-12-30T03:36:58.829537-08:00"
 }
