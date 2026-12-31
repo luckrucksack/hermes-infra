@@ -128,6 +128,9 @@ KEEP = {
     # The clone entry point: written by hand, run on a fresh box, never produced
     # by a mirror run. Without this line `--prune` deletes it.
     "provision.sh",
+    # Which paths belong to one host only; read by provision.sh and
+    # sync-defining.sh --pull. Hand maintained, no live counterpart.
+    "host-files.txt",
     # The inventory of third-party skills and where each came from. Written by
     # hand from reading them; no live source to copy.
     "THIRD-PARTY-SKILLS.md",

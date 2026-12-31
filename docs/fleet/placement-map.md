@@ -41,7 +41,7 @@ of the fleet has no token to move at all.
 | | Now | After cutover | Needs there | Breaks if it moves |
 |---|---|---|---|---|
 | Hermes cron jobs | Mac: **3** jobs (memory-dream weekly fallback, and two one-shot Hermes Mobile setup jobs) | stay where the agent they serve lives | a running gateway on that machine, since cron fires from the gateway's ticker | a clone never inherits cron on purpose: two machines running one job run it twice and bill twice. `bot-chat` delivery is machine-local, validated against `hermes profile list` |
-| launchd jobs | Mac: **~30** `com.hermes.*` labels | most stay on the Mac | systemd user units or timers on the box, written by hand | several have no Linux equivalent: the camofox launcher, the Foundry launcher, `screencap`, `webui-watchpaths`, `inline-comments`, `bedit-view` |
+| launchd jobs | Mac: **~30** `com.hermes.*` labels | most stay on the Mac | systemd user units or timers on the box, written by hand | several have no Linux equivalent: the camofox launcher, the Foundry launcher, `screencap`, `webui-watchpaths`, `inline-comments` |
 
 The Mac's real scheduling is launchd, not Hermes cron. Only three things are
 Hermes cron jobs, and none of them is fleet work.
@@ -53,8 +53,6 @@ Hermes cron jobs, and none of them is fleet work.
 | `memory_tencentdb` | Mac | **both** (each machine's agents need their own memory provider) | node, the sidecar, `GEMINI_API_KEY`, a per-machine store | it is a provider, not a shared service: one store, one writer |
 | `google` (Gemini provider) | Mac | **both** | `GEMINI_API_KEY` (placed on the box) | nothing |
 | `model-providers`, `web-trafilatura`, `reply-comments`, `memory-dream-guard`, `hermes-session-reset-policy` | Mac | **both** | nothing | nothing |
-| `qqbot`, `weixin` | Mac | **both** if used | their own tokens per machine | a bot token can only be held by one running gateway |
-| `hermes-mobile-app-connector` | Mac | **both** | the phone re-pairs per host | device pairing is per host |
 | `camofox` | Mac | **Mac only** | the bundled Firefox and `~/.hermes/camofox-browser` | disabled on the box: it wants the stealth Firefox build and a GUI-less browser profile that is set up on the Mac |
 | `conduit_push` | Mac | **follows the phone** | the relay URL and a re-pair | the phone reaches whichever host serves that bot; two hosts registering one bot collide. Disabled on the box until then |
 | `hermex-push` (per-profile) | Mac, off | **Mac** | nothing | tied to the Hermex webui stack |

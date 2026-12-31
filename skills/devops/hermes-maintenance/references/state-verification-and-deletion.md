@@ -9,13 +9,13 @@ report an artifact's claims as current facts. Before acting on anything an
 artifact asserts, run the probe and diff:
 
 ```bash
-bash ~/.hermes/scripts/mac/system-probe.sh   # writes + prints live state
+~/.hermes/bin/fleet-check                           # live services, ports, cron vs declarations
+python3 ~/.hermes/scripts/arch/gen-architecture.py  # rewrite ARCHITECTURE.md from live state
 ```
 
-The probe covers: launchd services, listening ports, disk (backups,
-state.db, snapshots, system python, .hermes total), backup inventory,
-script inventory, cron roster, git pack size. If an artifact contradicts the
-probe, the artifact is stale, say so and act on the probe.
+fleet-check compares live state against the declarations; gen-architecture writes the
+architecture doc from it. If an artifact contradicts live state, the artifact is stale,
+say so and act on the live reading.
 
 **Deletions must include a fragment sweep.** Bulk deletion without reference
 cleanup is haphazard and leaves landmines: broken imports (scripts importing

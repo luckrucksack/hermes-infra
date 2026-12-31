@@ -1,0 +1,20 @@
+# Paths that belong to one host only (repo-root relative, trailing / = directory).
+# provision.sh skips the other host's entries, and sync-defining.sh --pull deletes
+# them from the consumer's live home so a manual copy cannot leave them behind.
+# The repo still records every file: it is the fleet's history, not a per-host tree.
+#
+# mac-only: tools that need the macOS GUI, launchd, iMessage or a Safari TCC grant,
+# or that read the Mac's own state.db layout. The headless B100 never runs them.
+mac-only bin/gui-ready
+mac-only bin/infra-push
+mac-only bin/route
+mac-only bin/mac-banner
+mac-only bin/screencap.sh
+mac-only scripts/mac/
+mac-only scripts/services/start-camofox.sh
+mac-only scripts/services/start-searxng.sh
+mac-only scripts/services/webui-stale-watchdog.sh
+mac-only scripts/backup/recovery-backup-daily.sh
+mac-only scripts/disk/prune-state-db.py
+mac-only scripts/notify/daily-call-report.py
+mac-only scripts/README-drive.md

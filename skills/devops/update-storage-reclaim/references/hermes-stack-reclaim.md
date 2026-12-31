@@ -88,11 +88,10 @@ events were long confirmed. Fix the producer and the sweep becomes rare instead 
 routine, which is the point: a credential copy on a schedule is a credential copy
 nobody has read.
 
-**The producers, as of 2026-12-20.** Both of ours prune their own family the moment
-the write is done: `~/.hermes/bin/set-key` right after the write, and
-`~/.hermes/bin/key-form` after the live check, each calling `prune-credential-backups
---apply --quiet --no-manifest --only ~/.hermes/.env`. Neither carries its own copy of
-the retention order. The writer we do not own (Hermes core mints a per-profile
+**The producers, as of 2026-12-31.** Our writer prunes its own family the moment the write is
+done: `~/.hermes/bin/key-form` calls `prune-credential-backups --apply --quiet
+--no-manifest --only ~/.hermes/.env` after the live check, and carries no copy of the
+retention order. The writer we do not own (Hermes core mints a per-profile
 `config.yaml` copy on a config write) cannot be reached, so `disk-guard.sh` runs the
 same tool on the tick it already has, right after the spend check, and logs one
 `COPIES` line carrying the counts. `--no-manifest` there on purpose: a manifest per

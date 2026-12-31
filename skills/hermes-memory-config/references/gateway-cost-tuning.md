@@ -152,11 +152,8 @@ Groq, Mistral and Gemini were dropped 2026-11-06).
   `event-watch.sh` probing :8420/health each tick (embedding service status),
   the watchdog wakes me the moment it flips. Keep OpenRouter nemotron as the
   single embedding provider.
-- **Document OCR:** `~/.hermes/scripts/mac/mistral-ocr.py` mistral-ocr-latest
-  (free key) via curl with local pymupdf fallback (installed in the tools
-  python); exits 1 loudly if both fail. Mistral OCR share the key's throttle:
-  a 429 surfaces as empty markdown → script falls back and says which engine
-  served.
+- **Document OCR:** local pymupdf via the `ocr-and-documents` skill (installed in
+  the tools python). The Mistral OCR script was cut 2026-12-31: no caller in 30 days.
 
 Router logs one line per attempt to `~/.hermes/logs/llm-router.log`; its own
 `/health` shows the active chain. Restart:

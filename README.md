@@ -14,7 +14,7 @@ Public home for this Hermes personal infrastructure: the config, scripts, and do
 - **SearXNG** — launchd `com.hermes.searxng`, port 8080 (self-hosted web search; ddgs fallback; trafilatura extraction)
 - **LLM router** — launchd `com.hermes.llm-router`, port 8430 (TDAI extraction failover: groq → mistral-small-latest → gemini-3.5-flash → openrouter/free; any all-providers-failed drops a JSON event to `~/.hermes/events` for the watchdog)
 
-Model stack: chat = deepseek-v4-flash-0731 via OpenRouter, fallbacks groq `gpt-oss-120b` → mistral `mistral-small-latest`. TDAI memory extraction rides the LLM router so large-message extraction never silently fails. Embeddings = OpenRouter nemotron (deliberately single-provider: a different model changes vector dims and corrupts the store; guarded by a health probe instead of a fallback chain). OCR = `mistral-ocr-latest` (curl) with local pymupdf fallback.
+Model stack: chat = deepseek-v4-flash-0731 via OpenRouter, fallbacks groq `gpt-oss-120b` → mistral `mistral-small-latest`. TDAI memory extraction rides the LLM router so large-message extraction never silently fails. Embeddings = OpenRouter nemotron (deliberately single-provider: a different model changes vector dims and corrupts the store; guarded by a health probe instead of a fallback chain). OCR = local pymupdf (`ocr-and-documents` skill).
 
 ## Cron roster (default profile, verified 2026-11-01)
 
@@ -63,6 +63,12 @@ mirror never produces those, and `--prune` is the thing that removes them.
 Hand-written surfaces the mirror does not generate are listed in `KEEP` and
 `KEEP_PREFIX` inside `mirror-to-infra.py`. Add one there rather than to the tree,
 or the next `--prune` deletes it.
+
+Host-specific files are listed in `host-files.txt` (`mac-only` / `box-only`). The
+mirror still publishes them, because the repo is the fleet's record; `provision.sh`
+skips Mac-only entries on a Linux box, and `sync-defining.sh --pull` deletes them
+from the box's live home so a manual copy cannot leave them behind. Add a path
+there when a tool only makes sense on one machine.
 
 ## Maintenance log
 

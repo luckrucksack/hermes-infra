@@ -69,11 +69,11 @@ afterwards, so the pile grew back. Running the pruner by hand was the duct tape.
 
 ## 2026-12-20 · the producers fixed, and the backstop moved onto the guard
 
-Both writers of ours now prune their own family the moment the write is done.
-`~/.hermes/bin/set-key` calls the pruner after the write, `~/.hermes/bin/key-form`
-after the live check, both as `--apply --quiet --no-manifest --only
-~/.hermes/.env`, so the retention order still lives in one file and neither
-writer keeps its own copy of it. The writer we do not own (Hermes core mints a
+Our writer now prunes its own family the moment the write is done:
+`~/.hermes/bin/key-form` calls the pruner after the live check as `--apply --quiet
+--no-manifest --only ~/.hermes/.env`, so the retention order still lives in one
+file and the writer keeps no copy of it. (`bin/set-key`, its clipboard sibling,
+was cut 2026-12-31: the clipboard is unreadable under TCC.) The writer we do not own (Hermes core mints a
 per-profile `config.yaml` copy on a config write) cannot be reached, so
 `disk-guard.sh` runs the same tool on the tick it already has, right after the
 spend check. No new job, no new timer, no new executable.

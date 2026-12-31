@@ -384,7 +384,7 @@ tail -50 ~/.hermes/logs/gateway.log
 ## State, config & deletion discipline
 
 ```bash
-bash ~/.hermes/scripts/mac/system-probe.sh       # launchd, ports, disk, cron, git — live state
+~/.hermes/bin/fleet-check                        # live services/ports/cron vs declarations
 python3 ~/.hermes/scripts/checks/fragment-sweep.py  # imports, doc refs, cron scripts, env vars
 ```
 
@@ -414,33 +414,15 @@ python3 ~/.hermes/scripts/checks/fragment-sweep.py  # imports, doc refs, cron sc
 
 ## Parking a service and bringing it back
 
-`~/.hermes/bin/low-resource` is this machine's shed path: `status`, `check` (exit 0 nothing to do,
-1 a shed is warranted, 2 cannot look), `shed`, `restore`. Tier 1 is bedit-view, gh-ci-watch and
-searxng; tier 2 is camofox; gateway, dashboard, webui, tencentdb-gateway, llm-router, foundryvtt
-and ttrpg-events are protected and never shed.
-
 - **`launchctl stop` cannot park a KeepAlive job.** It kills the process and launchd starts it again
   at once, because KeepAlive still holds. `launchctl bootout gui/$UID/<label>` removes the definition
   from the domain so KeepAlive has nothing left to keep alive; `launchctl bootstrap gui/$UID
   ~/Library/LaunchAgents/<label>.plist` brings it back. `disable`/`enable` is the wrong mechanism
-  here: it persists across boots, so a shed would outlive a restart.
+  here: it persists across boots, so a parked service would not come back on a restart.
 - **The job can still read as loaded for a moment after bootout returns 0.** Poll `launchctl print`
-  until it fails (up to ~10s) before calling the stop done, or a successful stop gets recorded as a
-  failure.
-- **Record every stop you attempted, including the doubtful ones.** Measured 2026-12-20: a stop
-  whose verification raced recorded nothing, so `restore` never knew the service was down and it
-  stayed down until it was put back by hand. A stop the state file does not name is a service nobody
-  will bring back.
-- **A guard that cannot look must not read as a pass.** The quiet test is `scripts/checks/fleet-idle.sh`
-  (exit 0 idle, 1 busy naming the profile, 2 cannot look); 2 refuses the shed.
-- **Do not gate the whole shed on one fleet-wide idle test.** A machine that is always busy then
-  never sheds. Gate per service: exact checks (a connected client, a job of its own still running)
-  where nothing can reach it silently, plus the idle test only for services a running turn can reach
-  with nothing to show for it (a search, a browser call).
-- **A shed frees no disk.** Report the `df` pair anyway: it reads flat, and that is the honest
-  number. Memory is what it buys, and on this machine the whole shed-able tier measures ~62 MB.
-- **Nothing calls it on a schedule, on purpose.** A shed with no paired bring-back parks services
-  until someone notices; pair the two before either runs unattended.
+  until it fails (up to ~10s) before calling the stop done.
+- **A guard that cannot look must not read as a pass.** `scripts/checks/fleet-idle.sh` (exit 0 idle,
+  1 busy naming the profile, 2 cannot look) is the quiet test; 2 never reads as idle.
 
 ## Updaters: prove them by reading, never by running them
 

@@ -23,18 +23,15 @@ copy of the old one. Skipping the purge is the normal failure: the key keeps liv
 state.db, FTS shadow tables, per-profile `.env` files, pre-update snapshots, and event logs.
 
 ## 1. Install
-- `~/.hermes/bin/set-key VAR` reads the clipboard, writes one line, backs up `.env`.
-- **The clipboard is often unreadable from the agent.** On macOS 27 `pbpaste` and
-  `osascript -e 'the clipboard as text'` both return empty (exit 0) for the gateway's
-  process tree, TCC gates pasteboard reads. An empty read is indistinguishable from an
-  empty clipboard, so check `pbpaste | wc -c` first; if 0, don't ask the user to re-copy.
-- Fallback: `~/.hermes/bin/key-form VAR` serves a localhost page (one-shot, nonce in the
-  form), the user pastes there and the value never enters a transcript. Bind it to the
-  Tailscale IP (`--host 100.x.y.z`) when the user is on a phone; 127.0.0.1 is unreachable.
+- `~/.hermes/bin/key-form VAR` serves a localhost page (one-shot, nonce in the form), the user
+  pastes there and the value never enters a transcript. Bind it to the Tailscale IP
+  (`--bind 100.x.y.z --port 8899`) when the user is on a phone; 127.0.0.1 is unreachable from
+  there. **The clipboard is unreadable from the gateway's process tree under TCC** (`pbpaste`
+  returns empty with exit 0), so the form is the only install path.
 - Never ask for the secret in chat. A pasted key lands in `state.db`, in every hook
   output, and is re-sent to the model provider on every later turn, it is burned the
   moment it is pasted. If it happens, install it to keep the stack alive, then have them
-  rotate again through the clipboard or the form.
+  rotate again through the form.
 - Other profiles keep their own `~/.hermes/profiles/<name>/.env` a rotation in the
   root `.env` does not reach them. Check every profile's `.env` for the same var with
   `search_files` (pattern `^VAR=`, path `~/.hermes/profiles`).

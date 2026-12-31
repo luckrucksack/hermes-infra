@@ -553,24 +553,14 @@ skills:
   creation_nudge_interval: 15
   disabled:
     - ascii-art
-    - baoyu-comic
-    - comfyui
     - ideation
     - excalidraw
     - pixel-art
     - pretext
     - sketch
-    - touchdesigner-mcp
-    - heartmula
-    - spotify
-    - minecraft-modpack-server
-    - pokemon-player
-    - openhue
     - blogwatcher
     - polymarket
     - research-paper-writing
-    - godmode
-    - petdex
     - yuanbao
   auto_load:
     - codegraph-discovery
@@ -663,15 +653,12 @@ plugins:
     - conduit_push
     - disk-cleanup
     - google
-    - hermes-mobile-app-connector
     - hermes-session-reset-policy
     - memory-dream-guard
     - model-providers/antigravity-acp
-    - qqbot
     - reply-comments
     - session-handoff
     - web-trafilatura
-    - weixin
   disabled: []
   auto_apply: false
 hooks_auto_accept: true
@@ -869,7 +856,6 @@ providers:
 known_plugin_toolsets:
   discord:
     - a2a
-    - spotify
   webhook:
     - camofox
 known_builtin_toolsets:
@@ -891,7 +877,6 @@ known_builtin_toolsets:
     - memory
     - session_search
     - skills
-    - spotify
     - stt
     - terminal
     - todo

@@ -67,55 +67,6 @@
       "last_run_silent": false
     },
     {
-      "id": "aa6e214fe018",
-      "name": "Finish the memory embedding backfill",
-      "prompt": "The script output above is the result of the resumable memory embedding backfill on this Mac (it picks up exactly where the previous run stopped). Report it to Chris in at most three sentences: rows embedded this run, per-layer coverage, and whether it finished or stopped on the daily quota with how much is left. If the output says the quota was already spent, say only that. Do not change any config and do not touch the gateway.",
-      "skills": [],
-      "skill": null,
-      "model": null,
-      "provider": null,
-      "base_url": null,
-      "script": "reembed-backfill.sh",
-      "no_agent": false,
-      "monitor_script": null,
-      "monitor_url": null,
-      "monitor_state": null,
-      "context_from": null,
-      "schedule": {
-        "kind": "once",
-        "run_at": "2026-12-26T00:17:58.700943-08:00",
-        "display": "once in 24h"
-      },
-      "schedule_display": "once in 24h",
-      "repeat": {
-        "times": 1,
-        "completed": 1
-      },
-      "enabled": false,
-      "state": "completed",
-      "paused_at": null,
-      "paused_reason": null,
-      "created_at": "2026-12-25T00:17:58.700995-08:00",
-      "next_run_at": null,
-      "last_run_at": "2026-12-26T00:26:12.469102-08:00",
-      "last_status": "ok",
-      "last_error": null,
-      "last_delivery_error": null,
-      "last_delivery_unverified": null,
-      "last_failure": null,
-      "failure_streak": 0,
-      "deliver": "inbox",
-      "origin": null,
-      "enabled_toolsets": null,
-      "workdir": null,
-      "run_claim": null,
-      "fire_claim": null,
-      "last_run_silent": false,
-      "canonical_completions": [
-        "7eac8a4fcf3446cabcb73adcd8297e2f"
-      ]
-    },
-    {
       "id": "acce50f33f9c",
       "name": "recovery-backup daily",
       "prompt": "",
@@ -177,5 +128,5 @@
       "last_run_silent": false
     }
   ],
-  "updated_at": "2026-12-31T05:17:07.440318-08:00"
+  "updated_at": "2026-12-31T09:11:46.313321-08:00"
 }

@@ -61,6 +61,22 @@ done
 if [ "$ADOPT" = 1 ]; then
   python3 "$HOME/.hermes/scripts/arch/gen-architecture.py" >/dev/null 2>&1 \
     && echo "regenerated SOUL.md/ARCHITECTURE.md" || echo "WARN: generator failed"
+  # host-files.txt names paths that belong to one host only (mac-only/box-only).
+  # The consumer deletes the other host's paths from its live home so a manual
+  # copy cannot leave them behind; the publisher never runs this branch.
+  if [ -f "$REPO/host-files.txt" ]; then
+    host_scope="mac-only"
+    [ "$(uname -s)" = "Darwin" ] && host_scope="box-only"
+    while read -r scope rel _; do
+      [ -z "${scope:-}" ] && continue
+      case "$scope" in \#*) continue ;; esac
+      [ "$scope" = "$host_scope" ] || continue
+      target="$LIVE/$rel"
+      if [ -e "$target" ] || [ -L "$target" ]; then
+        rm -rf "$target" && echo "  pruned other-host path: $rel"
+      fi
+    done < "$REPO/host-files.txt"
+  fi
 fi
 
 # ONE canonical skills tree. The Mac's skills-canonical is the owner: the repo's

@@ -82,8 +82,6 @@ profiles:
       - label: com.hermes.gh-ci-handle
       - label: com.hermes.gh-ci-watch
       - label: com.hermes.skills-links
-      - label: com.hermes.bedit-view
-        port: 8790
       # com.hermes.peer-health: loaded since 2026-12-29 and healthy; it watches
       # Hermina on :8642/:53 and this Mac's tailnet/API bind, and brings Tailscale
       # back when the local link drops. It replaces no job; the retired

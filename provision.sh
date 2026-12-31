@@ -106,10 +106,23 @@ say "  config/config.yaml -> $H/config.yaml : left for you to diff by hand"
 say "  (the installer's config is machine-specific; merging blind breaks it)"
 
 # bin/ and scripts/ are ours whole; the mirror prunes what the updater owns.
+# host-files.txt names the Mac-only paths: this box never gets them.
 step "bin/ and scripts/"
 run mkdir -p "$H/bin" "$H/scripts"
-run rsync -a --exclude '__pycache__' "$REPO/bin/" "$H/bin/"
-run rsync -a --exclude '__pycache__' "$REPO/scripts/" "$H/scripts/"
+EXCL_BIN=(); EXCL_SCRIPTS=()
+if [[ -f "$REPO/host-files.txt" ]]; then
+  while read -r scope rel _; do
+    [[ -z "${scope:-}" || "$scope" == \#* ]] && continue
+    [[ "$scope" == "mac-only" ]] || continue
+    case "$rel" in
+      bin/*) EXCL_BIN+=(--exclude "/${rel#bin/}") ;;
+      scripts/*) EXCL_SCRIPTS+=(--exclude "/${rel#scripts/}") ;;
+      *) say "  host-files.txt: unhandled path $rel" ;;
+    esac
+  done < "$REPO/host-files.txt"
+fi
+run rsync -a --exclude '__pycache__' ${EXCL_BIN[@]+"${EXCL_BIN[@]}"} "$REPO/bin/" "$H/bin/"
+run rsync -a --exclude '__pycache__' ${EXCL_SCRIPTS[@]+"${EXCL_SCRIPTS[@]}"} "$REPO/scripts/" "$H/scripts/"
 run chmod +x "$H/bin/"* 2>/dev/null || true
 run chmod +x "$H/scripts/"*.sh 2>/dev/null || true
 
