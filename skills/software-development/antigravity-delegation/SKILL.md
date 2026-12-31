@@ -143,7 +143,15 @@ connection (measured 2026-12-31).
 
 Hermina's profile `.env` files each carry `API_SERVER_KEY` so `/p/<profile>/`
 answers to the Mac's peer key; her state DBs hold Linux paths
-(`/home/chriscoon/...`), not the Mac's. Hermina's gateway Webapp is served at
+(`/home/chriscoon/...`), not the Mac's. A newly created Hermina profile gets
+that key by itself: `~/.hermes/bin/profile-key-sync` runs from
+`hermes-profile-key.path` (systemd, watches the profiles dir) and waits for
+Hermes' own credential mirror before adding the key. If a peer dm fails, check
+the profile's `.env` also carries `OPENROUTER_API_KEY` and `DEEPSEEK_API_KEY`
+(a profile with only `API_SERVER_KEY` answers 502). A dm can also fail when
+`Bot Chat`'s title sits on a compressed ancestor session instead of the live
+tip: clear the title on the ancestor and set it on the tip (fixed that way on
+Hermina `ssdi` and Mac `ttrpg`). Hermina's gateway Webapp is served at
 `https://hermina.tailfe4749.ts.net` (tailscale serve -> 127.0.0.1:9120,
 tailnet only); the standalone dashboard on `http://100.93.246.24:9119` is
 deprecated and Conduit no longer accepts it.

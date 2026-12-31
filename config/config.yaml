@@ -369,8 +369,17 @@ auxiliary:
       - provider: groq
         model: openai/gpt-oss-120b
   conduit_work_watch:
-    provider: nous
-    model: upstage/solar-mini-4-5:free
+    provider: gemini
+    model: gemini-3.1-flash-lite
+    fallback_chain:
+      - provider: nous
+        model: upstage/solar-mini-4-5:free
+      - provider: nvidia
+        model: nvidia/nemotron-3.5-lightning-30b-a3b
+      - provider: openrouter
+        model: nvidia/nemotron-3.5-lightning:free
+      - provider: groq
+        model: openai/gpt-oss-120b
 display:
   compact: false
   personality: ''

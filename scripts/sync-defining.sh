@@ -58,6 +58,17 @@ for f in "${FILES[@]}"; do
   fi
 done
 
+# The bespoke skills tree has ONE owner: the repo's skills/ directory (mirrored
+# from the Mac's skills-canonical by mirror-to-infra.py). --pull adopts it
+# non-destructively: every file the repo carries overwrites the live copy, and
+# skills the repo never carries (bundled, hub, the generated routing block) are
+# left alone. Without this the two canonical trees drifted apart: 9 skills
+# existed only on hermina and 12 differed in content.
+if [ "$ADOPT" = 1 ] && [ -d "$REPO/skills" ]; then
+  n=$(rsync -a --itemize-changes "$REPO/skills/" "$LIVE/skills-canonical/" 2>/dev/null | grep -c '^[<>ch]' || true)
+  echo "skills-canonical: $n path(s) adopted from repo"
+fi
+
 if [ "$ADOPT" = 1 ]; then
   python3 "$HOME/.hermes/scripts/gen-architecture.py" >/dev/null 2>&1 \
     && echo "regenerated SOUL.md/ARCHITECTURE.md" || echo "WARN: generator failed"
