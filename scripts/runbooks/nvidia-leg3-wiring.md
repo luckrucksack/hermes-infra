@@ -39,7 +39,7 @@ Agent-capable ids on the account: `nvidia/nemotron-3-ultra-550b-a55b`,
 
 ## The probe, corrected
 
-`~/.hermes/scripts/test-leg3-30k.sh <base_url> <key> <model> [max_tokens]`
+`~/.hermes/scripts/checks/test-leg3-30k.sh <base_url> <key> <model> [max_tokens]`
 
 An earlier version of this script printed PASS on a response with
 `finish_reason: length` and no tool call — it only checked that the prompt was
@@ -89,7 +89,7 @@ hermes config set fallback_providers '[{"provider":"nvidia","model":"nvidia/nemo
 
 3. Router, three edits: `NVIDIA_API_KEY` in root `.env` (the launcher sources
    it); `"nvidia": "https://integrate.api.nvidia.com/v1"` in `BASES`
-   (`scripts/llm-router.py:66`); chain in `scripts/start-llm-router.sh:20` now
+   (`scripts/models/llm-router.py:66`); chain in `scripts/models/start-llm-router.sh:20` now
    `openrouter:z-ai/glm-5.3-flash,nous:upstage/solar-mini-4-5:free,nvidia:nvidia/nemotron-3-ultra-550b-a55b,groq:openai/gpt-oss-120b`.
    Restarted with `launchctl kickstart -k gui/501/com.hermes.llm-router`; `/health`
    returns four legs.
@@ -147,7 +147,7 @@ by pointing `model.provider` at a provider that actually fails.
 # all nine configs, to go back to the pre-NVIDIA chain:
 [{"provider":"nous","model":"upstage/solar-mini-4-5:free"},{"provider":"groq","model":"openai/gpt-oss-120b"}]
 
-# scripts/start-llm-router.sh:20
+# scripts/models/start-llm-router.sh:20
 export LLM_ROUTER_CHAIN="openrouter:z-ai/glm-5.3-flash,nous:upstage/solar-mini-4-5:free,groq:openai/gpt-oss-120b"
 
 # fleet.yaml backup
@@ -180,6 +180,6 @@ stated purpose and should be said plainly rather than discovered later.
   a full turn; Groq's free tier is 8,000 TPM / 100 requests a day, so it only serves
   short prompts and sits last.
 - `hermes fallback check --live` is a false green for exactly this reason (the trap this
-  runbook already names). `scripts/test-leg3-30k.sh` is the gate.
+  runbook already names). `scripts/checks/test-leg3-30k.sh` is the gate.
 - The warning above about `--provider X` still stands: to test failover, break the primary
   with `config set model.provider`, do not pass `--provider`.

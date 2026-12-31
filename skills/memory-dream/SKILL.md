@@ -49,7 +49,7 @@ doctrine 0a. Never carry it forward as pending work.
    runs `should-dream.sh flag` at every boot; if due it writes `due.flag`,
    which any later session's agent picks up regardless of context.
 3. **Weekly fallback (guaranteed):** Hermes cron "memory-dream weekly
-   fallback" (Sundays), gated by `~/.hermes/scripts/memory-dream-monitor.sh`
+   fallback" (Sundays), gated by `~/.hermes/scripts/memory/memory-dream-monitor.sh`
  the agent only wakes when the guard reports due, so a healthy week
    costs nothing. This is the accepted "cron for genuinely time-based work"
    case; it is widely spaced by design.
@@ -120,7 +120,7 @@ already bounds churn, a healthy store must not get daily no-op passes.
   `~/.hermes/profiles/<p>/memories/`). Note current size vs budget.
 - TDAI: `coverage` and `verify` on the target store:
   `MEMORY_STORE_DB=<store>/vectors.db ~/.memory-tencentdb/node_modules/.bin/tsx
-  ~/.hermes/scripts/memory-store-tool.ts coverage`
+  ~/.hermes/scripts/memory/memory-store-tool.ts coverage`
   (default store: no `MEMORY_STORE_DB`). Capture the before-numbers.
 
 ### Phase 2: Gather signal
@@ -128,7 +128,7 @@ already bounds churn, a healthy store must not get daily no-op passes.
 - What's redundant: near-duplicate facts captured in different sessions.
 - What still matters: standing conventions, decisions, environment facts.
 - Contradiction scan (scripted, read-only): run
-  `~/.hermes/scripts/memory-contradiction-scan.py` (default store; set
+  `~/.hermes/scripts/memory/memory-contradiction-scan.py` (default store; set
   `MEMORY_STORE_DB=<store>/vectors.db` for a profile store). It FTS-candidates
   pairs, then the Gemini Decisions API (`gemini-decision-1`) answers two
   atomic questions per pair: `contradicts` (noul) and `relation` (choice),

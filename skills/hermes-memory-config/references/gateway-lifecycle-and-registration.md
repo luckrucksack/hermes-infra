@@ -3,7 +3,7 @@
 ## Gateway lifecycle: launchd-managed (verified 2026-08)
 
 The gateways run under launchd,`~/Library/LaunchAgents/com.hermes.tencentdb-gateway.plist`
-(KeepAlive restarts on crash) → wrapper `~/.hermes/scripts/start-tencentdb-gateway.sh`,
+(KeepAlive restarts on crash) → wrapper `~/.hermes/scripts/models/start-tencentdb-gateway.sh`,
 which sources `~/.hermes/.env` (or the profile's `.env`) and execs
 `npx tsx src/gateway/server.ts` from the plugin dir. Env comes from `.env`, NOT the
 plist, edit `.env` and `launchctl kickstart -k gui/$(id -u)/com.hermes.tencentdb-gateway`

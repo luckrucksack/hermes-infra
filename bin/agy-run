@@ -42,7 +42,7 @@ LEDGER="$HOME/.hermes/logs/agy-runs.log"
 
 [ -x "$AGY" ] || { echo "agy-run: $AGY not found" >&2; exit 1; }
 
-SYNC="$HOME/.hermes/scripts/agy-context-sync.py"
+SYNC="$HOME/.hermes/scripts/sync/agy-context-sync.py"
 
 # Everything the fleet owns, minus the credential stores and the runtime caches
 # (~/.hermes/tools, node, venvs, cache, backups, state). This list is scope, not

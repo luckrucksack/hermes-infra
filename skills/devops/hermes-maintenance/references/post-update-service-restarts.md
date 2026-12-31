@@ -24,7 +24,7 @@ launchctl kickstart -k gui/$(id -u)/ai.hermes.webui
 ```
 
 A watchdog cron auto-heals this within 10 minutes: script
-`~/.hermes/scripts/webui-stale-watchdog.sh` (job `95705c502bf8`, every 10
+`~/.hermes/scripts/services/webui-stale-watchdog.sh` (job `95705c502bf8`, every 10
 min) compares the agent HEAD commit time against the webui process start
 time and kickstarts the webui when stale. Safe by construction: while stale,
 the guard refuses every turn, so a kick can never drop an in-flight turn.

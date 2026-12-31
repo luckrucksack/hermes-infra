@@ -404,10 +404,16 @@ def main() -> int:
         tracked = subprocess.run(
             ["git", "ls-files"], cwd=DST, capture_output=True, text=True, check=False
         ).stdout.split()
+        # profiles/ and systemd/ hold the other host's content too (box-only
+        # profiles and units); this Mac-side mirror never produces them, so
+        # pruning them here would delete what the box owns.
         orphans = [
             rel
             for rel in tracked
-            if rel not in produced and rel not in KEEP and not rel.startswith(KEEP_PREFIX)
+            if rel not in produced
+            and rel not in KEEP
+            and not rel.startswith(KEEP_PREFIX)
+            and not rel.startswith(("profiles/", "systemd/"))
         ]
         for rel in orphans:
             changed += 1

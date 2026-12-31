@@ -1,6 +1,6 @@
 # Reclaim automation: the disk guard's design, and why
 
-Decision doc for `~/.hermes/scripts/disk-guard.sh`, written 2026-12-16 after the guard was
+Decision doc for `~/.hermes/scripts/disk/disk-guard.sh`, written 2026-12-16 after the guard was
 found firing every 900 s with its ladder exhausted, logging 262 `PURGED ... delta +0 MB` lines
 and 30 `NOTIFY ok Disk critically low` lines that nobody saw.
 

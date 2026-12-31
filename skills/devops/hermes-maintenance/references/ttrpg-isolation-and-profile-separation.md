@@ -43,7 +43,7 @@ layout and the migration procedure used to separate the two profiles.
    them to `~/ttrpg_gm/docs/backlog.md`; sync the `hermes-infra` repo mirror
    (`docs/inbox.md`).
 6. Prove it with the fragment sweep: `python3
-   ~/.hermes/scripts/fragment-sweep.py` caught two ttrpg docs that the manual
+   ~/.hermes/scripts/checks/fragment-sweep.py` caught two ttrpg docs that the manual
    inventory missed (`noodlr-vs-foundryai-2026-08-06.md`,
    `foundry-modules-review-2026-08-06.md`). Re-run until imports/cron/env are
    0 and doc_refs are only the known-benign historical set.

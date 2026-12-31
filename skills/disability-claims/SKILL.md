@@ -8,7 +8,7 @@ platforms: [macos]
 metadata:
   hermes:
     tags: [SSDI, SSI, disability, SSA, appeals, benefits, advocacy]
-    related_skills: [disability-case-strategy, grounded-citations, document-to-action-items, pdf, ocr-and-documents]
+    related_skills: [grounded-citations, document-to-action-items, pdf, ocr-and-documents]
 ---
 
 # US Disability Claims Advocacy (SSDI / SSI)
@@ -286,6 +286,8 @@ was checked against `references/` or a live SSA/CFR page first.
   procedural failure modes, free representation.
 - `references/05-notes-export-to-fax-pdf.md` — notes export refresh, compact fax-PDF layout spec,
   weasyprint build recipe, page-count verification and fax caps.
+- `references/case-strategy.md` — adversarial case theory, RFC, listings, counterargument, and
+  hearing-prep methodology (consolidated from `disability-case-strategy`).
 - `references/SOURCES.md` — catalog of the raw public-domain sources, retrieval dates, and refresh
   instructions.
 - `references/sources/` — raw fetched regulation and SSA policy text behind the briefs.

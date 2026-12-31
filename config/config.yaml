@@ -839,8 +839,6 @@ platform_toolsets:
     - camofox
   homeassistant:
     - hermes-homeassistant
-  qqbot:
-    - hermes-qqbot
   signal:
     - hermes-signal
   slack:

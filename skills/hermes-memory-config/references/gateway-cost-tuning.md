@@ -145,14 +145,14 @@ Groq, Mistral and Gemini were dropped 2026-11-06).
   max_tokens) and 429s on TPM bursts; keep scripted batches small (≤4 pairs
   for judgment calls) with backoff retries, the router then falls to
   openrouter/free, which is slow (26–92s observed). Pattern proven in
-  `~/.hermes/scripts/memory-contradiction-scan.py`.
+  `~/.hermes/scripts/memory/memory-contradiction-scan.py`.
 - **Embeddings: NO cross-model fallback, watchdog instead.** The store is
   fixed at 2048 dims (vec0) and vectors live in one space, a mistral-embed
   (1024d) fallback would corrupt inserts/retrieval silently. Insurance is
   `event-watch.sh` probing :8420/health each tick (embedding service status),
   the watchdog wakes me the moment it flips. Keep OpenRouter nemotron as the
   single embedding provider.
-- **Document OCR:** `~/.hermes/scripts/mistral-ocr.py` mistral-ocr-latest
+- **Document OCR:** `~/.hermes/scripts/mac/mistral-ocr.py` mistral-ocr-latest
   (free key) via curl with local pymupdf fallback (installed in the tools
   python); exits 1 loudly if both fail. Mistral OCR share the key's throttle:
   a 429 surfaces as empty markdown → script falls back and says which engine

@@ -8,21 +8,21 @@ platforms: [linux, macos, windows]
 metadata:
   hermes:
     tags: [Code-Quality, Repo-Audit, Refactoring, Git, Delegation]
-    related_skills: [github-code-review, subagent-driven-development, autonomy-gating]
+    related_skills: [github, subagent-driven-development, autonomy-gating]
 ---
 
 # Repo Flyover
 
 A flyover answers "what here is sloppy, stale, inelegant, or risky?" without reading the repo. Mechanical signals pick the targets, subagents read only their targets, the parent synthesizes. The parent's context must never hold the codebase.
 
-Use it when the ask is a whole-repo sweep. Use `github-code-review` when the ask is a specific diff or PR, different job, different budget.
+Use it when the ask is a whole-repo sweep. Use `github` (`references/code-review.md`) when the ask is a specific diff or PR, different job, different budget.
 
 ## When to Use
 
 - "fly over this repo", "what's rotting in here", "audit the codebase at a high level"
 - before starting work in an unfamiliar or long-neglected repo
 - after a long gap in a personal repo, to find stale docs, dead paths, and oversized modules
-- NOT for: reviewing one PR or diff (`github-code-review`), or a single-file question.
+- NOT for: reviewing one PR or diff (`github` / `references/code-review.md`), or a single-file question.
 
 ## Stage 0: scope and budget
 

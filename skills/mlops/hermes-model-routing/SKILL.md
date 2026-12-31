@@ -176,7 +176,7 @@ primary buys nothing.
   `sessions.model` is passed as `session_model` by the desktop/web API
   (`gateway/platforms/api_server.py:2811`) whenever the client sends no explicit model, so every
   resumed turn keeps the old model while config.yaml reads the new one; `model_config` carries the
-  same pin in three more shapes. Run `~/.hermes/scripts/check-model-retired.sh <fragment>` instead of
+  same pin in three more shapes. Run `~/.hermes/scripts/models/check-model-retired.sh <fragment>` instead of
   grepping configs, it walks the nine configs, fleet.yaml, scripts, sessions.model and
   `model_config`, webui model caches and the live router chain, fails on any LIVE hit, and prints the ledger and backups as HISTORY it never fails on. A first real run found 26 sessions still pinned to a model banned weeks earlier, so run it after every model change. It reads EVERY profile's `state.db` as well as the root one (profile pins were invisible to it before 2026-12-17, the ttrpg pin lived there). It sorts hits three ways: LIVE (config primary, script code, session pin, router leg 0) fails; DECLARED (only in `fallback_providers`, `auxiliary.<slot>.fallback_chain`, `fleet.yaml` `profiles.<p>.model.chain`, or router legs beyond leg 0, with a provider listed in `aux-rail-policy.json` `fallback_legs`) is reported and never fails; an unreadable policy allows nothing. `session_model_usage` is the billing ledger, read it to prove a turn's model, never rewrite it; it also shows a fallback leg being *called* for a session whose pin is fine.
 - **The LLM router on :8430 is the memory gateway's model**, so it is in the fleet's path whether or
@@ -277,7 +277,7 @@ primary buys nothing.
   small-prompt tool call both report ready for a model that dies on a real turn: every Groq
   free-tier chat model caps at **8,000 TPM and 100 requests/day**, so a 30k-token fleet turn gets
   413 `TPM: Limit 8000` and 413 classifies as context overflow, so the turn compacts instead of
-  failing over. Run `scripts/test-leg3-30k.sh <base> <key> <model>` before wiring any leg; it is the
+  failing over. Run `scripts/checks/test-leg3-30k.sh <base> <key> <model>` before wiring any leg; it is the
   only probe that catches this.
 - **Free tier's sweet spot is OFF-AGENT batch pipelines, not aux slots.** A script or cron calls a
   free model directly (measured 2026-12-20: 1M-ctx `nvidia/nemotron-3.5-lightning:free` passes a 30k
@@ -324,7 +324,7 @@ to retrieval.
 <!-- ROUTING:START (generated from ~/.hermes/config.yaml by gen-architecture.py; do not edit) -->
 ## The rail, as built
 
-Generated from `~/.hermes/config.yaml` (sha256 `b705fe96cb32`) by `gen-architecture.py`; a rebuild rewrites this block, so do not edit inside it.
+Generated from `~/.hermes/config.yaml` (sha256 `cf6d0d482764`) by `gen-architecture.py`; a rebuild rewrites this block, so do not edit inside it.
 
 - Main: `openrouter` / `deepseek/deepseek-v4.1-flash-1214`
 - Aliases: none

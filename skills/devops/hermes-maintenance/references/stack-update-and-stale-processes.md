@@ -40,7 +40,7 @@ stale one.
 
 - **No gateway kickstart anywhere in the script.** The terminal guard scans the script *text*, so one
   `launchctl kickstart … ai.hermes.gateway` line makes it unrunnable from any session. `:8642` is
-  delegated to `scripts/post-update-land.sh`, launched detached (`nohup … &`) from the launchd-owned
+  delegated to `scripts/update/post-update-land.sh`, launched detached (`nohup … &`) from the launchd-owned
   job so it outlives the gateway it replaces.
 - Never wrap `hermes update` in a timeout inside the script: the orphaned completion worker
   problem. Everything else gets one.

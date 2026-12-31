@@ -95,11 +95,11 @@ Wiring, all outside the package:
 
 ```
 key        GEMINI_API_KEY_2 in ~/.hermes/.env (mode 600, next to GEMINI_API_KEY)
-failover   ~/.hermes/scripts/tencentdb-embed-failover.mjs
+failover   ~/.hermes/scripts/models/tencentdb-embed-failover.mjs
            global fetch preload: on HTTP 429 from .../embeddings, retry the same
            request once with key 2. 400/403 are passed through untouched so a bad
            key still fails loudly instead of being papered over.
-launcher   ~/.hermes/scripts/start-tencentdb-gateway.sh sets
+launcher   ~/.hermes/scripts/models/start-tencentdb-gateway.sh sets
            NODE_OPTIONS=--import file://<failover> (skipped if the file is absent)
 ```
 

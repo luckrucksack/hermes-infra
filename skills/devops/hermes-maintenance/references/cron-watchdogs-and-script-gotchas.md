@@ -137,7 +137,7 @@ deliver". The diagnosis goes in the stdout the turn reads, not in the exit code,
 
 The paths that deliver nothing need their own alert, because the runner's notice lands where the user
 is not looking at 07:00. Send it from the script, which is the only thing that knows which stage
-broke, and read the relay's answer before calling it delivered: `~/.hermes/scripts/notify-push.py`
+broke, and read the relay's answer before calling it delivered: `~/.hermes/scripts/notify/notify-push.py`
 (`NOTIFY_PROFILE` picks the bot it arrives as, `NOTIFY_LEVEL=time-sensitive` for a missed briefing;
 it reports `delivered: true` or a refusal, then falls back to the macOS banner).
 

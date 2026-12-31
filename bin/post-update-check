@@ -21,11 +21,11 @@ bad()  { printf '  \033[31m✗ %s\033[0m\n' "$*"; FAIL=$((FAIL+1)); }
 warn() { printf '  \033[33m! %s\033[0m\n' "$*"; WARN=$((WARN+1)); }
 sect() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 # Any HTTP answer proves the listener is alive; 401/404/302 are all "up". The address
-# question is not decided here: it is asked of scripts/port-up, which probes loopback and
+# question is not decided here: it is asked of scripts/checks/port-up, which probes loopback and
 # whatever API_SERVER_HOST says. It had four copies (2026-12-23) and each one probed
 # 127.0.0.1 only, while the API server binds the Tailscale address on this machine and
 # answers nothing on loopback, so a healthy gateway read as down.
-http_up() { "$HOME/.hermes/scripts/port-up" "$1" 3; }
+http_up() { "$HOME/.hermes/scripts/checks/port-up" "$1" 3; }
 
 # Run a command under a wall-clock bound WITHOUT gtimeout. A Homebrew `timeout`
 # becomes the macOS "responsible process" for everything it launches, and TCC then
@@ -139,7 +139,7 @@ sect "1b. Re-apply our patches to the new checkout"
 # is dropped by the update, or the applier itself goes missing, the briefing goes
 # back to inventing sentences and nothing else in this script would notice. A
 # missing applier is REPORTED, never skipped: silence here is the failure mode.
-AP="$H/scripts/apply-local-patches.sh"
+AP="$H/scripts/update/apply-local-patches.sh"
 if [ ! -e "$AP" ]; then
   warn "no $AP — nothing re-applies the local patches after an update (the briefing cron fix is unprotected)"
 elif [ ! -x "$AP" ]; then
@@ -164,7 +164,7 @@ done
 HIT=0
 for p in $GW; do for m in $MARK; do [ "$p" = "$m" ] && HIT=1; done; done
 if [ "$HIT" = 1 ]; then ok "failover preload LOADED (marker for live pid: $(echo $GW | cut -d' ' -f1))"
-else bad "failover preload NOT LOADED — the key-2 429 fallback is dead. Check NODE_OPTIONS in ~/.hermes/scripts/start-tencentdb-gateway.sh, then kickstart the service"; fi
+else bad "failover preload NOT LOADED — the key-2 429 fallback is dead. Check NODE_OPTIONS in ~/.hermes/scripts/models/start-tencentdb-gateway.sh, then kickstart the service"; fi
 # A marker proves the preload is installed, not that embeddings work. This spends one
 # free-tier request to prove the key, the model and the network end to end.
 EMB=$(python3 - "$H/.env" <<'EOF'
@@ -406,9 +406,9 @@ esac
 
 sect "6. Bespoke scripts (the layer an update restores none of)"
 MISS=""; N=0
-for f in scripts/gen-architecture.py scripts/start-tencentdb-gateway.sh \
-         scripts/tencentdb-embed-failover.mjs scripts/llm-router.py scripts/drift-check \
-         scripts/arch-watch.sh scripts/update-watch.sh scripts/notify.sh \
+for f in scripts/arch/gen-architecture.py scripts/models/start-tencentdb-gateway.sh \
+         scripts/models/tencentdb-embed-failover.mjs scripts/models/llm-router.py \
+         scripts/arch/arch-watch.sh scripts/update/update-watch.sh scripts/notify/notify.sh \
          bin/post-update-check bin/timeout bin/mac-banner; do
   N=$((N+1)); [ -s "$H/$f" ] || MISS="$MISS $f"
 done

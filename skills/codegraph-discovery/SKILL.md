@@ -26,7 +26,8 @@ one), answer discovery questions — "who calls X", "what breaks if X changes",
   code-execution-with-MCP: filter in the program, return the five lines.
 
 This is a scoped trial rule for measuring the tool's value, not doctrine, and
-not a fleet-wide habit.
+not a fleet-wide habit. Trial wiring, measurement, revert, and uninstall
+instructions live in `references/trial.md`.
 
 ## Antigravity: do not wire this (measured 2026-12-23, agy 1.6.1)
 

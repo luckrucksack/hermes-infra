@@ -12,7 +12,7 @@ for py in "$H/hermes-agent/venv/bin/python" "$H"/tools/python-*/bin/python3 \
           /opt/homebrew/bin/python3 /usr/bin/python3; do
     [ -x "$py" ] || continue
     if "$py" -c 'import yaml' >/dev/null 2>&1; then
-        exec "$py" "$H/scripts/fleet_check.py" "$@"
+        exec "$py" "$H/scripts/checks/fleet_check.py" "$@"
     fi
 done
 echo "fleet-check: no interpreter with PyYAML (tried venv, tools/python-*, homebrew, system)" >&2

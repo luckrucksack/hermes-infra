@@ -19,7 +19,7 @@ Diagnose with the store tool (read-only), never trust health alone:
 
 ```bash
 MEMORY_STORE_DB=~/.memory-tencentdb/<profile>-memory/vectors.db \
-  ~/.memory-tencentdb/node_modules/.bin/tsx ~/.hermes/scripts/memory-store-tool.ts coverage
+  ~/.memory-tencentdb/node_modules/.bin/tsx ~/.hermes/scripts/memory/memory-store-tool.ts coverage
 # L1: records=23 vectors=0   → embedding never worked in this store
 ```
 
@@ -33,7 +33,7 @@ Fix, the spawn command must be self-sufficient (all three parts):
    the moment any env parser nibbles the trailing quote (observed 2026-09-29: one eaten quote kept
    a store dead through a full day of troubleshooting, and the error is easy to misread as a
    shell bug). Use a launcher script instead, the value is `<script> <profile>`, no quotes at all:
-   `MEMORY_TENCENTDB_GATEWAY_CMD=/Users/<u>/.hermes/scripts/memory-gateway-launch.sh <profile>`
+   `MEMORY_TENCENTDB_GATEWAY_CMD=/Users/<u>/.hermes/scripts/memory/memory-gateway-launch.sh <profile>`
    (script does `set -a; . $HOME/.hermes/profiles/$1/.env; set +a; export PATH="$HOME/.hermes/node/bin:$PATH"; cd <pkg>; exec npx tsx src/gateway/server.ts`).
    `set -a` is load-bearing, without it the sourced vars aren't exported and the store still starts blind.
    Verify the value parses: `python3 -c "import shlex; print(shlex.split('<value>'))"` must return clean tokens.

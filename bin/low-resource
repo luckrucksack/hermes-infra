@@ -31,7 +31,7 @@ Why the guards exist, in one place, because this is the part that can hurt:
     service an idle-looking turn could reach without any connection to show for
     it (a search, a browser call) additionally waits for the fleet to be quiet.
     A fleet-wide freeze reads safe and is the reason a valve never opens on a
-    busy machine. ~/.hermes/scripts/fleet-idle.sh is the quiet test, and it
+    busy machine. ~/.hermes/scripts/checks/fleet-idle.sh is the quiet test, and it
     distinguishes "busy" from "cannot look" - a check that cannot see its
     subject must not read as a pass.
   * Nothing is parked while a client is connected to it. An ESTABLISHED socket
@@ -67,7 +67,7 @@ RUN_DIR = os.path.join(HERMES, "run", "low-resource")
 STATE = os.path.join(RUN_DIR, "state.json")
 LOCK = os.path.join(RUN_DIR, "lock")
 LOG = os.path.join(HERMES, "logs", "low-resource.log")
-FLEET_IDLE = os.path.join(HERMES, "scripts", "fleet-idle.sh")
+FLEET_IDLE = os.path.join(HERMES, "scripts", "checks", "fleet-idle.sh")
 DATA_VOL = "/System/Volumes/Data"
 
 PRESSURE_LEVEL_SHED = 2

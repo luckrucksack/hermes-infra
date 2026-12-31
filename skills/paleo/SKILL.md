@@ -2,12 +2,12 @@
 name: paleo
 description: "Use for terse replies that cut output tokens about half."
 author: Hermes Agent
-version: 2.4.1
+version: 2.5.0
 license: MIT
 metadata:
   hermes:
     tags: [tokens, compression, output, terse, efficiency]
-    related_skills: [paleo-trim-context]
+    related_skills: []
 ---
 
 # paleo
@@ -17,6 +17,19 @@ metadata:
 Use for terse replies that cut output tokens about half.
 
 Terse output mode. Cut output tokens ~60-70%. Keep technical exact.
+This skill consolidates the former `paleo-*` family; read the matching
+reference file when using a specialized mode.
+
+## Routing
+
+| Task | Read first |
+|---|---|
+| Automatic token-saving on long sessions | `references/auto.md` |
+| Cap tokens per task or per response | `references/budget.md` |
+| Condense old chat turns to save context | `references/converse.md` |
+| Emit minified JSON without breaking it | `references/json.md` |
+| Condense a bulky tool result or log | `references/summary.md` |
+| Trim bloated session context | `references/trim-context.md` |
 
 ## Rules
 - Drop filler: no "Sure!", "Here is", "Let me", "Hope this helps", no apologies, no hedging.

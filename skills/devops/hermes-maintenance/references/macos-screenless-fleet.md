@@ -31,7 +31,7 @@ survive logout, so it boots and runs Hermes with no login at all.
 |---|---|---|
 | `cua-driver` / `computer_use` | Accessibility + a window | app API, DB, or CLI first (route screen input last) |
 | `bin/screencap.sh` | Screen Recording + a session | none; screenshots are visual by nature, keep off routine paths |
-| `bin/mac-banner`, `osascript -e 'display notification'` | a GUI session | `scripts/notify.sh` (Discord first), `notify-push.py` |
+| `bin/mac-banner`, `osascript -e 'display notification'` | a GUI session | `scripts/notify/notify.sh` (Discord first), `notify-push.py` |
 | `bin/gemini-door`, `bin/gemini-page` | Safari's accessibility tree via cua-driver | `web_extract` / the app's own door |
 | Apple events to Mail/Safari | Automation grant (per client) | the FDA interpreter reading the store directly |
 

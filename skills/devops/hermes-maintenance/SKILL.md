@@ -143,7 +143,7 @@ stack-update --json                           # state.json on stdout
 - Contract per component: read the real source → apply → PROVE the service answers → roll back to the
   version it came from if it does not. A service that will not boot is worse than a stale one.
 - **The script must contain no gateway kickstart** (the guard scans script text); `:8642` is
-  delegated to `scripts/post-update-land.sh`, launched detached so it outlives the gateway it replaces.
+  delegated to `scripts/update/post-update-land.sh`, launched detached so it outlives the gateway it replaces.
   Detached means launchd-owned (`launchctl submit -l com.hermes.post-update-land`), not `nohup … &`:
   a nohup child stays in the job's process group and launchd SIGTERMs that group on exit. Measured
   twice (2026-12-12 19:39, 2026-12-20 09:05): the lander's `sleep 90` logged `Terminated: 15` and no
@@ -186,8 +186,8 @@ turn running in every profile.** Measured 2026-12-16: the receipt for that updat
 finished 02:07Z, while `logs/post-update-land.log`'s last real entry before it was 2026-12-11 19:19,
 so the update took the ungated path, with nothing between it and a live turn.
 
-The gated path is `hermes update --no-gateway-restart`, with `scripts/post-update-land.sh` (launched
-detached, the way `stack-update` launches it) doing the restart behind `scripts/fleet-idle.sh`: exit 0
+The gated path is `hermes update --no-gateway-restart`, with `scripts/update/post-update-land.sh` (launched
+detached, the way `stack-update` launches it) doing the restart behind `scripts/checks/fleet-idle.sh`: exit 0
 idle, 1 busy naming the profile and its last activity, 2 cannot look. `~/.hermes/bin/fleet-idle-gate-check`
 proves both halves, the probe's three answers, and that the gate's wait loop logs three distinct
 lines, so a gate that reports a corrupt database as a cap fails the check.
@@ -341,8 +341,8 @@ holds what was suppressed. `defaults read com.apple.ncprefs` shows the per-app t
 absent from it while present in the store means nobody has ever configured it.
 
 `~/.hermes/bin/mac-banner` is the single gate and the single place a banner is posted. The four
-bespoke callers that used to hold that osascript inline: `scripts/notify.sh` (its fallback leg),
-`scripts/event-notify.sh`, `scripts/disk-guard.sh`, `scripts/notify-push.py` all call it now.
+bespoke callers that used to hold that osascript inline: `scripts/notify/notify.sh` (its fallback leg),
+`scripts/event-notify.sh`, `scripts/disk/disk-guard.sh`, `scripts/notify/notify-push.py` all call it now.
 `display.mac_notifications` in `~/.hermes/config.yaml` is the switch: `'off'` suppresses, `'on'`
 restores, and an absent key reads as off, because a config rewrite that drops the line must not turn
 the banners back on. `mac-banner --force` is the last-resort path for a time-critical alert whose
@@ -384,8 +384,8 @@ tail -50 ~/.hermes/logs/gateway.log
 ## State, config & deletion discipline
 
 ```bash
-bash ~/.hermes/scripts/system-probe.sh       # launchd, ports, disk, cron, git — live state
-python3 ~/.hermes/scripts/fragment-sweep.py  # imports, doc refs, cron scripts, env vars
+bash ~/.hermes/scripts/mac/system-probe.sh       # launchd, ports, disk, cron, git — live state
+python3 ~/.hermes/scripts/checks/fragment-sweep.py  # imports, doc refs, cron scripts, env vars
 ```
 
 - **A schema-driven config write drops a key the schema no longer declares, and the drop is
@@ -431,7 +431,7 @@ and ttrpg-events are protected and never shed.
   whose verification raced recorded nothing, so `restore` never knew the service was down and it
   stayed down until it was put back by hand. A stop the state file does not name is a service nobody
   will bring back.
-- **A guard that cannot look must not read as a pass.** The quiet test is `scripts/fleet-idle.sh`
+- **A guard that cannot look must not read as a pass.** The quiet test is `scripts/checks/fleet-idle.sh`
   (exit 0 idle, 1 busy naming the profile, 2 cannot look); 2 refuses the shed.
 - **Do not gate the whole shed on one fleet-wide idle test.** A machine that is always busy then
   never sheds. Gate per service: exact checks (a connected client, a job of its own still running)
@@ -516,7 +516,7 @@ and ttrpg-events are protected and never shed.
 
 An update never touches the paths it does not change, so an uncommitted edit surviving a pull proves
 nothing, it proves git had no reason to look there. The protection is a patch series in
-`~/.hermes/patches/` plus `scripts/apply-local-patches.sh`, and the series is only trustworthy when it
+`~/.hermes/patches/` plus `scripts/update/apply-local-patches.sh`, and the series is only trustworthy when it
 has been applied to a *clean* checkout of the exact commit and the tests run there.
 
 - **`git apply --check --reverse` on every patch is the mechanical proof the tree is exactly

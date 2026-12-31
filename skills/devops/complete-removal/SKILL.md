@@ -93,15 +93,15 @@ step of six. This order works:
 3. Remove the profile's block from `~/.hermes/fleet.yaml` by line range (each
    block runs from `  <name>:` to its `tailored:` line, plus the blank line after
    it), then confirm the YAML still parses and the profile count dropped.
-4. `python3 ~/.hermes/scripts/skills-links.py --fix` drops the profile from
+4. `python3 ~/.hermes/scripts/sync/skills-links.py --fix` drops the profile from
    `skills-canonical/.links-state.json` on its own, because `profile_roots()`
    counts only directories that still have a `skills/` subdir. Expect
    `0 action(s)`; hand-editing the state file is unnecessary and the doctor
    rewrites those lists every run.
-5. `python3 ~/.hermes/scripts/skills-links.py --emit-plist`, `plutil -lint`, then
+5. `python3 ~/.hermes/scripts/sync/skills-links.py --emit-plist`, `plutil -lint`, then
    `launchctl bootout` + `bootstrap`, and check the watched-path count fell by the
    profile's share.
-6. `python3 ~/.hermes/scripts/gen-architecture.py` regenerates the CMDB, the
+6. `python3 ~/.hermes/scripts/arch/gen-architecture.py` regenerates the CMDB, the
    digest, `architecture-state.json` and every profile's copy.
 
 Registries that do not self-heal and need a hand: `conduit-rooms/looks.json`,

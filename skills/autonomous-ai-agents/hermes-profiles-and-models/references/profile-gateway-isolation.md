@@ -39,7 +39,7 @@ template for any future "separate agent" profile.
 
 ## Pitfalls
 
-- The launchd TencentDB wrapper (`~/.hermes/scripts/start-tencentdb-gateway.sh`)
+- The launchd TencentDB wrapper (`~/.hermes/scripts/models/start-tencentdb-gateway.sh`)
   sources ONLY `~/.hermes/.env` it starts the default instance only. The
   ttrpg instance is on-demand (plugin spawn) or needs its own service.
 - "Purge default store" ≠ "stop re-entering": D&D talk in a default-profile

@@ -18,7 +18,7 @@ them automatically ("add a text to me each day with the same info"), or when any
 automation must send a message from a background job.
 
 Example delivery pattern: daily digests go to **iMessage** (easy to read as
-texts); a secondary channel such as Discord (`~/.hermes/scripts/notify.sh`) is
+texts); a secondary channel such as Discord (`~/.hermes/scripts/notify/notify.sh`) is
 the failure alarm, not the primary channel.
 
 ## Procedure
@@ -56,7 +56,7 @@ the failure alarm, not the primary channel.
    `~/Library/Messages/chat.db` read-only and confirm the message row exists
    with the expected text before claiming the feature works.
 6. **Fail loudly.** On any send failure the script sources
-   `~/.hermes/scripts/notify.sh` (or your configured alerting script) and pushes
+   `~/.hermes/scripts/notify/notify.sh` (or your configured alerting script) and pushes
    an alert naming the failure; it never exits 0 on a failed send.
 7. **Schedule with launchd, only after a verified send.** Write
    `~/Library/LaunchAgents/<label>.plist` with `StartCalendarInterval`, lint it

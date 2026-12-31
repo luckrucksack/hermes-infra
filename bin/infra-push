@@ -31,7 +31,7 @@ for _ in $(seq 1 30); do
 done
 
 out=$(ssh -i "$SSH_KEY" -o ConnectTimeout=8 -o BatchMode=yes "$PEER" \
-      '~/.hermes/scripts/sync-defining.sh --pull' 2>&1)
+      '~/.hermes/scripts/sync/sync-defining.sh --pull' 2>&1)
 rc=$?
 printf '%s infra-push: pushed %s, peer rc=%s\n%s\n' "$(date -u +%FT%TZ)" "${head:0:12}" "$rc" "$out" | tee -a "$LOG"
 exit $rc

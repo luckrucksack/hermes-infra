@@ -76,9 +76,7 @@ profiles:
       - label: com.hermes.doctrine-links
       - label: com.hermes.doctrine-gate
       - label: com.hermes.daily-digest
-      - label: com.hermes.memory-dream
       - label: com.hermes.update-watch
-      - label: com.hermes.webui-watchpaths
       - label: com.hermes.stack-update
       - label: com.hermes.gh-ci-discover
       - label: com.hermes.gh-ci-handle

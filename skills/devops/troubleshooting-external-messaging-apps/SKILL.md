@@ -66,7 +66,7 @@ Confirm the API server is actually working:
 API_HOST=$(sed -n 's/^API_SERVER_HOST=//p' ~/.hermes/.env | tail -1)
 
 # Check it's running (any HTTP answer means alive)
-~/.hermes/scripts/port-up 8642 && echo "API server listening"
+~/.hermes/scripts/checks/port-up 8642 && echo "API server listening"
 curl -s --max-time 5 "http://$API_HOST:8642/health"
 
 # Test with the API key the app is using
@@ -83,7 +83,7 @@ lsof -nP -iTCP:8642 -sTCP:LISTEN
 `API_SERVER_HOST`, the Tailscale address on this machine, and answers NOTHING on
 127.0.0.1: `curl localhost:8642/health` fails against a perfectly healthy server, so a
 diagnosis that starts there reports "the API server is down" for a machine that is fine.
-`scripts/port-up` asks every address a service may bind, so use it (or `lsof`, which
+`scripts/checks/port-up` asks every address a service may bind, so use it (or `lsof`, which
 shows the real bind) rather than assuming localhost.
 
 If the API server works locally but the remote device can't reach it → **network connectivity issue.**
@@ -259,7 +259,7 @@ Only when the link is UP on both ends and boards still fail do you reach
 for the app's own Diagnostics trace (the freeze section above).
 
 **The Mac end is now watched**, so this failure announces itself instead of
-waiting to be noticed. `scripts/peer-health.sh` (the 900 s
+waiting to be noticed. `scripts/checks/peer-health.sh` (the 900 s
 `com.hermes.peer-health` job, same tick as the disk guard) checks the local
 tailnet address, the API bind and the gateway PID, runs `tailscale up` when the
 address is gone, and speaks once per episode and once on recovery. A run that

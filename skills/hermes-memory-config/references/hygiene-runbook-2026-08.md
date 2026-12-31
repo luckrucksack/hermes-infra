@@ -83,7 +83,7 @@ secret strings remain in results. Also check `l0_conversations` count of
   (5 orphans existed on 2026-08-03; verify with the probe after deleting.)
 - **Coverage probe:** `memory-store-tool.ts coverage` prints
   `L1: records/vectors/orphans` and `L0: conversations/vectors` (run via
-  `~/.memory-tencentdb/node_modules/.bin/tsx ~/.hermes/scripts/memory-store-tool.ts <cmd>`).
+  `~/.memory-tencentdb/node_modules/.bin/tsx ~/.hermes/scripts/memory/memory-store-tool.ts <cmd>`).
 
 ## 8. Junk sweeps (purge-junk) + jsonl archives
 
@@ -142,7 +142,7 @@ the user wants them gone (they only surface via explicit conversation_search):
 
 ## 11. memory-store-tool commands
 
-`~/.hermes/scripts/memory-store-tool.ts` is the unified CLI:
+`~/.hermes/scripts/memory/memory-store-tool.ts` is the unified CLI:
 
 - `coverage` L1/L0 vector counts + orphans + FTS sync.
 - `verify` dims, distinctness, embedding_meta.
@@ -153,5 +153,5 @@ the user wants them gone (they only surface via explicit conversation_search):
 
 Targets the default store unless `MEMORY_STORE_DB=<path>/vectors.db` is set, use
 that to work on any profile's store. Run:
-`~/.memory-tencentdb/node_modules/.bin/tsx ~/.hermes/scripts/memory-store-tool.ts <cmd>`
+`~/.memory-tencentdb/node_modules/.bin/tsx ~/.hermes/scripts/memory/memory-store-tool.ts <cmd>`
 (needs `OPENROUTER_API_KEY` in env for reindex/semantic-test).

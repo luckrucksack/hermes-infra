@@ -7,7 +7,7 @@ license: MIT
 metadata:
   hermes:
     tags: [code, quality, review, bans, checks, doctrine]
-    related_skills: [github-code-review, requesting-code-review, simplify-code, instruction-hygiene]
+    related_skills: [github, requesting-code-review, simplify-code, instruction-hygiene]
 ---
 
 # Code doctrine
@@ -176,7 +176,7 @@ reason, exit 2 when it cannot look), and it asserts the arch-watch plist watches
 for a class a gate already refuses costs twice: attention on findings already printed, and a second
 source of truth that drifts from the gate. Inside our own repos `code-guard` prints those classes at
 commit time; the reviewer's attention belongs on what the gate cannot see, a claim that does not
-match the code, a test that asserts nothing, a fix that repairs the symptom. `github-code-review`
+match the code, a test that asserts nothing, a fix that repairs the symptom. `github` (`references/code-review.md`)
 reviews arbitrary repos, including upstream forks where our hook is not installed, so its hunts stay.
 
 ## A check run in the wrong place is a false verdict

@@ -9,7 +9,7 @@ report an artifact's claims as current facts. Before acting on anything an
 artifact asserts, run the probe and diff:
 
 ```bash
-bash ~/.hermes/scripts/system-probe.sh   # writes + prints live state
+bash ~/.hermes/scripts/mac/system-probe.sh   # writes + prints live state
 ```
 
 The probe covers: launchd services, listening ports, disk (backups,
@@ -23,7 +23,7 @@ removed packages), docs pointing at nothing, stale claims. After ANY bulk
 delete / refactor / prune:
 
 ```bash
-python3 ~/.hermes/scripts/fragment-sweep.py   # imports, doc refs, cron scripts, env vars
+python3 ~/.hermes/scripts/checks/fragment-sweep.py   # imports, doc refs, cron scripts, env vars
 ```
 
 Fix everything it finds; re-run until `imports` / `cron_scripts` /

@@ -116,7 +116,7 @@ check: ~/.hermes/bin/doctrine-gate
 
 Any space-reclaimed claim reports `df` before and after; the difference is the number. `du` names what a directory accounts for; only `df` proves what removal returned, and APFS can differ by tens of gigabytes. Never write "freed" from `du`. Procedure: `update-storage-reclaim`.
 
-check: ~/.hermes/scripts/disk-guard.sh
+check: ~/.hermes/scripts/disk/disk-guard.sh
 
 ## Disappearing space is a leak
 
@@ -194,5 +194,5 @@ A send with no exception is not evidence of arrival. Anything leaving this machi
 check: ~/.hermes/bin/push-delivery-check
 
 <!-- ARCH-POINTER:START -->
-Fleet facts: `~/.hermes/ARCHITECTURE.md` (generated 2026-12-31 05:54 PST). Read it for services, ports, bots, models, cron, plugins.
+Fleet facts: `~/.hermes/ARCHITECTURE.md` (generated 2026-12-31 06:30 PST). Read it for services, ports, bots, models, cron, plugins.
 <!-- ARCH-POINTER:END -->

@@ -19,7 +19,7 @@ request before trusting the config.
 - **Never gate a leg on `hermes fallback check --live` it sends one minimal request and is blind
   to per-request token caps.** Measured 2026-12-14: it reported the Groq leg `ready` at 952 ms while
   that same leg 413s on every real turn. Gate with a full-size probe instead
-  (`~/.hermes/scripts/test-leg3-30k.sh` sends a 30k-token turn with a system prompt and two tool
+  (`~/.hermes/scripts/checks/test-leg3-30k.sh` sends a 30k-token turn with a system prompt and two tool
   schemas and prints a verdict line). A leg that fails the probe must not be wired: wiring it only
   moves the failure deeper. Same lesson in general form, a health check that tests less than the
   real workload is a false green, not a weaker green.
@@ -48,7 +48,7 @@ request before trusting the config.
   and not only the config: the live agent for an already-loaded session keeps its in-memory model until the
   next gateway start or a per-chat model pick, so state.db alone does not reach it.
   `session_model_usage` is the billing ledger, read it to prove a turn's model and provider, never rewrite it.
-  Run `~/.hermes/scripts/check-model-retired.sh <fragment>` instead of grepping configs: it walks the nine
+  Run `~/.hermes/scripts/models/check-model-retired.sh <fragment>` instead of grepping configs: it walks the nine
   configs, fleet.yaml, scripts, sessions.model and model_config, webui model caches and the live router
   chain, fails on any LIVE hit, and prints the ledger and backups as HISTORY it never fails on. Its first
   real run found 26 sessions still pinned to a model banned weeks earlier, stale ids survive in session

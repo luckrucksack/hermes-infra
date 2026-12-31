@@ -47,7 +47,7 @@ RECOVERY_STATUS = os.path.join(HH, "bin", "recovery-status")
 LOG = os.path.join(HH, "logs", "reliability-page.log")
 
 PAGE_STORE = os.path.join(HH, "plugins", "conduit_push", "page_store.py")
-GUARD = os.path.join(HH, "scripts", "disk-guard.sh")
+GUARD = os.path.join(HH, "scripts", "disk", "disk-guard.sh")
 GUARD_STATE = os.path.join(HH, "state", "disk-guard.state")
 WORKSTREAMS_DB = os.path.join(HH, "conduit", "workstreams.db")
 LINK_STATUS = os.path.join(HH, "conduit-link-status.json")
@@ -414,7 +414,7 @@ def check_phone() -> dict:
 # --------------------------------------------------------------------------
 
 DISK_CMD = ("df -k /System/Volumes/Data\n"
-            "grep -E '^(VOLUME|THRESHOLD_GB|PANIC_GB|TARGET_GB)=' ~/.hermes/scripts/disk-guard.sh")
+            "grep -E '^(VOLUME|THRESHOLD_GB|PANIC_GB|TARGET_GB)=' ~/.hermes/scripts/disk/disk-guard.sh")
 
 
 def guard_constant(name: str, default: float) -> float:
@@ -788,7 +788,7 @@ def check_spend() -> dict:
         alert_key = (f"floor={floor}|park={park}|fired={guard.get('spend_fired_floor')}"
                      f"|parkfired={guard.get('spend_fired_park')}")
     detail += alert_note
-    detail += " Reproduce the alert half with ~/.hermes/scripts/disk-guard.sh --spend-check."
+    detail += " Reproduce the alert half with ~/.hermes/scripts/disk/disk-guard.sh --spend-check."
 
     runway_txt = (f"about {runway:.1f} days at the current rate" if runway
                   else "with no burn rate to project from")

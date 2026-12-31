@@ -2,7 +2,7 @@
 
 An update never touches the paths it does not change, so an uncommitted edit surviving a pull proves
 nothing, it proves git had no reason to look there. The protection is a patch series in
-`~/.hermes/patches/` plus `scripts/apply-local-patches.sh`, and the series is only trustworthy when it
+`~/.hermes/patches/` plus `scripts/update/apply-local-patches.sh`, and the series is only trustworthy when it
 has been applied to a *clean* checkout of the exact commit and the tests run there.
 
 ## Membership is the diff header, application is the marker

@@ -112,7 +112,7 @@ and below ~2 GiB it starts consuming its own artifacts to finish. Target
 
 ## `disk-guard` is the backstop, not the plan
 
-`~/.hermes/scripts/disk-guard.sh` measures free space, purges what it can, and
+`~/.hermes/scripts/disk/disk-guard.sh` measures free space, purges what it can, and
 logs to `~/.hermes/logs/disk-guard.log`. Read the log to learn what the floor
 looked like, then fix the producer rather than relying on the guard.
 

@@ -111,7 +111,7 @@ be executable). It is how a proposal is proven landable before the coordinator l
 ```
 python3 - <<'EOF'
 import importlib.machinery, importlib.util
-l = importlib.machinery.SourceFileLoader("ga", "/Users/chriscoon/.hermes/scripts/gen-architecture.py")
+l = importlib.machinery.SourceFileLoader("ga", "/Users/chriscoon/.hermes/scripts/arch/gen-architecture.py")
 m = importlib.util.module_from_spec(importlib.util.spec_from_loader("ga", l)); l.exec_module(m)
 print("\n".join(m.doctrine_problems(open("/path/to/candidate.md").read())) or "ok")
 EOF

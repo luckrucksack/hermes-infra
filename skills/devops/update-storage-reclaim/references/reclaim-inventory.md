@@ -39,7 +39,7 @@ expectations, never as a substitute for measuring.
      because `hermes update` resets `pyproject.toml`. (b) hermes-agent's parallel
      runner already puts its own per-run roots on disk at
      `/var/tmp/hermes-pytest-<uid>` and sweeps them at 24 h idle. (c)
-     `~/.hermes/scripts/disk-guard.sh` sweeps an allowlist of known producers
+     `~/.hermes/scripts/disk/disk-guard.sh` sweeps an allowlist of known producers
      at 24 h idle on every tick: the children of `$TMPDIR/pytest-of-<user>`,
      `hermes_kernel_*`, `hermes-completion-*`, `hermes-snap-*.sh`,
      `playwright_firefoxdev_profile-*` and `hermes-webui-test-server-*.log`.

@@ -8,7 +8,7 @@ procedural workflows, and macOS automation patterns — no personal case data.
 - `skills/disability-claims/` — SSDI/SSI rules, deadline arithmetic, forms, evidence guidance,
   5 cited reference briefs, 53 public-domain eCFR/POMS/HALLEX source texts, and
   `scripts/refresh-sources.sh`
-- `skills/disability-case-strategy/` — adversarial case-theory, RFC, and hearing-prep workflow
+- `skills/disability-claims/references/case-strategy.md` — adversarial case-theory, RFC, and hearing-prep workflow (included in `disability-claims`)
 - `skills/productivity/scheduled-notifications/` — launchd + iMessage recurring notification guide
 - `skills/productivity/macos-calendar-automation/` — AppleScript Calendar.app automation pitfalls
 - `skills/devops/macos-activity-forensics/` — read-only CallHistoryDB/SQLite/log forensics
@@ -26,7 +26,6 @@ HERMES_SKILLS="${HERMES_HOME:-$HOME/.hermes}/skills"
 
 mkdir -p "$HERMES_SKILLS/productivity" "$HERMES_SKILLS/devops"
 ln -sfn "$REPO/skills/disability-claims"                      "$HERMES_SKILLS/disability-claims"
-ln -sfn "$REPO/skills/disability-case-strategy"               "$HERMES_SKILLS/disability-case-strategy"
 ln -sfn "$REPO/skills/productivity/scheduled-notifications"   "$HERMES_SKILLS/productivity/scheduled-notifications"
 ln -sfn "$REPO/skills/productivity/macos-calendar-automation" "$HERMES_SKILLS/productivity/macos-calendar-automation"
 ln -sfn "$REPO/skills/devops/macos-activity-forensics"        "$HERMES_SKILLS/devops/macos-activity-forensics"
@@ -40,7 +39,6 @@ HERMES_SKILLS="${HERMES_HOME:-$HOME/.hermes}/skills"
 
 mkdir -p "$HERMES_SKILLS/productivity" "$HERMES_SKILLS/devops"
 cp -R "$REPO/skills/disability-claims"                      "$HERMES_SKILLS/"
-cp -R "$REPO/skills/disability-case-strategy"               "$HERMES_SKILLS/"
 cp -R "$REPO/skills/productivity/scheduled-notifications"   "$HERMES_SKILLS/productivity/"
 cp -R "$REPO/skills/productivity/macos-calendar-automation" "$HERMES_SKILLS/productivity/"
 cp -R "$REPO/skills/devops/macos-activity-forensics"        "$HERMES_SKILLS/devops/"

@@ -112,7 +112,7 @@ The response cannot say why; the gateway's log can, so read it before touching c
 ```bash
 grep -E '\[hybrid-vec\] Embedding search failed|\[embed-failover\]' ~/.hermes/logs/tencentdb-gateway.error.log | tail -5
 grep -c 'Skipping vec write' ~/.hermes/logs/tencentdb-gateway.log   # writes that lost their vector
-~/.hermes/scripts/memory-store-tool.ts coverage                     # exact holes per layer
+~/.hermes/scripts/memory/memory-store-tool.ts coverage                     # exact holes per layer
 ```
 
 - `HTTP 429 ... embed_content_free_tier_requests, limit: 1000` is quota, not config:
@@ -120,7 +120,7 @@ grep -c 'Skipping vec write' ~/.hermes/logs/tencentdb-gateway.log   # writes tha
   1900/day, so recall falls back to keyword-only late in most days. Nothing in the
   config is wrong when that line appears, and `strategy` is derived from the result
   sets, so a 429 shows up only as `fts`.
-- The key-failover guard (`scripts/tencentdb-embed-failover.mjs`, loaded via
+- The key-failover guard (`scripts/models/tencentdb-embed-failover.mjs`, loaded via
   `NODE_OPTIONS=--import` from `start-tencentdb-gateway.sh`) retries on
   `GEMINI_API_KEY_2` and writes a pid marker into `~/.hermes/run/embed-failover/`; no
   marker for the live pid means the guard silently failed to load. `canary` probe b
@@ -139,7 +139,7 @@ grep -c 'Skipping vec write' ~/.hermes/logs/tencentdb-gateway.log   # writes tha
 The gateway has NO native LLM failover (single llm block; the "fallback" in
 config.ts is a data-directory migration, unrelated). Groq's 8k-TPM free tier
 413'd extraction payloads >8k tokens and was dropped from the chain on
-2026-11-06, so all extraction flows through **`~/.hermes/scripts/llm-router.py`**
+2026-11-06, so all extraction flows through **`~/.hermes/scripts/models/llm-router.py`**
 (launchd `com.hermes.llm-router`, port 8430; wrapper `start-llm-router.sh`
 sources `~/.hermes/.env`). The 4 env files' `*_LLM_BASE_URL` point at
 `http://127.0.0.1:8430/v1`; model/key there are inert (router overrides).
@@ -227,7 +227,7 @@ in the gateway (search ranks by distance/bm25, ignores metadata & priority),
 `needsReindex` is computed but never consumed (manual re-embed required),
 WAL-safe backups via `.backup`, and vec0-query gotchas.
 
-**Tool:** `~/.hermes/scripts/memory-store-tool.ts` `coverage`, `verify`, `delete-orphans`, `reindex`, `semantic-test <query>`, `purge-junk`; `MEMORY_STORE_DB=<path>/vectors.db` targets a profile store. Full command detail: `references/hygiene-runbook-2026-08.md`.
+**Tool:** `~/.hermes/scripts/memory/memory-store-tool.ts` `coverage`, `verify`, `delete-orphans`, `reindex`, `semantic-test <query>`, `purge-junk`; `MEMORY_STORE_DB=<path>/vectors.db` targets a profile store. Full command detail: `references/hygiene-runbook-2026-08.md`.
 
 ## Content-Level Edits (v2 Admin API)
 

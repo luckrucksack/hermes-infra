@@ -114,7 +114,7 @@ check: ~/.hermes/bin/doctrine-gate
 
 Any space-reclaimed claim reports `df` before and after; the difference is the number. `du` names what a directory accounts for; only `df` proves what removal returned, and APFS can differ by tens of gigabytes. Never write "freed" from `du`. Procedure: `update-storage-reclaim`.
 
-check: ~/.hermes/scripts/disk-guard.sh
+check: ~/.hermes/scripts/disk/disk-guard.sh
 
 ## Disappearing space is a leak
 

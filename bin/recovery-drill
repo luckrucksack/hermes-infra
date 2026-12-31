@@ -96,7 +96,7 @@ rm -f /tmp/drill-model.txt
 
 # 4b. the LLM router: a real long-running service, from the restored script and
 #     the restored environment, on a spare port so nothing live is touched.
-ROUTER="$RESTORED_HERMES/scripts/llm-router.py"
+ROUTER="$RESTORED_HERMES/scripts/models/llm-router.py"
 if [ -f "$ROUTER" ]; then
   set -a
   # shellcheck disable=SC1090

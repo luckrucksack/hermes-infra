@@ -95,7 +95,7 @@ naming `~/.hermes/ARCHITECTURE.md` and `~/.hermes/doctrine.md` as the first read
 refresh.
 
 Conversations are readable too. agy cannot see a live chat, so
-`~/.hermes/scripts/agy-context-sync.py` exports the ten most recent sessions into
+`~/.hermes/scripts/sync/agy-context-sync.py` exports the ten most recent sessions into
 `~/.hermes/exports/conversations/` as markdown through `hermes sessions export`,
 which redacts by default (measured on a 651-message session: 25 `[REDACTED]`
 markers, zero surviving keys). The newest session is re-exported every run because
