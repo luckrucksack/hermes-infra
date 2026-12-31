@@ -282,13 +282,13 @@ Both machines run the **same OS-portable scripts** (macOS `Hermes` and Linux `He
 
 | Machine | Component | Schedule / trigger | Script | Log / report | Thresholds (GiB free) |
 |---|---|---|---|---|---|
-| Mac (`Hermes`) | Guard + leak slope | `com.hermes.disk-guard` launchd job, every 900 s (`RunAtLoad`) | `~/.hermes/scripts/disk-guard.sh` | `~/.hermes/logs/disk-guard.log`, `~/.hermes/state/disk-free-history.tsv` | light < 15, panic < 5, target 8, leak > 50 MB/h (6h+ span) |
-| Mac (`Hermes`) | Deeper sweep | Existing weekly `memory-dream` cron (`weekly-maintenance.sh`, Sunday 06:00) — **zero new launchd/cron jobs** | `~/.hermes/scripts/storage-sweep.sh` | `~/.hermes/reports/storage-sweep-latest.md`, `~/.hermes/logs/storage-sweep.log` | safe apply (gc when garbage > 0, `pnpm store prune`, stale build staging > 5d, stale test caches > 14d, logs > 64 MB) |
-| Hermina (`box`) | Guard + leak slope | `hermes-disk-guard.timer` (`systemd --user`), every 15 min (`OnBootSec=2min`, `Persistent=true`) | `~/.hermes/scripts/disk-guard.sh` | `~/.hermes/logs/disk-guard.log`, `~/.hermes/state/disk-free-history.tsv` | light < 50, panic < 20, target 35, leak > 100 MB/h (6h+ span) |
-| Hermina (`box`) | Deeper sweep | `hermes-storage-sweep.timer` (`systemd --user`), Sunday 06:00 (`Persistent=true`) | `~/.hermes/scripts/storage-sweep.sh` | `~/.hermes/reports/storage-sweep-latest.md`, `~/.hermes/logs/storage-sweep.log` | same safe apply; also reports `/var/cache/apt` and systemd journal (sudo required) |
+| Mac (`Hermes`) | Guard + leak slope | `com.hermes.disk-guard` launchd job, `RunAtLoad` only (no `StartInterval`); `on_session_start` shell hook `~/.hermes/agent-hooks/disk-guard-trigger.sh` wakes it when a session opens (debounced 300 s, detached) | `~/.hermes/scripts/disk-guard.sh` | `~/.hermes/logs/disk-guard.log`, `~/.hermes/state/disk-free-history.tsv` | light < 15, panic < 5, target 8, leak > 50 MB/h (6h+ span) |
+| Mac (`Hermes`) | Deeper sweep | Rides the guard wake-up when `~/.hermes/state/storage-sweep.last` is 7 days old (`sweep_if_due`), plus the existing weekly `memory-dream` cron (`weekly-maintenance.sh`, Sunday 06:00) | `~/.hermes/scripts/storage-sweep.sh` | `~/.hermes/reports/storage-sweep-latest.md`, `~/.hermes/logs/storage-sweep.log` | safe apply (gc when garbage > 0, `pnpm store prune`, stale build staging > 5d, stale test caches > 14d, logs > 64 MB) |
+| Hermina (`box`) | Guard + leak slope | `hermes-disk-guard.service` (`systemd --user`, oneshot, `WantedBy=default.target` = boot run) plus the same `on_session_start` hook (path `/home/chriscoon/.hermes/agent-hooks/disk-guard-trigger.sh`) | `~/.hermes/scripts/disk-guard.sh` | `~/.hermes/logs/disk-guard.log`, `~/.hermes/state/disk-free-history.tsv` | light < 50, panic < 20, target 35, leak > 100 MB/h (6h+ span) |
+| Hermina (`box`) | Deeper sweep | Rides the guard wake-up when the 7-day `storage-sweep.last` stamp is due (`sweep_if_due`); the `hermes-storage-sweep.timer` was removed 2026-12-31 | `~/.hermes/scripts/storage-sweep.sh` | `~/.hermes/reports/storage-sweep-latest.md`, `~/.hermes/logs/storage-sweep.log` | same safe apply; also reports `/var/cache/apt` and systemd journal (sudo required) |
 | Both | Cross-machine leak check | On demand (and local snapshot refreshed after each `storage-sweep.sh` run) | `~/.hermes/bin/leak-scan --both` | stdout / `~/.hermes/state/leak-scan.tsv` | slope, growth diff, unbounded files, inode-deduped deleted-open files, long-lived procs |
 
-Why Hermina added two user timers: before 2026-12-30 Hermina had zero disk-guard or sweep timers (`launchpadlib-cache-clean.timer` was the only `systemd --user` timer), and its copies of `disk-guard.sh` and `leak-scan` were macOS-only scripts that failed on Linux.
+No timer on either machine since 2026-12-31: the 15-minute launchd `StartInterval` and the Hermina `hermes-disk-guard.timer` + `hermes-storage-sweep.timer` were removed. The guard wakes on a session start (shell hook) and at boot/login; the weekly sweep rides the same wake-up. The only user timer left on Hermina is `launchpadlib-cache-clean.timer` (apt, not ours). Doctrine: "A clock is the last resort".
 
 ### How to read the outputs
 
@@ -305,8 +305,8 @@ Why Hermina added two user timers: before 2026-12-30 Hermina had zero disk-guard
 - Dry run: `~/.hermes/scripts/disk-guard.sh --dry-run` or `~/.hermes/scripts/storage-sweep.sh --dry-run`
 - Real run on Mac: `~/.hermes/scripts/storage-sweep.sh`
 - Real run on Hermina: `systemctl --user start hermes-disk-guard.service` / `systemctl --user start hermes-storage-sweep.service`
-- Stop on Mac: `launchctl bootout gui/$(id -u)/com.hermes.disk-guard` (and remove the `storage-sweep.sh` call from `~/.hermes/scripts/weekly-maintenance.sh` to pause the weekly sweep).
-- Stop on Hermina: `systemctl --user disable --now hermes-disk-guard.timer hermes-storage-sweep.timer`
+- Stop on Mac: `launchctl bootout gui/$(id -u)/com.hermes.disk-guard` and remove the `hooks.on_session_start` entry in `~/.hermes/config.yaml` (the sweep also rides `weekly-maintenance.sh`).
+- Stop on Hermina: `systemctl --user disable --now hermes-disk-guard.service` and remove the `hooks.on_session_start` entry in `~/.hermes/config.yaml`.
 
 ### Reclaim protection list (enforced in code)
 
@@ -371,7 +371,7 @@ from the end of the previous tick, and when the next tick sees a fall of `DISK_G
 200 MB touched in the last 20 minutes, naming the top five by size under a `GROWTH` line.
 
 The walk is gated on a real fall for a measured reason: a full `$HOME` walk costs about 30 s,
-which is far too slow to run every 900 s and entirely fine once an episode.
+which is far too slow to run on every guard wake-up and entirely fine once an episode.
 
 ### A rung that never fires is pointed at the wrong path
 
