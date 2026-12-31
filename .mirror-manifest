@@ -243,6 +243,7 @@ scripts/port-up
 scripts/post-update-land.sh
 scripts/praise-hook-install.py
 scripts/prune-state-db.py
+scripts/reclaim-state-db-linux.sh
 scripts/reclaim-state-db.sh
 scripts/recovery-backup-daily.sh
 scripts/reembed-backfill.sh
