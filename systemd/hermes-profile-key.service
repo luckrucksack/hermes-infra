@@ -6,6 +6,7 @@ Documentation=file://%h/.hermes/bin/profile-key-sync
 Type=oneshot
 ExecStart=%h/.hermes/bin/profile-key-sync
 Environment="PATH=%h/.hermes/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
+TimeoutStartSec=200
 
 [Install]
 WantedBy=default.target

@@ -4,31 +4,45 @@
 # WHY: under multiplex, the API server authorizes /p/<profile>/ against that profile's
 # OWN API_SERVER_KEY (gateway/platforms/api_server.py::_expected_api_key reads the
 # profile's secret scope); a profile with no key answers 401. Profiles are islands and
-# `hermes profile create` does not copy credentials, so every new profile needs the key
-# again. The key lives once, in this host's default ~/.hermes/.env; this script copies it
-# into any profile .env that lacks a usable one and never touches a profile that already
-# has its own.
+# the create-time credential mirror strips channel keys on purpose
+# (hermes_cli/profile_channels.py strip_channel_env_file drops the api_server
+# platform's keys), so every new profile needs the key again. The key lives once, in
+# this host's default ~/.hermes/.env; this script copies it into any profile .env that
+# lacks a usable one and never touches a profile that already has its own.
+#
+# ORDERING: a fresh profile's .env is a comment-only stub until the create-time
+# credential mirror (hermes_cli/profile_provision.py mirror_launch_credentials) copies
+# the default .env over it. That mirror runs only while the stub holds no bindings
+# ("_env_over_stub"), so writing our key first would make the profile look
+# already-configured and the mirror would skip it (the profile then answers a dm with
+# "no model provider set"). So for a stub .env this script waits for provisioning:
+# config.yaml gains _default_plugins_installed just before the mirror step, and the
+# mirror then fills .env.
 #
 # TRIGGER: event-driven, no timer. On Hermina, hermes-profile-key.path watches
 # ~/.hermes/profiles (a create is published there by rename) and
-# ~/.hermes/profiles/*/.env (which also fires at unit start, sweeping anything missed
-# while the unit was down).
+# hermes-profile-key.service runs once at boot (WantedBy=default.target), sweeping
+# anything missed while the unit was down.
 set -u
 HERMES="${HERMES_HOME:-$HOME/.hermes}"
 SRC="$HERMES/.env"
 LOG="$HERMES/logs/profile-key-sync.log"
+SETTLE_MAX="${PROFILE_KEY_SYNC_SETTLE:-120}"
 mkdir -p "$(dirname "$LOG")"
+log() { echo "$(date -u +%FT%TZ) $*" >> "$LOG"; }
+
 KEY=$(grep -m1 '^API_SERVER_KEY=' "$SRC" 2>/dev/null | cut -d= -f2- | tr -d '[:space:]')
 if [ -z "$KEY" ]; then
-  echo "$(date -u +%FT%TZ) no API_SERVER_KEY in $SRC; nothing to copy" >> "$LOG"
+  log "no API_SERVER_KEY in $SRC; nothing to copy"
   exit 1
 fi
-for d in "$HERMES"/profiles/*/; do
-  [ -d "$d" ] || continue
-  name=$(basename "$d")
-  case "$name" in .*) continue ;; esac
-  env="$d.env"
-  if [ -f "$env" ] && grep -q '^API_SERVER_KEY=.\{16,\}' "$env"; then continue; fi
+
+has_key() { [ -f "$1" ] && grep -q '^API_SERVER_KEY=.\{16,\}' "$1"; }
+has_bindings() { [ -f "$1" ] && grep -qE '^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*=' "$1"; }
+provisioned() { [ -f "$1" ] && grep -q '^_default_plugins_installed:' "$1"; }
+
+add_key() {
+  local env="$1" name="$2"
   ( umask 077
     if [ -f "$env" ]; then
       printf '\nAPI_SERVER_KEY=%s\n' "$KEY" >> "$env"
@@ -36,6 +50,29 @@ for d in "$HERMES"/profiles/*/; do
       printf 'API_SERVER_KEY=%s\n' "$KEY" > "$env"
     fi )
   chmod 600 "$env"
-  echo "$(date -u +%FT%TZ) added API_SERVER_KEY to $name/.env" >> "$LOG"
+  log "added API_SERVER_KEY to $name/.env"
+}
+
+for d in "$HERMES"/profiles/*/; do
+  [ -d "$d" ] || continue
+  name=$(basename "$d")
+  case "$name" in .*) continue ;; esac
+  env="$d.env"
+  has_key "$env" && continue
+  if ! has_bindings "$env"; then
+    waited=0
+    while [ "$waited" -lt "$SETTLE_MAX" ]; do
+      has_bindings "$env" && break
+      if provisioned "$d/config.yaml"; then
+        w2=0
+        while [ "$w2" -lt 10 ] && ! has_bindings "$env"; do sleep 1; w2=$((w2 + 1)); done
+        break
+      fi
+      sleep 2
+      waited=$((waited + 2))
+    done
+  fi
+  has_key "$env" && continue
+  add_key "$env" "$name"
 done
 exit 0
