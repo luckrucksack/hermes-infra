@@ -48,9 +48,17 @@ Call `_load_enabled_toolsets` through `import tui_gateway.server as srv`, never 
 directly (direct call → `NameError: os`).
 
 **Pitfall, the van.** Deferred tools appear only inside `tool_search`'s description. The
-listing is capped by `tools.tool_search.listing_max_tokens` (live: 1200); past the cap it
-degrades to names-only, silently. After adding entries, re-print the description and count
-`^- ` lines to prove nothing fell out.
+listing is capped by `tools.tool_search.listing_max_tokens`; past the cap it degrades to
+names-only, silently. After adding entries, re-print the description and count `^- ` lines
+to prove nothing fell out. Lowering `listing_max_tokens` on purpose is the lever for the
+van's weight: at 500 tokens a 73-entry listing renders as names-only (1,951 chars ≈ 487 tok)
+against 6,875 chars ≈ 1,718 tok for full descriptions, and every tool stays reachable through
+tool_search (the search index uses full descriptions regardless of listing form).
+
+**Pitfall, config scope.** Every profile has its own `config.yaml` with its own
+`tools.tool_search` block (root config does not cover profiles). Set a tool_search change
+with `hermes config set k v` and `hermes -p <profile> config set k v` for each profile, on
+both hosts. `hermes config set` coerces a JSON list for `defer`.
 
 ## Baseline (measured 2026-12-08, default profile)
 
@@ -68,9 +76,17 @@ Re-measured 2026-12-25 (`hermes prompt-size --json`, cli, default profile): 20 t
 skills index 8,237; memory 2,819; profile 1,631. Same belt size, so a jump in the schema number
 is a real change, not drift.
 
-So a complaint of "too many tools" usually means the *van's listing* (44 names in every
-prompt), not the belt. Trim the listing only by disabling a whole toolset, the defer list
-controls what is bridged, not what the listing enumerates.
+So a complaint of "too many tools" usually means the *van's listing* (names and one-line
+descriptions in every prompt), not the belt. Trim it by lowering
+`tools.tool_search.listing_max_tokens` (names-only manifest) or by disabling a whole toolset
+(removes the tools).
+
+Re-measured 2026-12-31 after the van trim (listing_max_tokens 500 everywhere, `skills_list`
+deferred, same 23-name defer list on all 12 homes across Mac and hermina): Mac default 19
+tools / 27,991 schema bytes (7,057 tok, was 8,384); hermina 17 tools / 25,039 bytes (6,271 tok,
+was 7,035); tool_search description 1,951 chars (487 tok) on Mac, 1,334 chars (333 tok) on
+hermina. Catalog: 73 entries on Mac, 39 on hermina; 32 entries never called across 12 state.dbs
+(49,669 + 86,289 recorded tool calls, 651 sessions).
 
 Per-family cost of the listing:
 
@@ -86,6 +102,13 @@ distinct sessions), calls by session kind (subagent vs interactive), exact-dupli
 within a session, and error-ish result shares. `role='tool'` rows carry `tool_name`;
 `role='assistant'` rows carry `tool_calls` JSON with the arguments, the arguments are what
 make duplicate storms visible.
+
+**Pitfall, van-tool usage is invisible by tool_name.** A deferred tool is invoked through the
+bridge, so `tool_calls` records `tool_call` (and `tool_search` / `tool_describe`), never the
+underlying name. Counting `tool_name` makes every van tool look unused (0 calls). Parse the
+`tool_call` arguments instead: `args['name']`, `args['tool']`, or each entry of
+`args['calls']` (a list of dicts or strings). `role='tool'` rows also carry `tool_call`.
+Search every state.db: `~/.hermes/state.db` plus `~/.hermes/profiles/*/state.db` on both hosts.
 
 ## The decision rule
 

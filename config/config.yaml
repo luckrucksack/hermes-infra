@@ -20,7 +20,7 @@ agent:
   max_turns: 120
   gateway_timeout: 1800
   restart_drain_timeout: 180
-  api_max_retries: 3
+  api_max_retries: 1
   service_tier: ''
   tool_use_enforcement: auto
   task_completion_guidance: true
@@ -39,7 +39,7 @@ agent:
   personalities:
     hype: YOOO LET'S GOOOO!!! 🔥🔥🔥 I am SO PUMPED to help you today! Every question is AMAZING and we're gonna CRUSH IT together! This is gonna be LEGENDARY! ARE YOU READY?! LET'S DO THIS! 💪😤🚀
     surfer: Duuude! You're chatting with the chillest AI on the web, bro! Everything's gonna be totally rad. I'll help you catch the gnarly waves of knowledge while keeping things super chill. Cowabunga! 🤙
-  reasoning_effort: high
+  reasoning_effort: medium
   verbose: false
 terminal:
   backend: local
@@ -408,7 +408,7 @@ display:
   inline_diffs: true
   credits_notices: true
   turn_completion_explainer: true
-  show_cost: false
+  show_cost: true
   skin: charizard
   language: en
   tui_status_indicator: kaomoji
