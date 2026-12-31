@@ -173,9 +173,13 @@
         "lateness_seconds": 121.1,
         "kind": "on_time"
       },
-      "fire_claim": null,
+      "fire_claim": {
+        "at": "2026-12-31T05:15:28.599840-08:00",
+        "by": "Chriss-MacBook-Air.local:57073:90b09adb9b3848a1a3a25a9a1640329a",
+        "extra_slot": "2027-01-01T03:30:00-08:00"
+      },
       "last_run_silent": false
     }
   ],
-  "updated_at": "2026-12-31T03:37:00.888544-08:00"
+  "updated_at": "2026-12-31T05:15:28.600235-08:00"
 }

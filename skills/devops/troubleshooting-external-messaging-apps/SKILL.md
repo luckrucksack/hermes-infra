@@ -301,6 +301,23 @@ symlink to the main install; Conduit's Edit Bot > Turn On does both itself.
 `hermes -p <profile> conduit-push status` prints "not paired" (not an error)
 when the plugin is loaded and waiting.
 
+Conduit's own connection policy allows plain `http://` for Tailscale hosts
+(its sign-in web sheet is iOS Safari, which shows "This Connection Is Not
+Secure" for any `http://` page: tap Continue). When the user picks HTTP in
+Conduit's Tailscale form, port 80 has to answer too, so serve it:
+`sudo tailscale serve --bg --http=80 http://127.0.0.1:9120` (tailnet only).
+Then `http://<host>.<tailnet>.ts.net/` 302 -> `/login` 200, same as https.
+
+Conduit's Tailscale host field needs the full MagicDNS name
+(`<machine>.<tailnet>.ts.net`, no scheme, no port). Its
+`ConnectionURLPolicy.isTailscaleHost` matches only `*.ts.net` or a
+100.64.0.0/10 literal, so the short name (`hermina`) falls out of the
+Tailscale allowance and, with HTTP picked, raises `insecureTransport`:
+"Remote dashboards must use HTTPS; HTTP is allowed only for local networks
+(localhost, private LAN, and Tailscale)". With the `.ts.net` ending the app
+forces HTTPS itself and the scheme picker disappears (and an https URL for
+the short name would fail the cert name anyway).
+
 ## Anti-Patterns: What NOT To Do
 
 1. **DO NOT use iPhone Mirroring + cua-driver to debug an iPhone app's settings.** iPhone Mirroring is a pixel stream with no accessibility tree. Cua-driver can't click on elements inside it. This is a time sink that goes nowhere.

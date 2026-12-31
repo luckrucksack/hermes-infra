@@ -145,9 +145,28 @@ def write_page_record(record):
         print(f"could not write {PAGE_RECORD}: {exc}", file=sys.stderr)
 
 
+def last_warning():
+    """The most recent rc=3 downgrade from the backup log, or None.
+
+    recovery-backup now exits 0 when restic returns 3 but every source path
+    probes clean on its own (a temp file vanished mid-scan), so the cron no
+    longer reports it. That warning still has to be visible somewhere: here."""
+    log = os.path.join(HOME, ".hermes", "logs", "recovery-backup.log")
+    try:
+        with open(log, errors="replace") as fh:
+            lines = fh.readlines()[-400:]
+    except OSError:
+        return None
+    for line in reversed(lines):
+        if " WARN tier=" in line:
+            return line.strip()[-300:]
+    return None
+
+
 def main():
     snaps, err = restic_snapshots()
     record = {"repository": REPO, "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+    record["last_warning"] = last_warning()
 
     if snaps is None:
         record.update({"state": "unknown", "reason": err,

@@ -260,6 +260,18 @@ run_backup() {
   case "$rc" in
     0|3) bound_repo; mirror ;;
   esac
+  # restic 3 = snapshot saved, at least one source file could not be read. On a
+  # live machine that is a temp file vanishing mid-scan: restic 0.20 names no
+  # file, no unreadable file, socket or FIFO exists in the tree, and every path
+  # backs up clean on its own. Classify instead of guessing: re-probe each path
+  # alone (--dry-run). Any path that still returns 3 is a real unreadable file
+  # and stays a failure; all-clean means transient and the run succeeds with a
+  # WARN line, so the cron stops reporting a failure that is not one while a
+  # genuine permission problem still fails.
+  if [ "$rc" -eq 3 ] && transient_rc3 "$tier"; then
+    log "WARN tier=$tier rc=3 downgraded to a warning: snapshot saved; every source path probes clean on its own"
+    return 0
+  fi
   return "$rc"
 }
 
@@ -302,6 +314,34 @@ state_tier() {
   bound_repo
   mirror
   return "$fail"
+}
+
+# Probe each source path of a tier on its own. Returns 0 when every path backs
+# up clean (so a tier-level rc=3 was a transient read failure) and 1 when a path
+# still fails, naming it in the log so the real cause is one grep away.
+transient_rc3() {
+  local tier="$1" p rc
+  local -a paths
+  case "$tier" in
+    config)   paths=("${CONFIG_PATHS[@]}") ;;
+    core)     paths=("${CORE_PATHS[@]}") ;;
+    critical) paths=("${CRITICAL_PATHS[@]}") ;;
+    *) return 1 ;;
+  esac
+  for p in "${paths[@]}"; do
+    [ -e "$p" ] || continue
+    set +e
+    restic -r "$LOCAL_REPO" backup --dry-run --quiet \
+      --exclude-file "$EXCLUDES" --one-file-system --pack-size "$PACK_SIZE" \
+      "$p" >/dev/null 2>&1
+    rc=$?
+    set -e
+    if [ "$rc" -eq 3 ]; then
+      log "UNREADABLE tier=$tier path=$p (still rc=3 alone)"
+      return 1
+    fi
+  done
+  return 0
 }
 
 case "${1:-}" in
