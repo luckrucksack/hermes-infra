@@ -1,6 +1,6 @@
 ---
 name: praise-ledger
-description: Use when Chris praises a behaviour or when work deserves reward.
+description: "Use when Chris praises a behaviour or work deserves reward."
 ---
 
 # Praise ledger

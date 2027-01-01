@@ -1,6 +1,6 @@
 ---
 name: tiktok-transcript
-description: "Use when a TikTok video link arrives and the words are wanted: a complete timestamped transcript, saved to disk."
+description: "Use when a TikTok video link arrives: full transcript."
 version: 1.0.0
 author: Chris Coon
 license: MIT

@@ -276,6 +276,36 @@ is a test, not a sentence: assert the reconciled total, not just each half.
   reviewer told to disprove it before committing to it (addyosmani `doubt-driven-development`).
   Skip that for mechanical edits and clear instructions.
 
+## A tool an agent calls: the contract
+
+A CLI an agent calls is an API, not a script. The measured state of this fleet (110
+tools, 2027-01-01 scorecard at `~/.hermes/cache/scratch/tool-scorecard.tsv`): 103
+had a header docstring, 63 exit codes, 39 `--json`, 24 a usage block, 21 a
+dry-run/apply split, 10 a test caller, and 0 interactive prompts. The contract,
+each line something a scorecard column checks:
+
+- **The header docstring is the interface.** One line what it is; the usage
+  examples an agent copies; every exit code and what it means; side effects and
+  what it never touches. No argparse is fine; a missing contract is not.
+- **Exit codes are the primary output.** 0 done, 2 cannot check (the probe could
+  not look), non-zero for a real failure. An error is never exit 0 with a
+  sentence on stdout.
+- **stdout is data, stderr is diagnostics** (`>&2` or `sys.stderr`). A tool whose
+  output another tool parses emits `--json`; that JSON shape is the contract.
+- **Bound the output.** `--limit`/`--offset`, or a head you name, plus the path
+  to the full text. Never an unbounded dump into the context.
+- **Destructive verbs split dry-run from `--apply`** and print what they would
+  do by default; only a flag acts.
+- **Never prompt.** A non-TTY run never blocks on `input()` or `read -p`; take a
+  flag instead.
+- **Errors name the fix**: the argument, the valid values, the command to retry.
+- **One tool per intent.** Before adding one, check an existing tool does not
+  already cover the task (2027-01-01: no pair of the 105 exceeds 0.08 line-shingle
+  overlap; the real duplicates were symlinks and already merged). A new tool
+  either replaces one or says why it adds surface.
+- **A gate has a prover** under `scripts/tests/` that shows it fires and stays
+  quiet when it should; the scorecard column is a filename mention there.
+
 ## Tooling
 
 - `~/.hermes/bin/code-guard --staged --severity blocking` the pre-commit gate. Only the positional

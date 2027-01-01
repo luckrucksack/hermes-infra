@@ -1,6 +1,6 @@
 ---
 name: inline-replies
-description: "Use when he comments on part of what he reads, or you hand him something to read."
+description: "Use when he comments on part of what he reads or writes."
 version: 1.0.0
 author: Hermes Agent
 license: MIT

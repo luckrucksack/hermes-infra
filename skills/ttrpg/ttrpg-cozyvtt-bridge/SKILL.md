@@ -1,6 +1,6 @@
 ---
 name: ttrpg-cozyvtt-bridge
-description: "Use for CozyVTT MCP calls: characters, maps, tokens, dice, combat, journals."
+description: "Use for CozyVTT MCP calls: characters, maps, dice, combat."
 version: 0.1.0
 author: Hermes Agent
 license: MIT

@@ -1,6 +1,6 @@
 ---
 name: nano-coding
-description: Always-on lean engineering mode for everyday coding, greenfield repositories, feature edits, and refactoring. Writes flat-architected, compact, bug-free code on the first pass and stops once verified.
+description: "Always-on lean engineering mode for everyday coding."
 ---
 
 # Nano Coding

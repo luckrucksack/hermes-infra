@@ -1,6 +1,6 @@
 ---
 name: codegraph-discovery
-description: Use when answering discovery questions in an indexed repo; prefer codegraph_explore.
+description: "Use for repo discovery: prefer codegraph_explore over grep."
 ---
 
 # Prefer the CodeGraph tool for discovery (trial rule)
