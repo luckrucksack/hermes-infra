@@ -99,6 +99,8 @@ if [ "$PUBLISH" = 1 ]; then
   # Union-sync the praise ledger with the peer first, so entries recorded on hermina
   # reach the Mac (hermina cannot push; the Mac is the only publisher).
   [ -x "$HOME/.hermes/bin/praise" ] && "$HOME/.hermes/bin/praise" sync >/dev/null 2>&1
+  # The retro lesson ledger rides the same publish path, union by line, both ways.
+  [ -x "$HOME/.hermes/bin/retro-sync" ] && "$HOME/.hermes/bin/retro-sync" >/dev/null 2>&1
   python3 "$REPO/mirror-to-infra.py" >/dev/null 2>&1 && echo "mirrored home -> repo"
   if ! git diff --quiet || ! git diff --cached --quiet; then
     git add -A

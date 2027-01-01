@@ -29,6 +29,8 @@ Origin: Matt Pocock's `/retro` skill (github.com/mattpocock/skills, MIT), studie
 
 ### 1 · Gather evidence (the agent does everything here)
 
+Before the work starts, smoke-test every tool and log the loop names: an empty complaints log exits 0, a repeated key exits 1, an unreadable log exits 2. A skill that names a missing tool is a gap in the loop, not a blocker: build it to the contract the skills state, test that contract, and land it on every machine the loop runs on.
+
 Work from primary records, never from memory of the session: session history (`session_search`), workstream reports (`work_read`), hook outputs, `hermes logs errors`, pruned tool results under `~/.hermes/cache/pruned/`. For each candidate finding, capture the exact event: what was tried, what failed or repeated, what it cost (attempts, minutes, tokens), and where in the record it lives (session id plus the quote). A finding with no session event is not a finding.
 
 ### 2 · Propose
@@ -81,6 +83,8 @@ Land accepted changes the way the fleet already lands things: dry-run when a scr
 
 Not-landed proposals get `rejected` with the reason, the reason matters, it stops re-proposing. Full retro reports: `~/.hermes/retros/YYYYMMDD-<slug>.md` numbered proposals, decisions, evidence refs.
 
+Prove it where it runs. On a two-machine fleet `sync-defining.sh --apply` publishes skills and the repo in one command, but not `bin/` or `retros/`; copy those to the peer and run the new tool's check there before you report. A tool that exists on one machine only is a tool the other machine cannot use.
+
 ### 5 · Evaluate, then keep / revise / remove
 
 Every retro starts by checking the ledger for evaluations due. A landed change is evaluated when later sessions meet its criterion:
@@ -93,6 +97,10 @@ Every retro starts by checking the ledger for evaluations due. A landed change i
 - A model change is an evaluation trigger for everything in the ledger, the same as the fleet rule's re-test after upgrades: delete and re-test; if the problem does not come back, the change was dead weight.
 
 The loop is the point: propose → land → evaluate → remove. A retro that only adds things is not running this skill.
+
+## Pitfalls
+
+- **A ledger entry whose target is gone is not an open proposal: close it as rejected/superseded.** A proposal pointing at a file or rule that was retired should be closed with that reason the same sitting; left open it gets re-proposed or re-evaluated against a target that no longer exists, and the next retro burns evidence time re-reading it.
 
 ## Scope honesty
 

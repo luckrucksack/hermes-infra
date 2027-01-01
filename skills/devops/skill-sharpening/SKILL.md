@@ -129,6 +129,5 @@ the gate, and reachability says nothing was lost.
 - **A rule moved into a reference is still a rule.** If the reference file is a symlink into a
   project repo, the pointer resolves only while that link exists; recreate it if the link farm is
   ever rebuilt.
-- **`## When to Use` is not decoration.** The linter requires it because a loaded skill must open
-  with its trigger; when trigger prose already exists in the first paragraph, insert the heading
-  above it rather than writing a second copy that can drift from the first.
+- **`## When to Use` is not decoration.** The linter requires it because a loaded skill must open with its trigger; when trigger prose already exists in the first paragraph, insert the heading above it rather than writing a second copy that can drift from the first.
+- **A skill that names a tool or log that does not exist is fiction.** The next session hits the missing binary in the middle of the task and cannot tell a real gap from a broken skill; before publishing, run every command and open every file the skill names, build the missing piece to the contract the skill states, and smoke-test it before it ships.

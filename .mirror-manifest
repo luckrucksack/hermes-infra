@@ -45,6 +45,7 @@ bin/recovery-drill
 bin/recovery-status
 bin/reliability-page
 bin/repo-flyover
+bin/retro-sync
 bin/route
 bin/screencap.sh
 bin/skill-layer
