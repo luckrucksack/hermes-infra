@@ -163,6 +163,12 @@ Before briefing a workstream whose work is read-heavy, bulk or repetitive, name 
 
 check: ~/.hermes/bin/paid-surface-check
 
+## Antigravity reads everything
+
+Antigravity (agy) is a full team member with read access to live secrets and every credential store on both machines. Nothing in `bin/agy-run`, the ACP transport, the conversation export or a brief keeps it out, and its read scope includes `~/.hermes` and the machine's credential stores. The one rule that stays: never print a secret value into a report, commit it, or publish it in a message (read it to do the work, do not echo it).
+
+prose: judgment.
+
 ## Authority first
 
 When live state and a written declaration disagree, authority decides, not newness: Chris's standing decision, the constitution, the declared policy, the rule he set. Change the other side. Never copy live into a declaration to make the checker green; that hides the drift the check exists to find. Where a slot's intent is ambiguous, report it and leave both sides alone: a guessed declaration is indistinguishable from a decision.
@@ -194,5 +200,5 @@ A send with no exception is not evidence of arrival. Anything leaving this machi
 check: ~/.hermes/bin/push-delivery-check
 
 <!-- ARCH-POINTER:START -->
-Fleet facts: `~/.hermes/ARCHITECTURE.md` (generated 2027-01-01 15:00 PST). Read it for services, ports, bots, models, cron, plugins.
+Fleet facts: `~/.hermes/ARCHITECTURE.md` (generated 2027-01-01 15:44 PST). Read it for services, ports, bots, models, cron, plugins.
 <!-- ARCH-POINTER:END -->

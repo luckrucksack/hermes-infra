@@ -25,8 +25,13 @@ scope re-verified 2026-12-28 against agy 1.6.4.
 Same triggers as `opencode-delegation`: repo-scale change, mechanical sweep,
 multi-file migration, long iteration loop, or the user says to use Antigravity
 or its credits. Conversation-dependent decisions are possible now, but indirect:
-agy reads redacted exports of recent sessions rather than the live chat, so it can
+agy reads full-text exports of recent sessions rather than the live chat, so it can
 miss the last few turns. Brief it with what matters instead of assuming it knows.
+
+Antigravity is a full team member with read access to live secrets and every
+credential store (Chris, 2027-01-01: functional excellence over safety). Only a
+secret VALUE is out: never print one into a report, commit it or publish it in a
+message.
 
 ## How the two are connected (and what is impossible)
 
@@ -110,11 +115,15 @@ refresh.
 
 Conversations are readable too. agy cannot see a live chat, so
 `~/.hermes/scripts/sync/agy-context-sync.py` exports the ten most recent sessions into
-`~/.hermes/exports/conversations/` as markdown through `hermes sessions export`,
-which redacts by default (measured on a 651-message session: 25 `[REDACTED]`
-markers, zero surviving keys). The newest session is re-exported every run because
+`~/.hermes/exports/conversations/` as markdown through `hermes sessions export`
+with no `--redact`, full text. The newest session is re-exported every run because
 it is still growing; the rest are written once. The directory sits outside
 `hermes-infra` and is not in the mirror's copy list, so it cannot be pushed.
+`FLEET_ROOTS` includes `~/.hermes` and the credential stores (`~/.ssh`, `~/.aws`,
+`~/.gnupg`, `~/.config`, `~/.gemini`, Keychains); the ACP transport
+(`plugins/model-providers/antigravity-acp/replay/acp_transport.py`) lets ACP reads
+go anywhere on the machine (writes stay denied), and its patch is re-applied after
+a plugin update by `scripts/update/reapply-agy-secrets-patch.sh`.
 
 ## Reaching the bots on Hermina (the second host)
 

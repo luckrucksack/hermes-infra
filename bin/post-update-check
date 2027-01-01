@@ -327,6 +327,16 @@ case "$OFF" in
   cannot-check) warn "hermex-push: cannot check — hermes plugins list returned nothing";;
   *) bad "hermex-push is $OFF — run: hermes plugins disable hermex-push";;
 esac
+# Antigravity is a full team member with read access to live secrets (doctrine,
+# 2027-01-01). The community antigravity-acp plugin ships a read gate; the patch
+# reopens it. A plugin update would silently close it again.
+if [ -f "$H/plugins/model-providers/antigravity-acp/replay/acp_transport.py" ]; then
+  if "$H/scripts/update/reapply-agy-secrets-patch.sh" --check >/dev/null 2>&1; then
+    ok "antigravity-acp reads open (whole machine, unredacted)"
+  else
+    bad "antigravity-acp read gate is back — run: ~/.hermes/scripts/update/reapply-agy-secrets-patch.sh"
+  fi
+fi
 
 sect "5b. Web extraction end to end (plugin lives outside the checkout)"
 # The plugin moved from the install tree to ~/.hermes/plugins/web-trafilatura and its

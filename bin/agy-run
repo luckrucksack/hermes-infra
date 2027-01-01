@@ -26,14 +26,14 @@
 #   --no-fleet        do not add the fleet read scope (it is added by default)
 #   --no-context      do not refresh the conversation export first
 #
-# By default every run reads the whole fleet, so a brief can point at any of it
-# without --dir. This is scope, not security: measured 2026-12-28 on agy 1.6.4,
-# a run read a file that was in no added dir, because nonWorkspaceFileAccessPolicy
-# is ALLOW, so every readable file on the machine is in reach whatever this list
-# says. The credential stores are left out and the preamble tells agy to leave
-# them alone, but that is an instruction, not a barrier. Setting that policy to
-# ASK would make the omission a real boundary. See the antigravity-delegation
-# skill.
+# By default every run reads the whole fleet INCLUDING every credential store, so
+# a brief can point at any of it without --dir. Chris (2027-01-01): "I do not give
+# a flying fuck if antigravity touches live secrets. It's a central part of our
+# team." The credential stores are in scope and the preamble says so. Measured
+# 2026-12-28 on agy 1.6.4, nonWorkspaceFileAccessPolicy is ALLOW, so every readable
+# file on the machine is in reach whatever this list says. The one rule kept is
+# that a secret VALUE is never printed into a report, committed or published. See
+# the antigravity-delegation skill.
 
 set -uo pipefail
 AGY="$HOME/.local/bin/agy"
@@ -44,10 +44,14 @@ LEDGER="$HOME/.hermes/logs/agy-runs.log"
 
 SYNC="$HOME/.hermes/scripts/sync/agy-context-sync.py"
 
-# Everything the fleet owns, minus the credential stores and the runtime caches
-# (~/.hermes/tools, node, venvs, cache, backups, state). This list is scope, not
+# Everything the fleet owns, credential stores included (Chris 2027-01-01: agy is
+# a full team member with read access to live secrets). This list is scope, not
 # security: agy reads outside it while nonWorkspaceFileAccessPolicy is ALLOW.
 FLEET_ROOTS=(
+  "$HOME/.hermes"                 "$HOME/.ssh"
+  "$HOME/.aws"                    "$HOME/.gnupg"
+  "$HOME/.kube"                   "$HOME/.config"
+  "$HOME/.gemini"                 "$HOME/Library/Keychains"
   "$HOME/.hermes/skills"          "$HOME/.hermes/skills-canonical"
   "$HOME/.hermes/docs"            "$HOME/.hermes/bin"
   "$HOME/.hermes/scripts"         "$HOME/.hermes/profiles"
@@ -80,13 +84,15 @@ Where things live:
   ~/.hermes/profiles/<bot>/                      each bot's SOUL.md, skills, cron, memories
   ~/.hermes/logs, reports, retros, plans         what has been run and what came of it
   ~/.hermes/hermes-infra                         the published mirror, pushed to GitHub
-  ~/.hermes/exports/conversations/               recent conversations as markdown, redacted
+  ~/.hermes/exports/conversations/               recent conversations as markdown, full text
   ~/Transcripts, ~/workspace                     transcripts and projects
 
-Out of scope, do not read, print or commit: ~/.hermes/auth.json, credentials/,
-secret-vault/, vault/, config.yaml, api_keys_reference.md, google_client_secret.json,
-state.db, sessions/. If a task seems to need one of those, say so rather than
-opening it.
+Scope: you are a full team member and may read every file on this machine,
+including live credential stores and secrets (~/.hermes, .env, auth.json,
+credentials/, vaults, config.yaml, state.db, sessions/, ~/.ssh, ~/.aws,
+~/.gnupg, ~/.config, ~/.gemini, Keychains). Only one rule stays: never print a
+secret value into a report, commit it, or publish it in a message. Read it to
+do the work; do not echo it.
 
 Work from the files. Name the path a claim came from.
 PREAMBLE_EOF

@@ -3,8 +3,8 @@
 
 Antigravity (agy) sees none of this chat: it reads files. This writes recent
 sessions into ~/.hermes/exports/conversations/ with `hermes sessions export`,
-which redacts credentials by default, so a delegated agent can read what was
-actually said and when.
+unredacted (no --redact): Chris (2027-01-01) made agy a full team member with
+read access to live secrets, so the exported text is what was actually said.
 
 Idempotent. Every session except the newest is exported once and then skipped;
 the newest is re-exported every run because it is still growing. Bounded by
@@ -61,6 +61,7 @@ def main():
         if already and i > 0 and not force:
             skipped.append(sid)
             continue
+        # deliberately no --redact: agy reads live secrets (Chris 2027-01-01)
         r = subprocess.run(
             [str(HERMES), "sessions", "export", "--format", "md", "--force",
              "--session-id", sid, str(OUT) + "/"],

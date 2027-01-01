@@ -241,6 +241,7 @@ scripts/tests/test_gh_ci_events.py
 scripts/update/apply-local-patches.sh
 scripts/update/gateway-restart-deferred.sh
 scripts/update/post-update-land.sh
+scripts/update/reapply-agy-secrets-patch.sh
 scripts/update/update-watch.sh
 scripts/update/weekly-maintenance.sh
 skills/autonomous-ai-agents/hermes-profiles-and-models/SKILL.md

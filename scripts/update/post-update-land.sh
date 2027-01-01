@@ -125,7 +125,11 @@ case "$verdict" in
              exit 0 ;;
 esac
 
-# 2. The proven deferred path.
+# 2. The proven deferred path. Before the gateway reloads the plugin tree, make
+#    sure the antigravity-acp open-read patch is still in place (a plugin update
+#    would restore the read gate; a failure here is loud, never silent).
+"$H/scripts/update/reapply-agy-secrets-patch.sh" >>"$LOG" 2>&1 \
+    || notify "Hermes: agy secret-read patch missing" "reapply-agy-secrets-patch.sh failed; antigravity-acp reads may be gated again. See $LOG"
 "$H/scripts/update/gateway-restart-deferred.sh" >>"$LOG" 2>&1
 
 # 3. Wait for the new process to answer.
