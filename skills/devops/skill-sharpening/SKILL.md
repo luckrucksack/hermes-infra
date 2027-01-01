@@ -114,6 +114,15 @@ python3 -c "import re,pathlib; t=pathlib.Path('<skill>/SKILL.md').read_text(); p
 A split is not done when the body is short; it is done when the linter is clean, the body is under
 the gate, and reachability says nothing was lost.
 
+## Test the trigger, not just the linter
+
+Before closing a skill, read its description cold against three phrasings Chris would actually type
+and check it is the one that matches; a description that only matches its own title never fires.
+When the skill has a verifiable output, run one representative prompt with the skill and one
+without it and compare: if the answer is as good without it, the body is not earning its load.
+This is Anthropic's `skill-creator` loop (draft, test prompts, compare, rewrite); the linter and
+reachability checks cannot see whether the skill triggers or helps.
+
 ## Pitfalls
 
 - Don't hand-edit `.bundled_manifest`: it is the updater's integrity list, flat `name:md5`

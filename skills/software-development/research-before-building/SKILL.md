@@ -74,7 +74,11 @@ tool's own recommendations before proposing any custom workaround.
    missing? Can it be made better? Patch it before acting, never blindly
    follow a broken recipe. This is a hard rule: critique first, then act.
 1. Find the authoritative source: the tool's README, official docs, or
-   source code (especially config parsers and factory functions).
+   source code (especially config parsers and factory functions). Name the
+   exact versions the project uses from its lockfile or manifest
+   (package.json, pyproject.toml, go.mod, Cargo.toml) before fetching docs,
+   and cite the page the pattern came from: a snippet for the wrong major
+   version is worse than none (addyosmani `source-driven-development`).
 2. Read the config schema: look for `config.ts`, `config.py`,
    `settings.yaml`, or README sections labeled "Configuration" / "Embedding" /
    "Providers". Identify ALL supported values, not just the default.

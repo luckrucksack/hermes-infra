@@ -176,7 +176,7 @@ reason, exit 2 when it cannot look), and it asserts the arch-watch plist watches
 for a class a gate already refuses costs twice: attention on findings already printed, and a second
 source of truth that drifts from the gate. Inside our own repos `code-guard` prints those classes at
 commit time; the reviewer's attention belongs on what the gate cannot see, a claim that does not
-match the code, a test that asserts nothing, a fix that repairs the symptom. `github` (`references/code-review.md`)
+match the code, a test that asserts nothing, a fix that repairs the symptom. the `github` skill's code-review reference
 reviews arbitrary repos, including upstream forks where our hook is not installed, so its hunts stay.
 
 ## A check run in the wrong place is a false verdict
@@ -265,6 +265,16 @@ with compensating readers wants a single named accessor so the next reader canno
 where that accessor does not exist, the docstring names the readers that honour the invariant, so the
 next author has somewhere to look. And when the compensation lives in several readers, the invariant
 is a test, not a sentence: assert the reconciled total, not just each half.
+
+## Review precision, and when a decision earns a fresh pair of eyes
+
+- A finding needs a concrete affected principal, resource and outcome (the cloudflare
+  `security-audit` rule): "could be unsafe", or a missing control with no path to it, is a
+  suggestion, not a security concern. Classify false positives out before reporting.
+- When the thing under review is a decision rather than a diff (an irreversible step, a change
+  that crosses a module boundary, a claim the compiler cannot check), hand it to a fresh-context
+  reviewer told to disprove it before committing to it (addyosmani `doubt-driven-development`).
+  Skip that for mechanical edits and clear instructions.
 
 ## Tooling
 
