@@ -72,6 +72,6 @@ When `praise check` reports a shape twice:
 ## Related
 
 - `harness-retro`: the negative/evidence ledger and the retro loop.
-- `~/.hermes/bin/complaint-check`: a complaint made twice.
+- `~/.hermes/bin/complaint-check`: the negative twin: record a correction (`complaint-check add --key ... --quote ...`), and a key that repeats exits 1 as a harness-retro trigger.
 - `instruction-hygiene`: the rail budget; promotion must not add always-on prose
   without taking something out.

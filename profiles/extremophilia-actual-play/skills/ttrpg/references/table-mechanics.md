@@ -42,8 +42,10 @@ own critical rules stay in force.
   controlled conditions can mean automatic success. Mark a skill when a roll
   with it fails; at session's end each marked skill improves 1D4, once each.
   (Reference: `campaigns/<campaign>/research/delta-green-roll-boosts-and-advancement.md`.)
-- **Stop at every roll.** Play pauses the moment dice are needed; wait for
-  the player's number before continuing.
+- **The player rolls their own checks.** The GM never rolls the player's own
+  checks; the GM calls the check, names the skill and sheet value, and waits
+  for the player's number before continuing. GM dice are for NPCs, NPC
+  reactions and offscreen events only.
 - **GM rolls are real and open.** GM-side dice come from a true RNG and are
   shown to the player, with nothing hidden behind the screen.
 - **Roll grading (table convention, restated by the owner 2026-11-22).**

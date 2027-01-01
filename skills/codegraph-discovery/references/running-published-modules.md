@@ -33,8 +33,8 @@ recovery only.
 - Every roll is composed from the sheet, posted with its arithmetic visible,
   and open to the table unless a reason makes it secret. See **Dice** in the
   SKILL.md body. Never invent a target number when the actor has the skill.
-- The player rolls his own and reports the number; you roll yours through the
-  bridge and read the result back.
+- The player rolls his own and reports the number; you roll yours (NPCs, NPC
+  reactions, offscreen events) through the bridge and read the result back.
 - Handouts are pushed, not described. The module's Handouts journal holds the
   dashboard footage, the tape, notes, the sandstone chunk, the green box
   contents. When the fiction hands one over, put it in front of the player.

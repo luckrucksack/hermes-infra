@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""complaint-check — the negative twin of the praise ledger: record Chris's
+corrections and find the ones that repeat.
+
+The harness-retro and praise-ledger skills both name this tool and
+~/.hermes/retros/complaints.jsonl; it did not exist until 2027-01-01, so a
+complaint made twice had no automatic trigger. A key on its second line is
+harness-retro's cue: turn the repeat into a proposal, land it, evaluate it.
+
+Subcommands:
+  add   --key KEY [--quote TEXT] [--session ID]   append one complaint
+  check [--json]                                  exit 1 if any key seen 2+
+  list                                            every key with its count
+
+Exit codes for check: 0 none repeated, 1 a key repeated, 2 the log unreadable.
+HERMES_COMPLAINT_LOG overrides the path (tests).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+LOG = Path(os.environ.get("HERMES_COMPLAINT_LOG") or (Path.home() / ".hermes" / "retros" / "complaints.jsonl"))
+
+
+def norm(key: str) -> str:
+    s = " ".join((key or "").strip().lower().split())
+    return re.sub(r"[^a-z0-9 /._-]+", "", s)[:80]
+
+
+def load():
+    """Return list of entries, or raise OSError if the log cannot be read."""
+    if not LOG.exists():
+        return []
+    entries = []
+    with LOG.open("r", encoding="utf-8") as fh:
+        for n, line in enumerate(fh, 1):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                e = json.loads(line)
+            except ValueError:
+                print(f"complaint-check: skipping malformed line {n}", file=sys.stderr)
+                continue
+            if isinstance(e, dict) and e.get("key"):
+                entries.append(e)
+    return entries
+
+
+def counts(entries):
+    out = {}
+    for e in entries:
+        k = norm(e["key"])
+        if k:
+            out[k] = out.get(k, 0) + 1
+    return out
+
+
+def cmd_add(args) -> int:
+    key = norm(args.key)
+    if not key:
+        print("complaint-check: --key is required (short phrase for the kind of complaint)", file=sys.stderr)
+        return 2
+    entry = {
+        "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "key": key,
+        "quote": (args.quote or "").strip(),
+        "session": (args.session or os.environ.get("HERMES_SESSION_ID") or "").strip(),
+    }
+    try:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        with LOG.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError as exc:
+        print(f"complaint-check: cannot write {LOG}: {exc}", file=sys.stderr)
+        return 2
+    n = counts(load()).get(key, 0)
+    print(f"complaint-check: recorded key={key} (seen {n}x)" + ("  TRIGGER: run harness-retro" if n >= 2 else ""))
+    return 0
+
+
+def cmd_check(args) -> int:
+    try:
+        entries = load()
+    except OSError as exc:
+        print(f"complaint-check: cannot read {LOG}: {exc}", file=sys.stderr)
+        return 2
+    c = counts(entries)
+    repeats = sorted(k for k, n in c.items() if n >= 2)
+    if args.json:
+        print(json.dumps({"log": str(LOG), "total": len(entries), "repeats": {k: c[k] for k in repeats}}, ensure_ascii=False))
+    elif repeats:
+        for k in repeats:
+            print(f"{c[k]}x  {k}")
+    else:
+        print(f"complaint-check: {len(entries)} recorded, no key repeated")
+    return 1 if repeats else 0
+
+
+def cmd_list(args) -> int:
+    try:
+        entries = load()
+    except OSError as exc:
+        print(f"complaint-check: cannot read {LOG}: {exc}", file=sys.stderr)
+        return 2
+    c = counts(entries)
+    for k in sorted(c, key=lambda x: (-c[x], x)):
+        print(f"{c[k]}x  {k}")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="complaint-check", description="record complaints, flag repeats")
+    sub = ap.add_subparsers(dest="cmd")
+    p_add = sub.add_parser("add", help="append a complaint")
+    p_add.add_argument("--key", required=True, help="short normalized phrase for the kind of complaint")
+    p_add.add_argument("--quote", default="", help="Chris's exact words")
+    p_add.add_argument("--session", default="", help="session id")
+    p_add.set_defaults(func=cmd_add)
+    p_chk = sub.add_parser("check", help="flag keys seen twice or more (default)")
+    p_chk.add_argument("--json", action="store_true")
+    p_chk.set_defaults(func=cmd_check)
+    p_lst = sub.add_parser("list", help="every key with its count")
+    p_lst.set_defaults(func=cmd_list)
+    args = ap.parse_args()
+    if not getattr(args, "func", None):
+        args = ap.parse_args(["check"])
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

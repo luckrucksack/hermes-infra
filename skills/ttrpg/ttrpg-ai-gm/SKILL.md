@@ -466,3 +466,4 @@ instead of here.
   and names what keeps the hard form: owner-quoted items, the system's own rules,
   player agency, licensed text, one writer per world, and machine facts. Deployed to
   `eberron-campaign` and `extremophilia-actual-play` the same sitting.
+- 2026-12-31 — Player rolls (owner directive): "You always let the player roll." The GM never rolls the player's own checks; the player rolls them and reports the number. GM dice are for NPCs, NPC reactions and offscreen events only. Filed: `ttrpg-owner-directives.md` (Mechanics item 31; item 30 scoped to GM dice); `ttrpg-campaign-tools.md` and `references/table-mechanics.md` (player-rolls bullet, GM-only dice wording); `ttrpg-prep.md` (table contract); CozyVTT and Foundry dice references ("Roll unprompted" scoped to GM-owned rolls).

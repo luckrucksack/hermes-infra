@@ -40,9 +40,9 @@ The GM's rolls are the table's to see. `is_secret=true` is the exception, used o
 
 When a roll is secret, the `purpose` says why in a few words, so the chat log explains itself later. A secret roll with no stated reason is a GM hiding a roll for no reason.
 
-### Roll unprompted.
+### Roll unprompted for the GM's side.
 
-A good GM rolls things the players never asked about: an NPC's reaction, whether a guard notices, whether the weather turns, what happens offscreen while they argue. These are composed from the same sheets through the same tool — the system's own skills and attributes, resolved from the actor, not a hardcoded list of checks. A hazard with no actor of its own takes a bare formula (`mcp_cozyvtt_dice_roll(expression="1d100")`), still a real tool call.
+A good GM rolls things the players never asked about: an NPC's reaction, whether a guard notices, whether the weather turns, what happens offscreen while they argue. These are GM-owned rolls only; the player rolls their own character's checks and reports the number. GM rolls are composed from the same sheets through the same tool — the system's own skills and attributes, resolved from the actor, not a hardcoded list of checks. A hazard with no actor of its own takes a bare formula (`mcp_cozyvtt_dice_roll(expression="1d100")`), still a real tool call.
 
 ### No client, no check.
 

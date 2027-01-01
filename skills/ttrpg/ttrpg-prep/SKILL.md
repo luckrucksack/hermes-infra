@@ -128,7 +128,7 @@ The world is not still while the camera is off it. Even when nothing is happenin
 Before the first roll, state the working rules for this campaign, every time a new instance begins.
 
 - Crunchy play with active coaching. Name the skill and the player's current sheet value on every check.
-- Stop at every roll and wait for the player's number.
+- The player rolls their own checks; the GM never rolls them, and waits for the player's number. GM dice are for NPCs, reactions and offscreen events only.
 - GM rolls are real, open, and shown.
 - Doubles under target are critical successes; doubles over are critical failures; 100 always fails. Verify doubles by comparing digits, not by glance.
 - Willpower is spent before the roll, never after.

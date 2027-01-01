@@ -201,9 +201,9 @@ When a roll is secret, the `reason` says why in a few words, so the chat log
 explains itself later. A secret roll with no stated reason is a GM hiding a
 roll for no reason.
 
-**Roll unprompted.** A good GM rolls things the players never asked about: an
+**Roll unprompted for the GM's side.** A good GM rolls things the players never asked about: an
 NPC's reaction, whether a guard notices, whether the weather turns, what happens
-offscreen while they argue. These are composed from the same sheets through the
+offscreen while they argue. These are GM-owned rolls only; the player rolls their own character's checks and reports the number. GM rolls are composed from the same sheets through the
 same tool — the system's own skills and attributes, resolved from the actor, not
 a hardcoded list of checks. A hazard with no actor of its own takes a bare
 formula (`roll_dice(formula="1d100")`), still a real tool call.

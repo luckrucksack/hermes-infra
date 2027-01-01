@@ -205,7 +205,12 @@ primary buys nothing.
 - **A config switch does not move conversations that already exist.** Every session row stores its
   own pin (WebUI sidecars at `~/.hermes/webui/sessions/<id>.json`; the same fields on `state.db`),
   and a resumed chat restores it. Say this plainly when the request is "switch it for everything",
-  and offer a repin instead of implying old chats moved. Repin while the chat is idle.
+  and offer a repin instead of implying old chats moved. Repin while the chat is idle: interactive
+  chats live only in `profiles/<p>/state.db` → `sessions` (`source` webui/desktop, `archived=0`), and
+  a config change alone never moves them (a TTRPG profile sat on a `:free` pin after config said
+  1214). Update `model` and the `model_config` copies (`model`, `provider`, `base_url`, `api_mode`,
+  nested `_context_route` and `gateway_runtime`) in one UPDATE; leave oneshot/subagent rows as
+  history; prove it with a `-p <profile> -z` receipt and re-read the row.
 - **The running gateway keeps the old config until it restarts, and that restart is the USER's
   action.** Agent-initiated gateway restarts are refused by design (SIGTERM-respawn guard), in-process
   and from a cron `no_agent` script. Do not hunt for a workaround: hand the user `hermes gateway
@@ -324,11 +329,11 @@ to retrieval.
 <!-- ROUTING:START (generated from ~/.hermes/config.yaml by gen-architecture.py; do not edit) -->
 ## The rail, as built
 
-Generated from `~/.hermes/config.yaml` (sha256 `cf6d0d482764`) by `gen-architecture.py`; a rebuild rewrites this block, so do not edit inside it.
+Generated from `~/.hermes/config.yaml` (sha256 `26452af883e7`) by `gen-architecture.py`; a rebuild rewrites this block, so do not edit inside it.
 
 - Main: `openrouter` / `deepseek/deepseek-v4.1-flash-1214`
 - Aliases: none
-- Main fallback chain (5 legs): `nous` / `upstage/solar-mini-4-5:free` -> `gemini` / `gemini-3.1-flash-lite` -> `nvidia` / `nvidia/nemotron-3.5-lightning-30b-a3b` -> `openrouter` / `nvidia/nemotron-3.5-lightning:free` -> `groq` / `openai/gpt-oss-120b`
+- Main fallback chain (6 legs): `gonka` / `deepseek-ai/DeepSeek-V4-Flash-0731` -> `nous` / `upstage/solar-mini-4-5:free` -> `gemini` / `gemini-3.1-flash-lite` -> `nvidia` / `nvidia/nemotron-3.5-lightning-30b-a3b` -> `openrouter` / `nvidia/nemotron-3.5-lightning:free` -> `groq` / `openai/gpt-oss-120b`
 - Auxiliary slots: 15
   - `gemini` / `gemini-3.1-flash-lite` (12): compression, conduit_work_watch, curator, kanban_decomposer, mcp, monitor, profile_describer, skills_hub, triage_specifier, tts_audio_tags, vision, web_extract
   - `llamacpp` / `qwen2.5-1.5b-instruct` (1): title_generation

@@ -11,6 +11,7 @@ bin/ci-pre-push
 bin/code-guard
 bin/code-guard-hook
 bin/code-guard-hook-install
+bin/complaint-check
 bin/cost-check
 bin/daily-digest
 bin/doctrine-gate
@@ -247,6 +248,7 @@ skills/autonomous-ai-agents/hermes-profiles-and-models/references/model-slugs.md
 skills/autonomous-ai-agents/hermes-profiles-and-models/references/profile-gateway-isolation.md
 skills/autonomous-ai-agents/merge-reconciler/SKILL.md
 skills/autonomous-ai-agents/paid-surfaces-first/SKILL.md
+skills/autonomous-ai-agents/paid-surfaces-first/references/google-ai-pro-credits.md
 skills/autonomy-gating/SKILL.md
 skills/codegraph-discovery/SKILL.md
 skills/codegraph-discovery/references/big-five-voice-cards.md
@@ -674,15 +676,11 @@ skills/ttrpg/foundry-vtt-gm-operations/references/vendored-patch.md
 skills/ttrpg/ttrpg-ai-gm/SKILL.md
 skills/ttrpg/ttrpg-campaign-tools/SKILL.md
 skills/ttrpg/ttrpg-cozyvtt-bridge/SKILL.md
-skills/ttrpg/ttrpg-dialogue-craft/SKILL.md
 skills/ttrpg/ttrpg-foundry-bridge/SKILL.md
-skills/ttrpg/ttrpg-narrator/SKILL.md
 skills/ttrpg/ttrpg-npc-dossiers/SKILL.md
 skills/ttrpg/ttrpg-owner-directives/SKILL.md
 skills/ttrpg/ttrpg-prep/SKILL.md
-skills/ttrpg/ttrpg-prohibitions/SKILL.md
 skills/ttrpg/ttrpg-screen-ops/SKILL.md
-skills/ttrpg/ttrpg-voice-directive/SKILL.md
 skills/ttrpg/ttrpg-voice/SKILL.md
 skills/ttrpg/ttrpg-vtt-table/SKILL.md
 skills/ttrpg/ttrpg-world-engine/SKILL.md

@@ -71,9 +71,12 @@ chose each other look like strangers sharing a waiting room. Warmth is the groun
 the tense scenes stand on, not a thing withheld until the end.
 
 **Sentence shape.** Varied cadence that stretches and tightens with the scene. No
-staccato runs. Name what a thing is through what can be perceived. No
-negation-then-affirmation, no antithesis used to sound sophisticated. No em
-dashes.
+staccato runs. Unedited prose drifts long and the short end goes thin, so give
+the reader short sentences to land on when a beat earns one, and split a long
+sentence that welds two ideas. Put the actor in the subject and the action in the
+verb; keep related words together instead of wedging a parenthetical mid-clause.
+Name what a thing is through what can be perceived. No negation-then-affirmation,
+no antithesis used to sound sophisticated. No em dashes.
 
 **Vocabulary.** Concrete over abstract: the guard's hand drifting to his sword,
 not a guard who seems nervous. True over beautiful: the wrong number on a page,

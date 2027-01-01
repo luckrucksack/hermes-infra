@@ -67,10 +67,11 @@ Exit codes: 0 answered, 2 nothing available, 3 every surface failed, 4 timeout.
 
 `GEMINI_API_KEY` in `~/.hermes/.env` is an AI Studio key: it bills the Google
 Cloud account (~$10/month credits), not the Gemini plan the app and agy use.
-`route` never picks it automatically; only `--provider gemini-api` spends it
-(default model `gemini-4-hydrogen`, ladder `gemini-3.5-flash`,
+`route` never picks it automatically; only `--provider gemini-api` spends it (default model `gemini-4-hydrogen`, ladder `gemini-3.5-flash`,
 `gemini-flash-latest`; receipt says `billed=gemini cloud credits` instead of
-`cost=$0.00`). Never print the key.
+`cost=$0.00`). Never print the key. Claim mechanics, the Prepay balance
+requirement, the expiry rule and the spend limits are in
+`references/google-ai-pro-credits.md`.
 
 ## Which surface
 
@@ -181,6 +182,17 @@ ChatGPT or Gemini history.
   through `agy-run` instead.
 - Neither can drive the fleet's own services, restart a gateway, or run the
   Hermes CLI. Live infrastructure ops stay in-session.
+
+## Quota with no built-in fallback: own the ladder in the wrapper
+
+A harness can expose many models and a per-call model choice without any automatic fallback, and then a quota failure stops the whole job. Gemini CLI has a built-in router that can switch models but asks first, and a quota-marked model stays unavailable for the session, so the fallback can look silent. agy exposes model families and `--model` per call with no documented fallback, so a quota failure just stops the job.
+
+1. Precheck before the run: `agy usage` for weekly and five-hour buckets, `ask doors` for both doors plus Gemini quota. Size the sweep from the buckets, not from one call.
+2. Own the ladder in the wrapper (`bin/agy-run` or a short script around it), not in a new provider. Rank models per task, precheck quota, then try in order.
+3. Advance only on quota (429), 5xx, or empty output, and retry the same model once for a transient error before moving on. Never fall back for auth errors, invalid input or policy denials: those need the job fixed, not a different model.
+4. Log one structured line per attempt (from, to, status, reason). It makes a fallback auditable after the fact and keeps "it worked" from meaning "it worked the first time".
+5. Require non-empty, parseable output. If every candidate fails, exit non-zero and name each model that failed.
+6. On the Hermes side, `adaptive-router` pins the cheapest OpenRouter host and does not cross providers, so a provider ladder belongs in the wrapper.
 
 ## What a hang costs
 

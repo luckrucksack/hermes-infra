@@ -98,8 +98,17 @@ in a `SOUL.md` is hand-written.
 - **SOUL.md writes are gated.** Do not write one on your own initiative. Make the
   edit only on the owner's explicit, in-the-moment consent, then say where it went;
   otherwise hand him the exact wording to land.
-- Match the file's own register: a heading, plain prose, and a closing `check:` or
-  `prose:` line.
+- Match the file's own register: a heading, plain prose, and a closing `check:` or `prose:` line.
+
+**One canonical always-loaded block, copied with a check.**
+
+When two or more profiles carry the same always-loaded text, the text lives once in a canonical file in the repo, and a script copies it into each play profile's BOT.md after that profile's own header. In this fleet the TTRPG charter is canonical at `~/ttrpg_gm/bot/charter.md` and `~/ttrpg_gm/scripts/sync-charter.sh` is the copier.
+
+1. Edit the canonical file, never a profile copy. A profile copy is downstream of it.
+2. Run the copier without `--check` to write, then with `--check` to prove. The copier keeps everything before the first managed heading in the profile BOT.md, so a profile's own section survives, and exits 1 on any profile that differs.
+3. Before believing a clean result, confirm the profile list it looked at was non-empty and every named profile has content. A stale or empty profile list makes exit 0 mean "did not check": one sync tool named a profile that no longer existed and printed "skills in sync" without examining it.
+4. Regenerate the SOUL.md files with `~/.hermes/scripts/arch/gen-architecture.py`, then run `~/.hermes/bin/doctrine-gate` and exit 0. A fresh BOT.md with a stale SOUL.md leaves the next bot reading the old text; only regeneration carries a change into always-loaded context.
+5. Commit the canonical file, the script and the profile edits in one commit so the copy and its guard land together.
 
 ## Changing a fleet rule (doctrine.md to every SOUL.md)
 

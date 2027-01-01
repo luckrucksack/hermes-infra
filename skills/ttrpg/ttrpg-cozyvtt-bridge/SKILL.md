@@ -133,7 +133,7 @@ The MCP server **exits at startup if CozyVTT is unreachable or the credentials a
 
 **Open by default.** The GM's rolls are the table's to see. `is_secret=true` is the exception, used only when seeing the number would settle a question the players are meant to keep open.
 
-**Roll unprompted.** A good GM rolls things the players never asked about: an NPC's reaction, whether a guard notices, whether the weather turns, what happens offscreen while they argue.
+**Roll unprompted for the GM's side.** A good GM rolls things the players never asked about: an NPC's reaction, whether a guard notices, whether the weather turns, what happens offscreen while they argue. These are GM-owned rolls only; the player rolls their own character's checks and reports the number.
 
 ## Error handling
 

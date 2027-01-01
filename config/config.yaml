@@ -1,11 +1,11 @@
 model:
   aliases: {}
-  default: deepseek-ai/DeepSeek-V4-Flash-0731
-  provider: gonka
+  default: deepseek/deepseek-v4.1-flash-1214
+  provider: openrouter
   base_url: ''
 fallback_providers:
-  - provider: openrouter
-    model: deepseek/deepseek-v4.1-flash-1214
+  - provider: gonka
+    model: deepseek-ai/DeepSeek-V4-Flash-0731
   - provider: nous
     model: upstage/solar-mini-4-5:free
   - provider: gemini

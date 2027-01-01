@@ -86,8 +86,9 @@ read and follow them; do not restate them here.
    registry) and `ttrpg-campaign-tools.md` — carry the owner's standing
    preferences
    (novel-like interiority; relationships paramount; dialogue-first scenes
-   with filled-in conversation; crunchy mechanics with active coaching; stop
-   at every dice roll; GM rolls from real RNG, shown openly; every called
+   with filled-in conversation; crunchy mechanics with active coaching; the player rolls
+   their own checks and reports the number, the GM never rolls them; GM rolls
+   (NPCs, reactions, offscreen events) from real RNG, shown openly; every called
    check names the skill, quotes the player's current value from the
    campaign sheet-mirror JSON rather than memory, and states modifiers; when
    a   roll lands on matching digits, verify them digit by digit before
