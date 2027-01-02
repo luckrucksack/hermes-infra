@@ -85,6 +85,17 @@ Not-landed proposals get `rejected` with the reason, the reason matters, it stop
 
 Prove it where it runs. On a two-machine fleet `sync-defining.sh --apply` publishes skills and the repo in one command, but not `bin/` or `retros/`; copy those to the peer and run the new tool's check there before you report. A tool that exists on one machine only is a tool the other machine cannot use.
 
+## Backward pass: revisit what a change made stale
+
+A rule or mechanism changes in the present; artifacts written earlier still describe the old way. Run this after landing a rule change, a mechanism or config-key change, or a retirement (trigger on that event, never on a clock), and before step 5 of a retro.
+
+1. Write the change as concrete search strings: the old key, flag, command, path, version or rule wording, and the replacement. Intent is not searchable.
+2. Search the artifacts we author, not just the file that changed: `skills-canonical/`, `bin/`, `scripts/`, `cron/`, profile configs, `BOT.md`, `hermes-infra/docs/`, and each project's `AGENTS.md`.
+3. Classify every hit: **stale** (still calls or states the old way: edit), **contradiction** (states the opposite of the current rule: edit), **historical** (a ledger, retro report, changelog or quotation that keeps the old wording on purpose: leave). Name file and line for each.
+4. Propose each edit as a numbered proposal, same shape as step 2: what it says now, what it should say, why the current rule makes it wrong. Land host-local reversible edits in one focused commit per artifact.
+5. Verify: re-grep the old strings, confirm no live hit remains (historical hits listed by path with the reason), and that each edited artifact still loads (skill frontmatter parses, script's check runs).
+6. Report strings searched, files edited, and hits left as historical. A pass that found nothing says so with the strings it searched; it adds no rule about backward passes.
+
 ### 5 · Evaluate, then keep / revise / remove
 
 Every retro starts by checking the ledger for evaluations due. A landed change is evaluated when later sessions meet its criterion:
