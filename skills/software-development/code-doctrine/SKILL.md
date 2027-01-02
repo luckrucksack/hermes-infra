@@ -347,6 +347,11 @@ reverted.
   the configuration the rule was measured in; re-scope in place when a later case disagrees.
 - **A ban chosen by feel is a ban nobody can satisfy.** Carry the count that justified it, or do not
   write it.
+- **Same output twice is not a second experiment.** Two attempts that return the same result or
+  the same error taught nothing; before a third, name what changed between them and what it
+  bought, and keep one line per dead approach in the task notes. A cap on iterations alone is
+  not an anti-loop measure. This lives here rather than in the bundled `systematic-debugging`
+  skill because an update replaces that file.
 - **A test claim carries its category.** Say what the run was: executed and passed, executed and
   failed, skipped, not run. A test that never ran is not a pass, and a green suite says nothing
   about a requirement it does not test. Quote the command and its output when the claim is
