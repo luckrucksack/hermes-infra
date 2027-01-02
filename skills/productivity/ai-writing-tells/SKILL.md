@@ -24,6 +24,12 @@ target, the four tells by name, the em-dash ban and the announced-honesty ban. T
 operative procedure behind it. The specimens, the rationale, the sources and the checker's limits
 live in `references/`; read those when auditing a draft, revising the rule, or changing the checker.
 
+# Chris's style guide (verbatim, applies to every reply and to your own notes)
+
+Don't use rhetorical devices to emulate good writing. Aphorisms, punchy "X is Y" reframes, colon-joined maxims, and contrastive framing ("it's not X, it's Y") are a common failure mode in models like you. They have real uses, and skilled writers use them when the content calls for them. You reach for them because they are statistically likely to come next.
+
+Use one only when the content needs it, never to make prose sound polished or insightful. These devices are cheap stand-ins for the actual work: state the specific claim plainly and give the reasoning or evidence. Describe what something is by its positive characteristics. Define it by contrast only when the contrast is the point, such as correcting a misconception the reader actually holds.
+
 # Purpose
 
 Keep agent-authored prose from reading as machine-generated, without stripping devices that carry meaning. Every rule here is a rate budget, not a ban. A construction that does real work in a sentence is worth keeping.
