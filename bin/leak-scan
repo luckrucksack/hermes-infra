@@ -29,6 +29,8 @@ for arg in "$@"; do
         --both) RUN_LOCAL=1; RUN_PEER=1 ;;
         --peer) RUN_LOCAL=0; RUN_PEER=1 ;;
         --json) echo "leak-scan: --json not implemented; emitting text" >&2 ;;
+        -h|--help) awk 'NR>1 && /^$/{exit} NR>1{sub(/^# ?/,""); print}' "$0"; exit 0 ;;
+        *) echo "leak-scan: unknown argument $arg (try --help)" >&2; exit 2 ;;
     esac
 done
 

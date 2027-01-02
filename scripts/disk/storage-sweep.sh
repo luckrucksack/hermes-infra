@@ -24,16 +24,118 @@
 # Usage:
 #   storage-sweep.sh              run sweep and write report
 #   storage-sweep.sh --dry-run    audit and write report; delete nothing
+#   storage-sweep.sh --reclaim-db [--delay N] [--dry-run]
+#                                 one-shot state.db VACUUM (macOS): stop gateway
+#                                 and dashboard, VACUUM, restart. --delay waits
+#                                 N seconds before stopping (default 90).
+#   storage-sweep.sh --help       this text
+#
+# Exit codes: 0 done, 2 bad argument or the run could not proceed.
 
 set -u
 
 OS="$(uname -s)"
 DRY=0
+RECLAIM=0
+DELAY=90
+DELAY_SET=0
 for arg in "$@"; do
+    if [ "$DELAY_SET" = "1" ]; then
+        case "$arg" in
+            ''|*[!0-9]*) echo "storage-sweep: --delay needs seconds, got '$arg'" >&2; exit 2 ;;
+        esac
+        DELAY="$arg"; DELAY_SET=0; continue
+    fi
     case "$arg" in
         --dry-run) DRY=1 ;;
+        --reclaim-db) RECLAIM=1 ;;
+        --delay) DELAY_SET=1 ;;
+        --delay=*) DELAY="${arg#*=}"; case "$DELAY" in ''|*[!0-9]*) echo "storage-sweep: --delay needs seconds, got '$DELAY'" >&2; exit 2 ;; esac ;;
+        -h|--help) awk 'NR>1 && /^$/{exit} NR>1{sub(/^# ?/,""); print}' "$0"; exit 0 ;;
+        *) echo "storage-sweep: unknown argument $arg (try --help)" >&2; exit 2 ;;
     esac
 done
+[ "$DELAY_SET" = "0" ] || { echo "storage-sweep: --delay needs a value" >&2; exit 2; }
+
+# --reclaim-db: the old reclaim-state-db.sh, now a mode of this tool so the
+# disk reclaim path has one entry point. Every process holding state.db is
+# stopped first (gateway + dashboard); the gateway API binds to the Tailscale
+# address, not loopback, so readiness is checked there. df before/after.
+if [ "$RECLAIM" = "1" ]; then
+    if [ "$OS" != "Darwin" ]; then
+        echo "storage-sweep: --reclaim-db is macOS-only (it uses launchctl for the dashboard)" >&2
+        exit 2
+    fi
+    HH="${STORAGE_SWEEP_HERMES_HOME:-$HOME/.hermes}"
+    HERMES="$HOME/.local/bin/hermes"
+    DB="$HH/state.db"
+    UID_N="$(id -u)"
+    LOG_RECLAIM="$HH/logs/reclaim-$(date +%Y%m%d-%H%M%S).log"
+    mkdir -p "$HH/logs" 2>/dev/null
+    exec > >(tee -a "$LOG_RECLAIM") 2>&1
+    R_HOST="$(/Applications/Tailscale.app/Contents/MacOS/Tailscale ip -4 2>/dev/null | head -1)"
+    [ -n "${R_HOST:-}" ] || R_HOST=127.0.0.1
+    r_health() { curl -sf --max-time 4 "http://$R_HOST:8642/health" 2>/dev/null | head -c 80; }
+    r_free_gib() { df -k /System/Volumes/Data | tail -1 | awk '{printf "%.2f GiB", $4/1048576}'; }
+    r_holders() { lsof -t "$DB" 2>/dev/null | tr '\n' ' '; }
+
+    echo "== reclaim start $(date '+%F %T %Z') =="
+    echo "health host: $R_HOST"
+    if [ "$DRY" = "1" ]; then
+        echo "dry-run: would wait ${DELAY}s, stop gateway + dashboard, VACUUM $DB, restart them"
+        echo "df: $(r_free_gib)  holders: $(r_holders)"
+        echo "state.db: $(ls -l "$DB" 2>/dev/null | awk '{printf "%.1f MB", $5/1048576}') free_pages=$(sqlite3 "$DB" 'PRAGMA freelist_count;' 2>/dev/null) page_size=$(sqlite3 "$DB" 'PRAGMA page_size;' 2>/dev/null)"
+        echo "== reclaim end $(date '+%F %T %Z') =="
+        exit 0
+    fi
+
+    sleep "$DELAY"
+    echo "== acting $(date '+%F %T %Z') =="
+    echo "df before: $(r_free_gib)"
+    echo "state.db: $(ls -l "$DB" | awk '{printf "%.1f MB", $5/1048576}') free_pages=$(sqlite3 "$DB" 'PRAGMA freelist_count;' 2>/dev/null) page_size=$(sqlite3 "$DB" 'PRAGMA page_size;' 2>/dev/null)"
+
+    "$HERMES" gateway stop
+    launchctl bootout "gui/$UID_N/ai.hermes.dashboard" 2>&1 | sed 's/^/  dashboard stop: /'
+    h=""
+    for _ in $(seq 1 30); do
+        h=$(r_holders); [ -z "$h" ] && break; sleep 2
+    done
+    echo "holders after stop: ${h:-none}"
+
+    if [ -n "${h:-}" ]; then
+        echo "SKIPPED: a process still holds state.db ($h); not vacuuming under a live writer"
+    else
+        before=$(ls -l "$DB" | awk '{print $5}')
+        sqlite3 "$DB" 'PRAGMA wal_checkpoint(TRUNCATE);' >/dev/null 2>&1
+        t0=$(date +%s)
+        sqlite3 "$DB" 'VACUUM;' 2>&1 | sed 's/^/  vacuum: /'
+        t1=$(date +%s)
+        after=$(ls -l "$DB" | awk '{print $5}')
+        echo "  state.db: $((before/1048576)) MB -> $((after/1048576)) MB in $((t1-t0))s"
+        echo "  integrity: $(sqlite3 "$DB" 'PRAGMA quick_check;' 2>&1 | head -2 | tr '\n' ' ')"
+    fi
+
+    launchctl bootstrap "gui/$UID_N" "$HOME/Library/LaunchAgents/ai.hermes.dashboard.plist" 2>&1 | sed 's/^/  dashboard restart: /'
+    "$HERMES" gateway start
+    for _ in $(seq 1 60); do
+        [ -n "$(r_health)" ] && break; sleep 2
+    done
+    echo "gateway health: $(r_health)"
+    echo "dashboard http: $(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:9119/ 2>/dev/null)"
+    echo "df after:  $(r_free_gib)"
+    echo "== reclaim end $(date '+%F %T %Z') =="
+    if [ -z "$(r_health)" ]; then
+        # Headless-first: notify reaches him through Discord (no window needed)
+        # and only falls back to the banner when display.mac_notifications is on.
+        if [ -f "$HH/scripts/notify/notify.sh" ]; then
+            # shellcheck source=/dev/null
+            . "$HH/scripts/notify/notify.sh"
+            notify "Hermes reclaim: gateway down" "state.db reclaim finished but the gateway is not answering"
+        fi
+        exit 1
+    fi
+    exit 0
+fi
 
 HH="${STORAGE_SWEEP_HERMES_HOME:-$HOME/.hermes}"
 if [ "$OS" = "Linux" ]; then

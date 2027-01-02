@@ -1,7 +1,7 @@
 ---
 name: terminology-corrector
 title: Terminology Corrector & Conceptual Teacher
-description: "Use to correct jargon misuse and teach the right term."
+description: "Use when a jargon term is misused and needs correcting."
 version: 0.1.0
 author: Hermes Agent
 license: MIT

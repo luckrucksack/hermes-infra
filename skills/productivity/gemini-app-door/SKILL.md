@@ -20,17 +20,19 @@ threads, read one by id, hand a thread's text to another tool. Not for the Gemin
 CLI or Antigravity (`~/.gemini`, a different product), and not for anything that
 writes, sends or deletes inside the app.
 
-The door is `~/.hermes/bin/gemini-door`. It reads `/Applications/Gemini.app`
+The door is `ask gemini list|read` (`~/.hermes/bin/ask`; the old
+`~/.hermes/bin/gemini-door` name is a shim that execs it, implementation in
+`~/.hermes/bin/doors/gemini_app.py`). It reads `/Applications/Gemini.app`
 (bundle `com.google.GeminiMacOS`) through the macOS accessibility tree with
 `cua-driver`, because the app has no token door and no local conversation store.
 
 ```
-gemini-door list                 # recent threads: index, id, title
-gemini-door list --json
-gemini-door read 0               # newest thread, full transcript
-gemini-door read c_0a7b9e04883187a5
-gemini-door read "Oven"          # title substring (must be unambiguous)
-gemini-door read 1 --json        # {requested, window_title, opened, blocks}
+ask gemini list                 # recent threads: index, id, title
+ask gemini list --json
+ask gemini read 0               # newest thread, full transcript
+ask gemini read c_0a7b9e04883187a5
+ask gemini read "Oven"          # title substring (must be unambiguous)
+ask gemini read 1 --json        # {requested, window_title, opened, blocks}
 ```
 
 Exit codes: `0` ok, `2` cannot check (app not running, driver down, no readable
@@ -66,7 +68,8 @@ AX tree exposes the whole thread, not just the viewport.
 ## When the app has no window: the browser page
 
 The app is not always running, and it has no window more often than not. The
-second door is `~/.hermes/bin/gemini-page`: it opens
+second door is `ask gemini page` (old `~/.hermes/bin/gemini-page` is a shim;
+implementation in `~/.hermes/bin/doors/gemini_page.py`): it opens
 `https://gemini.google.com` in Safari, waits up to a minute for a Gemini
 window, and reads the **current conversation** from the accessibility tree of
 the web page (`AXWebArea`, then `AXStaticText`/`AXHeading`/`AXTextArea` in page

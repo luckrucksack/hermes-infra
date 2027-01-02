@@ -1,6 +1,6 @@
 ---
 name: temporal-anchor
-description: Web-search current info with today's date as anchor.
+description: "Use when current web info needs today's date as anchor."
 license: MIT
 version: 0.1.0
 author: Hermes Agent

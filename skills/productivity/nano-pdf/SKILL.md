@@ -1,6 +1,6 @@
 ---
 name: nano-pdf
-description: "Edit text in existing PDFs via natural-language prompts."
+description: "Use when editing text in an existing PDF by prompt."
 version: 1.0.0
 author: community
 license: MIT

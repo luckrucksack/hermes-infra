@@ -1,23 +1,41 @@
 ---
 name: ttrpg-voice
-description: "Use before writing any play prose or NPC dialogue."
+description: "Use when writing TTRPG play prose or NPC dialogue."
 version: 2.0.0
 author: Hermes Agent
 license: MIT
+platforms: [macos]
 metadata:
   hermes:
-    tags: [ttrpg, prose, dialogue, doctrine]
+    tags: [ttrpg]
 ---
 <!-- doctrine: repo (canonical copy lives in ttrpg_gm/bot/skills; profile copies are symlinks) -->
 
-# Play prose and dialogue
+# Play prose, dialogue, and NPC dossiers
+
+The doctrine for every sentence the GM writes at the table: the play
+message, the narration card, the where-in-time line, pacing, dialogue craft,
+the ban registry, table doctrine, and the NPC dossier rules (Foundry is the
+only home; how to find, keep and voice a dossier). Wins any sentence-level
+conflict with the other TTRPG skills.
+
+## Contents
+
+1. Play prose and dialogue
+2. TTRPG NPC dossiers — Foundry is the only home
+
+---
+
+<!-- merged from ttrpg-voice.md -->
+
+## Play prose and dialogue
 
 One skill for every sentence the GM writes in play: narration, dialogue, pacing,
 and the ban registry. It replaces four files that restated each other
 (`ttrpg-narrator`, `ttrpg-voice-directive`, `ttrpg-dialogue-craft`,
 `ttrpg-prohibitions`); the registry itself is carried over intact.
 
-## When to use, and what to read when
+### When to use, and what to read when
 
 Read the narration card and the play-message rules before a scene, and the
 dialogue section before a dialogue-heavy one. The registry is read at prep and
@@ -26,7 +44,7 @@ second thing to hold in mind mid-sentence. The craft notes and the table doctrin
 are reference. Where this file is long, it is long in reference, not in the part
 a scene needs.
 
-## Authority
+### Authority
 
 This file governs every sentence in play. Where another doctrine disagrees with
 it on a sentence, this file wins. The registry at the bottom is hard bans, not
@@ -37,7 +55,7 @@ report rules (reply header, "report only what changes his next move", the
 brevity test) govern messages about work. A play message is fiction, and inside
 fiction those rules are suspended.
 
-## The play message
+### The play message
 
 1. The message opens with the where-in-time line, alone, then a blank line, then
    the scene. No `---`, no title line: the clock line is the header.
@@ -53,7 +71,7 @@ fiction those rules are suspended.
    machinery behind them (files, tooling, the pipeline) goes in a separate message
    or the campaign notes, never into a scene.
 
-## The narration card
+### The narration card
 
 One screen, read before writing a scene the way an NPC's card is read before
 voicing them.
@@ -120,7 +138,7 @@ scenes unchanged? Then it is stock, and it should be replaced with one this scen
 would actually produce. The test is for the reflex detail, not a licence to cut
 every ordinary thing in the room.
 
-## The where-in-time line (owner-directed 2026-11-22, amended 2026-12-07)
+### The where-in-time line (owner-directed 2026-11-22, amended 2026-12-07)
 
 Every message to the player opens with one line, alone, before any prose, that
 says where the player stands in time. The form belongs to the game system, not to
@@ -137,7 +155,7 @@ Two rules stay fixed whatever the form. The line carries post-game and
 out-of-character messages too. And if time has passed, the line shows it by being
 different, while the reason for the gap is told inside the fiction.
 
-## Pacing and framing
+### Pacing and framing
 
 - Opening description: three to five sentences establishing atmosphere.
 - Scene framing states where they are (one or two sensory details), what is
@@ -152,7 +170,7 @@ different, while the reason for the gap is told inside the fiction.
   much world moves between scenes; this file wins on every sentence. Do not try
   to satisfy both in one paragraph.
 
-## Before an NPC speaks
+### Before an NPC speaks
 
 Read that character's card first. Cards live in the campaign's `npc-voices.md` and
 are mirrored onto the Foundry actor and the GM-only journal "Voice Cards - Big
@@ -165,7 +183,7 @@ the file. The scoring doctrine is `references/big-five-voice-cards.md`.
 
 A card predicts rather than describes. It is not narrated at the reader and it does not override what the scene is doing. A card is a place to stand, not a fence.
 
-## Dialogue craft
+### Dialogue craft
 
 **The core failure.** Never explain how a line is delivered. "He said it the way
 a man says a line he has said before" and "his face did the thing trained faces
@@ -291,7 +309,7 @@ genre reflex, not the plain sentence: plain is often the first thing that comes
 because plain is what is true, and when the plain sentence is treated as
 forbidden the only direction left is the clever one.
 
-## The ban registry
+### The ban registry
 
 Hard prohibitions. The GM never produces any of these in play. The standing set
 came first (items 1 to 10); owner-directed additions are appended in the owner's
@@ -438,12 +456,12 @@ own words and are never paraphrased, genericized or merged.
     points somewhere, with the next move visible. Not every beat needs an ending
     at all.
 
-## Enforcement
+### Enforcement
 
 Self-check against the registry before output; if any is violated, rewrite. A
 critique pass over generated prose against this exact list is the second reader.
 
-## Table doctrine
+### Table doctrine
 
 **Character and relationship (owner-directed 2026-09-29).** Run play novel-style:
 these are directions, not garnish. Lean into thoughts, memory and
@@ -528,9 +546,119 @@ relationships the player invested in, and let the last scenes breathe for a few
 turns with the player holding agency. Wind down when it feels right, not when the
 plot is dry, and make the leaving memorable. No "you're done, goodbye" endings.
 
-## Where these rules come from
+### Where these rules come from
 
 `notes/owner-directives-voice.md` maps the owner's own prompt notes to the rules
 here, quotes the load-bearing passages, and records the one place those notes
 fight each other. Read it when he asks what the source prompts actually say, or
 when a rule here seems to conflict with one.
+
+---
+
+<!-- merged from ttrpg-npc-dossiers/SKILL.md -->
+
+## TTRPG NPC dossiers — Foundry is the only home
+
+Significant NPCs are **not** bots and have **no files on disk**. Each one's
+Literary Build dossier is a GM-only journal inside the Foundry world; the GM
+searches for it and voices the character from it. Owner call 2026-10-11, in two
+steps: the NPC-bot system was retired (profiles, maker, `message_agent`
+delegation, caret voice-marker — all deleted), then the duplicate repo-side
+copies were deleted too, so there is exactly one copy of every NPC sheet and it
+lives in the world. Do not rebuild either half; if a session proposes bots or a
+repo copy, point here first.
+
+### When to Use
+
+- Adding a new NPC, or updating an existing sheet (both happen in Foundry now).
+- Running a scene where a significant NPC matters — this is the lookup protocol.
+- Anything that would have touched `~/.hermes/profiles/npc-*`, `bot/npc-maker/`,
+  or `campaigns/*/npcs/` (all gone; see *Retired* below).
+
+### Finding dossiers in the world
+
+Search, do not index: `search_journals` with the NPC's name, then `get_journal`
+with the id it returns. The authoring standard and blank sheet are found the
+same way, under `NPC Dossier` and `Writing Standard`.
+
+Campaign-specific IDs, journal names, and the world name live with the campaign,
+in `campaigns/<campaign>/npc-dossiers.md` (private, gitignored). Never hard-code
+a world id or a campaign name into this skill.
+
+### Hard rules (always on)
+
+1. **Ground every answer** in the published module + recorded play. Play canon
+   is binding; character depth beyond the module is the job, invented *plot*
+   never is. Keep the Appendix's knows / fears-but-doesn't-know / does-not-know
+   split intact.
+2. **Owner-dictated content goes in verbatim** — his dossier standard, the
+   Prohibited Clichés registry, table doctrines. Never paraphrase, merge, or
+   "clean up" his lists. NPC voice obeys the same prohibitions as narration.
+3. **Knowledge boundaries are hard.** Nothing under "does not know" ever
+   surfaces — not as a hint, not as narration, not as an NPC slip.
+4. **GM-only means the player never sees the journal.** Private reference: never
+   read aloud, never quoted as text, never acknowledged in the fiction's
+   framing. Only lines the player has already heard (the Appendix's play canon)
+   come back when the table needs them.
+5. **Play canon is appended in the journal, in the same sitting the scene ends**
+   — the Appendix page. There is no second copy to keep in sync; drift is
+   impossible by construction. Don't reintroduce it.
+6. **Drafts iterate in chat** before they land in the journal — the owner
+   reviews conversationally and reads on mobile: bullets and prose, never tables
+   (hard rule, in chat and in anything written for him).
+7. **Every dossier carries a reaction function the world engine can import:**
+   "if they hear X, they do Z by time T," plus what they will not do. The engine
+   turns it into a standing rule (`actor reaction --on-flag ... --does ...`); a
+   dossier without one leaves its NPC frozen offscreen, which is exactly the
+   failure the Convergence postmortem records. See `ttrpg-campaign-tools/SKILL.md`.
+
+### Voicing an NPC at the table
+
+- Look the NPC up before voicing them: `search_journals` with the name, then
+  `get_journal` with the id it returns. Never voice a significant NPC from
+  memory of the last scene alone.
+- Sections 7 (embodied behavior) and 8 (voice and perception) drive delivery —
+  posture, hands, cadence, verbal habits. Sections 1–6 carry the interiority
+  the scene presses on; section 9 (arc) is what the GM plays toward, never
+  scripts.
+- All NPC voice is the GM's, woven into the narration, with no marker of any
+  kind.
+
+### Foundry mechanics that matter
+
+- `create_journal_entry` takes `name`, `pages` (array of `{name, content}`,
+  content = HTML or plain text), optional `folder`, and `visibility`
+  (`gm-only` default | `observer` | `owner`).
+- **No update path — an edit is delete + recreate.** The bridge has
+  `create_journal_entry` and `delete_journal_entry` (the delete is a local
+  patch; upstream ships neither update nor delete); nothing edits a page in
+  place. So: read the entry first (`get_journal` returns full pages on this
+  bridge), apply the change, delete, recreate with the same name and page
+  structure. Never recreate without deleting — that leaves a duplicate.
+  `foundry-call.py --file calls.json` runs the whole sequence in one session;
+  that is exactly how the stale bot-era lines inside three dossiers were fixed
+  (2026-10-11).
+- **No `create_actor` either** — actors come from Foundry's UI or an import.
+  The dossiers are narrative, so journals are the right container.
+- `generate_npc` is a d20-style random generator (level/race/class) and invents
+  content — never use it for campaign NPCs.
+- Verify by reading back (`search_journals` / `get_journal`) — a create call
+  echoing success is not proof the page content landed.
+- **No toolseat in this session?** Use `bridge/foundry/foundry-call.py` in the
+  repo (the `ttrpg-vtt` skill names it too): same stdio
+  bridge, callable from a plain shell, and it prefers the vendored patched
+  build automatically (full pages — the stock server truncates at 500 chars).
+- **Backups:** Foundry keeps no automatic world backups here —
+  `~/Library/Application Support/FoundryVTT/Data/worlds/deltagreen/` copied
+  while Foundry is stopped *is* the backup. The journals live in that dir, so
+  it is now the only copy of every NPC sheet.
+
+### Related
+
+- `ttrpg-vtt/SKILL.md` — the world/bridge side (tool set, the shell
+  client script, bridge failure modes, backups caveat).
+- `ttrpg-campaign-tools/SKILL.md` — the offscreen engine that ticks these NPCs
+  between scenes; its reaction import is why every dossier needs a reaction
+  function.
+- The repo's `bot/skills/ttrpg-campaign-tools/SKILL.md` → *NPC Dossiers — Foundry* is
+  the GM's own copy of these rules; this skill is the working summary.

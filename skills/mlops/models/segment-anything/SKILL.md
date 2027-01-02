@@ -1,6 +1,6 @@
 ---
 name: segment-anything
-description: "SAM: zero-shot image segmentation via points, boxes, masks."
+description: "Use when segmenting an image with SAM (points, masks)."
 version: 1.0.0
 author: Orchestra Research
 license: MIT

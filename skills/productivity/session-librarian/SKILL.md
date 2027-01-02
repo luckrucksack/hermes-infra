@@ -1,6 +1,6 @@
 ---
 name: session-librarian
-description: "Organize sessions by prompt: find, rename, archive, prune."
+description: "Use when finding, renaming, archiving or pruning sessions."
 version: 1.0.0
 author: Hermes Agent + Teknium
 license: MIT

@@ -1,6 +1,6 @@
 ---
 name: hermes-webui-maintenance
-description: "WebUI stack: Hermex failures, compression, tests, upstream."
+description: "Use when the WebUI stack breaks (Hermex, compression)."
 author: Hermes Agent
 license: MIT
 version: 1.0.0

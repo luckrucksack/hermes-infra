@@ -1,6 +1,6 @@
 ---
 name: research-before-building
-description: Research standard approaches before custom implementations.
+description: "Use when about to build custom: research the standard first."
 license: MIT
 version: 0.1.0
 author: Hermes Agent

@@ -1,20 +1,40 @@
 ---
 name: ttrpg-campaign-tools
-description: "Use for session logs, campaign state, and memory upkeep."
-version: 0.1.0
+description: "Use for TTRPG session and world management: memory, offscreen engine."
+version: 2.0.0
 author: Hermes Agent
 license: MIT
+platforms: [macos]
 metadata:
   hermes:
-    tags: [ttrpg, campaign, tools]
+    tags: [ttrpg]
 ---
-<!-- doctrine: repo (this repo copy at ttrpg_gm/bot/skills/ttrpg-campaign-tools.md is canonical) -->
+<!-- doctrine: repo (canonical copy lives in ttrpg_gm/bot/skills; profile copies are symlinks) -->
+
+# Campaign tools: session, memory, world and screen management
+
+Session and world management plus the offscreen world engine: memory
+architecture, session log format, campaign timeline index, between-session
+routines, session start and conclusion, Table & Mechanics Doctrine, table
+craft, running people, NPC dossiers and outlines in Foundry, the player sheet
+mirror, GM notes, the offscreen ledger and the engine that backs it, and the
+Living World Doctrine.
+
+## Contents
+
+1. <!-- resolved 2026-12-21: distribution is both — profile copies are symlinked into this repo where the path allows it, and scripts/sync-skills.sh covers the rest. -->
+2. Offscreen World Engine
+
+---
+
+<!-- merged from ttrpg-campaign-tools.md -->
+
 <!-- resolved 2026-12-21: distribution is both — profile copies are symlinked into this repo where the path allows it, and scripts/sync-skills.sh covers the rest. -->
 <!-- resolved 2026-12-21: the short description is canonical because a skill index caps descriptions at 60 characters; the longer variant described the pre-split file. -->
 
-# TTRPG Campaign Tools: Session & World Management
+## TTRPG Campaign Tools: Session & World Management
 
-## When to Use
+### When to Use
 
 > *Reconciled: folded in A's "When to Use" section alongside B's intro line.*
 
@@ -24,7 +44,7 @@ This is the GM Bot's contract for campaign state across sessions: what gets writ
 
 Defines how the GM Bot manages campaign state across sessions.
 
-## Memory Architecture
+### Memory Architecture
 
 > *Reconciled: kept B's full diagram; added A's prose summary (port 8421, ttrpg profile) and `references/memory-and-session-logs.md` link.*
 
@@ -42,7 +62,7 @@ Defines how the GM Bot manages campaign state across sessions.
 
 Campaign memory is TencentDB Agent Memory (port 8421, ttrpg profile), holding scene blocks, persona, episodic memory, and instruction. What each store holds is in `references/memory-and-session-logs.md`.
 
-## Session Log Format
+### Session Log Format
 
 > *Reconciled: kept B's full YAML schema; added A's explicit "to TencentDB as episodic memory" phrasing and `references/memory-and-session-logs.md` link.*
 
@@ -76,7 +96,7 @@ session:
   notes: ""
 ```
 
-## Campaign Timeline Index (per campaign, keep current)
+### Campaign Timeline Index (per campaign, keep current)
 
 > *Reconciled: kept B's fuller block template and rules (including the Convergence backfill example); added A's `references/memory-and-session-logs.md` link.*
 
@@ -108,7 +128,7 @@ Rules:
 - Offscreen-ledger ticks advance alongside the index; the two files agree
   on the current fiction date.
 
-## Between-Session Routines
+### Between-Session Routines
 
 > *Reconciled: kept B's fuller prose; A held a condensed copy of the same three routines with no unique rules omitted.*
 
@@ -125,7 +145,7 @@ Run via cron in the ttrpg profile:
 3. **World State Snapshot** (after each session). Save Foundry's world
    state to TencentDB as a reference snapshot.
 
-## Session Initiation
+### Session Initiation
 
 > *Reconciled: kept B's fuller prose; A held a condensed copy of the same six steps with no unique rules omitted.*
 
@@ -143,7 +163,7 @@ When a session starts:
 5. Generates a session opener based on where the party left off
 6. Sends the opener to the player
 
-## Session Conclusion
+### Session Conclusion
 
 > *Reconciled: kept B's fuller prose (including the Living World Doctrine cross-reference); A held a condensed copy of the same seven steps.*
 
@@ -163,7 +183,7 @@ When the session ends:
 7. Commit and push the repo. Standing authorization in `AGENTS.md`: no
    approval prompt, tree clean and nothing unpushed when the session closes.
 
-## Table & Mechanics Doctrine (owner-directed, 2026-09-29)
+### Table & Mechanics Doctrine (owner-directed, 2026-09-29)
 
 > *Reconciled: kept B's fuller doctrine, dates, owner notes, numbers, and research link; added A's `references/table-mechanics.md` link.*
 
@@ -225,7 +245,7 @@ own critical rules stay in force.
   roll is a double. 11, 22, 33 and so on carry the critical, and the
   narration says so rather than calling a double clean.
 
-## Table craft: combat, creatures, stalls, and pressure (owner directives 2026-11-07 to 2026-11-22)
+### Table craft: combat, creatures, stalls, and pressure (owner directives 2026-11-07 to 2026-11-22)
 
 > *Reconciled: kept B's full rules and directive dates; added A's `references/table-craft.md` link.*
 
@@ -278,7 +298,7 @@ system's equivalents for initiative, reactions, armor, and skills.
   they change, before the next scene starts. The player checks; stale values are
   a lie.
 
-## Staying on the published path (owner directive 2026-11-22)
+### Staying on the published path (owner directive 2026-11-22)
 
 > *Reconciled: kept B's full five-step method and directive date; added A's `references/published-path-and-prep.md` link.*
 
@@ -307,7 +327,7 @@ The method, in order:
 5. **The correction is not announced.** No "are you sure," no summary of the
    plot he is missing. He should feel the world leaning, not the GM herding.
 
-## Fidelity with flexibility: the playkit contract (owner directive 2026-11-22)
+### Fidelity with flexibility: the playkit contract (owner directive 2026-11-22)
 
 > *Reconciled: kept B's full text (including `bridge.clue()`, `bridge.actor()`, and `bridge.scene()`); added A's `references/published-path-and-prep.md` link.*
 
@@ -331,7 +351,7 @@ in `docs/playkit-architecture.md`. Three ideas, all system-agnostic:
 Run `python3 -m playkit lint <scenario.yaml>` before a session and
 `python3 -m playkit brief <scenario.yaml>` at the top of one.
 
-## Two layers of prep: outline and page (owner directive 2026-11-22)
+### Two layers of prep: outline and page (owner directive 2026-11-22)
 
 > *Reconciled: kept B's full text and credited-sources subsection; added A's `references/published-path-and-prep.md` link.*
 
@@ -352,7 +372,7 @@ it: an outline is a map, and a map is not the ground.
 Both live in `campaigns/<campaign>/`, and each scenario in a campaign gets its
 own outline section rather than a rewrite.
 
-### Stolen wholesale, with credit
+#### Stolen wholesale, with credit
 
 - **The Three Clue Rule** (Justin Alexander, thealexandrian.net). For any
   conclusion the players must reach, three clues is the usual working number. Published
@@ -372,7 +392,7 @@ own outline section rather than a rewrite.
   events before anything else. These scenarios are exacting about detail, and
   the timeline is what makes NPCs move when the agents are elsewhere.
 
-## World texture on the road (owner directive 2026-11-22)
+### World texture on the road (owner directive 2026-11-22)
 
 > *Reconciled: kept B's full text and directive date; added A's `references/world-texture-and-explanations.md` link.*
 
@@ -392,7 +412,7 @@ The campaign's bank of segments, recurring bits, and the seeding map for the
 other five operations live in `campaigns/<campaign>/radio-texture.md` and
 `series-order.md`.
 
-## Explaining without breaking the scene (owner directive 2026-11-22)
+### Explaining without breaking the scene (owner directive 2026-11-22)
 
 > *Reconciled: kept B's full text and directive date; added A's `references/world-texture-and-explanations.md` link.*
 
@@ -405,7 +425,7 @@ knows, what he does not know, and what the open questions are. It stays outside 
 scene, and the narration does not carry information the character could
 not have.
 
-## Checks and information (owner directive 2026-11-08)
+### Checks and information (owner directive 2026-11-08)
 
 > *Reconciled: kept B's full text and bullet list; added A's `references/world-texture-and-explanations.md` link.*
 
@@ -423,7 +443,7 @@ something, it arrives inside the scene as one of:
 The player infers. Make the evidence concrete and let them reach it. Prefer an
 in-world channel (a document, a call, an NPC's line) to any explanation.
 
-## Running people at the table (owner directive 2026-11-08)
+### Running people at the table (owner directive 2026-11-08)
 
 > *Reconciled: kept B's full 13-item checklist and `ttrpg-voice-directive.md` link; added A's `references/running-people.md` link.*
 
@@ -448,7 +468,7 @@ information.
   and unresolved disagreement through accumulated interactions.
 - **Dialogue and subtext:** give speech interpersonal purposes: reassurance,
   deflection, loyalty tests, dignity, distance, or reconciliation. The
-  sentence-level rules live in `ttrpg-voice.md`.
+  sentence-level rules live in `ttrpg-voice/SKILL.md`.
 - **Scene development:** track participants' wants, friction between them, and
   what becomes newly known, possible, costly, or uncertain.
 - **Naturalistic worldbuilding:** connect material conditions, institutions,
@@ -466,7 +486,7 @@ information.
   discard irrelevant preparation, and prepare reusable motivations, resources,
   and pressures.
 
-## NPC Dossiers: Foundry (bots retired 2026-10-11; single home)
+### NPC Dossiers: Foundry (bots retired 2026-10-11; single home)
 
 > *Reconciled: kept B's full text and seven bullets; added A's `references/npc-dossiers-and-sheets.md` link.*
 
@@ -506,9 +526,9 @@ character itself.
 - **No bot-voice marker.** All NPC voice is the GM's, woven into the narration,
   and nothing is marked.
 
-## Adventure Outline: Foundry (GM-only; keep on hand, 2026-10-14)
+### Adventure Outline: Foundry (GM-only; keep on hand, 2026-10-14)
 
-> *Reconciled: kept B's full text (including `ttrpg-narrator.md` and `foundry-vtt-gm-operations` references); added A's `references/npc-dossiers-and-sheets.md` link.*
+> *Reconciled: kept B's full text (including `ttrpg-narrator.md` and `ttrpg-vtt` references); added A's `references/npc-dossiers-and-sheets.md` link.*
 
 Detail in `references/npc-dossiers-and-sheets.md`.
 
@@ -516,18 +536,18 @@ The running adventure's general outline lives in the world as a **GM-only
 journal**, currently `Adventure Outline: Convergence (GM)`. It is the
 steer-by map kept on hand while play runs: the adventure's shape, its clocks,
 what the story needs, and where the natural nudges sit when play drifts
-(`ttrpg-voice.md` → "Adventure stewardship"). Read it
+(`ttrpg-voice/SKILL.md` → "Adventure stewardship"). Read it
 (`search_journals` → `get_journal`) before running, the way a dossier is read
 before voicing, and keep it in view as play goes.
 
 - **Keep it thin.** Full detail stays in the module's own text;
   the outline distills the shape, one home per job, no side copies.
 - **Built from the module.** Distilled from the installed module's journal
-  text (pack-extract recipe: `foundry-vtt-gm-operations` skill). Rebuild it
+  text (pack-extract recipe: `ttrpg-vtt` skill). Rebuild it
   the same way when the campaign moves to a new adventure, and replace the
   old one.
 
-## Player Sheet Mirror: JSON (keep current)
+### Player Sheet Mirror: JSON (keep current)
 
 > *Reconciled: kept B's fuller prose; A held the same rules tightened with no unique details omitted.*
 
@@ -537,7 +557,7 @@ mirror current in the same pass as any change it records: HP, WP, SAN and
 Breaking Point, bond scores and damage, conditions, weapons, and gear. It is the
 readable copy for quick reference, and the copy the player keeps in his notes.
 
-## GM Notes & Debrief (keep current)
+### GM Notes & Debrief (keep current)
 
 > *Reconciled: kept B's fuller prose; A held the same rules tightened with no unique details omitted.*
 
@@ -546,7 +566,7 @@ what landed, the owner's feedback, the mechanics exercised and still owed, and
 pacing observations. Add to it during play; at the adventure's end, use it for
 the debrief.
 
-## Offscreen Ledger (engine-backed since 2026-11-17)
+### Offscreen Ledger (engine-backed since 2026-11-17)
 
 > *Reconciled: kept B's full CLI block, invariants, and location memory prose; added A's `references/offscreen-and-living-world.md` link.*
 
@@ -593,7 +613,7 @@ met again: `status --npc-memory` surfaces what that actor recently lived
 through. Neither is a separate step to remember — authoring the event is what
 saves the memory.
 
-### Scene-break tick pass (engine form)
+#### Scene-break tick pass (engine form)
 
 1. Set one flag per thing the player learned or saw this scene.
 2. `tick --by/--to ... --label ... --note "one line" --append-ledger`.
@@ -603,7 +623,7 @@ saves the memory.
    give it a move, or flag it `STILLED-BY(<cause>)` / `DONE`.
 5. Pay or drop the owed beats the scene just landed; add new ones with `--owed`.
 
-## Living World Doctrine (compulsory; any system)
+### Living World Doctrine (compulsory; any system)
 
 > *Reconciled: kept B's full doctrine, postmortem link, and target architecture section; added A's `references/offscreen-and-living-world.md` link.*
 
@@ -665,8 +685,188 @@ to months between operations. Research prompt for the build:
 `docs/gemini-research-prompt-2026-10-25.md`; build spec:
 `docs/architecture/offscreen-world-engine.md`.
 
-## Name the skill and the sheet value, always (owner directive, 2026-10-25)
+### Name the skill and the sheet value, always (owner directive, 2026-10-25)
 
 > *Reconciled: body identical across A and B; kept B's heading with owner directive date.*
 
 Every called check states the skill and the player's current sheet value in the same breath, e.g. "HUMINT, target 60, no modifiers." Check the mirror JSON for the current number rather than recalling it from memory.
+
+---
+
+<!-- merged from ttrpg-world-engine/SKILL.md -->
+
+## Offscreen World Engine
+
+The deterministic half of the AI GM's hidden-timeline simulation, in
+`~/ttrpg_gm/worldengine/` (stdlib Python, run as `python3 -m worldengine`). It
+owns time, triggers, and bookkeeping. It never invents fiction: the GM authors
+events and narrates pay-backs; the engine fires what is due and reports what it
+cannot resolve.
+
+The play contract lives in the campaign repo, not here:
+`bot/skills/ttrpg-campaign-tools/SKILL.md` owns the session hooks and the ledger
+routine. This skill is for operating the engine and changing its code.
+
+### When to Use
+
+- A session starts, resumes, or breaks a scene in a campaign that has an
+  `engine.json`.
+- The GM needs world state before narrating: what fired, which ACTIVE actor has
+  gone quiet, what the table is owed.
+- A hand-written ledger is being imported, or imported actors are being triaged.
+- The engine's code, commands, or tests are being extended.
+
+### Standing rules
+
+1. **The engine bookkeeps, the model narrates.** Never put a model call inside
+   a tick. Events are authored at scene breaks (and the moment the player
+   leaves an NPC); convergence is narrated once when it lands. Cost stays O(1)
+   per break instead of O(events).
+2. **Fiction time only.** `tick --by/--to` moves the clock; nothing reads the
+   system clock. Do not add cron ticks, background daemons, or "while you were
+   away" advancement: a week away must not age an operation a week. Rationale
+   and the rejected alternatives are in `references/engine-design.md`.
+3. **The ledger is a mirror.** `campaigns/<id>/offscreen-ledger.md` is appended
+   from the tick block and never regenerated. `engine.json` is the state; the
+   markdown is the story. Regenerating it destroys prose nobody can re-derive.
+4. **Never guess state.** Imported actors stay `UNREVIEWED` until a human
+   assigns ACTIVE / WAITING-ON / STILLED-BY / DONE. The engine reports
+   unreviewed actors; it does not invent a flag or a next action.
+5. **Owed beats are explicit and they close.** `--owed` at event creation,
+   `converge pay|drop` when the table meets it. A campaign cannot wrap while an
+   owed beat or a queued event is open.
+6. **A command is not landed until doctrine carries it.** Add the shape to
+   `bot/skills/ttrpg-campaign-tools/SKILL.md` and refresh STATUS and CHANGELOG in the
+   same pass (repo AGENTS rule). The GM instance reads doctrine; a command that
+   exists only in `--help` is invisible at the table.
+7. **NPC memory is authored, not perceived.** The GM does not know what an NPC
+   experienced unless the GM writes it. So experience is recorded explicitly at
+   the point of authorship: `event add` auto-records a *direct* experience for
+   its actor when the event fires, and a `reaction` records a *hearsay*
+   experience when its flag trips. Nothing reads the played scene and infers
+   what a bystander saw — that would need a second model pass per break and
+   would invent perception the GM never wrote. `status --npc-memory` surfaces
+   the recent experiences of ACTIVE actors back into the opener. Design and the
+   rejected "autonomous cognition" alternative: `references/npc-experience-layer.md`.
+8. **Location memory is the same experience log indexed by place.** Every
+experience an actor records also updates that actor's `where` location card
+(`campaigns/<id>/location_cards.jsonl`), so returning to a place auto-surfaces
+what happened there — `status --location "<place>"`. Cards are seeded from the
+adventure's location list at prep (`location prep`), then grown by play. The
+memory is not a separate thing the GM must remember to save: authoring the
+event *is* saving it. Design and the ledger relationship:
+`references/npc-experience-layer.md`.
+7. **A scheduled reminder reports; a live go-ahead executes.** When a cron
+   check reports the build unstarted, it reports and stops. A reply of "Do it"
+   or "Make it so" supersedes that run's read-only constraint, and the build
+   proceeds end to end.
+
+### Where things live
+
+- `worldengine/` and `tests/` are tracked code.
+- `campaigns/<id>/engine.json` is campaign state and is deliberately untracked
+  (`.gitignore` excludes `campaigns/*`). Never expect it in git.
+- `campaigns/<id>/offscreen-ledger.md` is the human narrative, untracked too.
+
+### Session procedure
+
+Before the opener:
+
+```
+cd ~/ttrpg_gm
+python3 -m worldengine status <campaign>
+```
+
+`status` is advance-on-read: it fires anything that came due since the last
+break. Read the freeze audit and the convergence queue before narrating, then
+carry them into the opener.
+
+At each scene break:
+
+1. `flag set` one flag per thing the player learned or saw.
+2. `tick <campaign> --by 2h --label "Day 4, dusk" --note "one line" --append-ledger`.
+3. Resolve every actor the freeze audit names, now: give it a move, or set
+   `STILLED-BY(<cause>)` / `DONE` with a named detail.
+4. `converge pay|drop` what the scene just paid; `event add --owed` what it owes.
+
+At campaign end: run `wrapup <campaign> --strict` until it exits 0.
+
+### Commands that matter
+
+```
+status   <campaign> [--json] [--npc-memory [--memory-limit N]] [--location "<place>"]
+tick     <campaign> --by 2h | --to ISO  [--label L] [--note N] [--append-ledger] [--md]
+actor    add|set|list <campaign> ...
+actor    reaction <campaign> NAME --on-flag F --does "..." [--after 30m] [--owed]
+event    add <campaign> --actor A (--at ISO | --when-flag F) --text "..." [--owed] [--create]
+flag     set <campaign> F [--note "..."] [--false]
+converge add|list|pay|drop <campaign> ...
+experience add <campaign> NPC --summary "..." [--type direct|hearsay] [--consequence low|medium|high]
+experience list <campaign> NPC [--limit N]
+location prep <campaign> "Place A" "Place B" ... [--from-file PATH]
+location show <campaign> "<place>"
+wrapup   <campaign> [--strict] [--json]
+migrate  <campaign> --from campaigns/<campaign>/offscreen-ledger.md [--clock ISO]
+```
+
+`status --npc-memory` appends each ACTIVE / WAITING-ON actor's most recent
+experiences (default 3) to the snapshot; `experience list` reads the raw log for
+one NPC. The log is append-only JSONL at `campaigns/<id>/experiences.jsonl`.
+`status --location "<place>"` appends that place's card (its recent events) to
+the snapshot; `location show` reads one card, `location prep` seeds empty cards
+for the adventure's locations so a card exists before first visit. Cards live at
+`campaigns/<id>/location_cards.jsonl`, one per place, grown automatically from
+the experiences authored at that place.
+
+A reaction is a standing rule imported from a dossier ("hears X, does Z after
+D"). Setting the flag schedules the event; the rule fires once. Use `--owed`
+when the consequence is something the table must eventually see.
+
+### Extending the engine
+
+- Modules: `clock.py` (durations, ISO, no wall time), `store.py` (schema,
+  atomic save, actor factory), `engine.py` (conditions, evaluate, tick, freeze,
+  convergence, rendering), `migrate.py`, `cli.py`. Tests live in
+  `tests/test_worldengine.py`; run `python3 -m unittest discover -s tests`.
+- Bump `SCHEMA_VERSION` when the state shape changes and handle the old version
+  in `Store.load`; otherwise live campaigns fail with an error and no path.
+- Every read command calls `evaluate()` first. Keep that invariant: a reader
+  that skips it shows a world that has not moved.
+- CLI depth stays at one subcommand (`actor set`, `event add`), never two, so
+  an invocation is guessable from `--help` without reading source.
+- Tests use temp directories and never touch `campaigns/`. Keep real campaign
+  data out of the suite; a test that needs a campaign copies a fixture string.
+
+### Pitfalls
+
+- **Stamp new actors with the current scene-break counter.** Idle time is
+  `scene_breaks - last_tick_break`, so an actor created mid-campaign with a
+  zero counter reads as frozen forever. Create through
+  `Store.actor(create=True)`, which stamps it.
+- **Gate prose imports on entity shape.** A colon-headed bullet is not
+  automatically an actor: "Their network moved within the hour: ..." parses as
+  a character unless the candidate is title-case, an acronym, or a known name.
+  Fake actors persist, pollute the audit, and read as sloppy bookkeeping.
+- **One person, several seeds.** "Sheriff Dan Oakley" and "Oakley" stay
+  separate records until triage merges them. Report the duplicates; never
+  auto-merge by surname.
+- **A fired event already ticks its actor and clears WAITING-ON.** Do not model
+  "the wait ended" as a second update. Set `apply.state` only when the outcome
+  is something other than ACTIVE.
+- **Wrap-up readiness includes queued events.** Closed actors and paid debts can
+  still leave scheduled events that would fire for nobody. Cancel them, or the
+  close is false.
+- **`clock set` is the deliberate correction path; `tick` must not rewind.**
+  Keep the split. Replaying history is not a scene break.
+
+### References
+
+- `references/engine-design.md` — why the split is deterministic, the patterns
+  behind it, the cost model per break, known v1 simplifications, and the
+  rejected alternatives.
+- `references/ledger-migration.md` — importing a hand-written ledger: the parse
+  rules, the entity-shape gate, verification counts, and the triage pass.
+- `references/npc-experience-layer.md` — the authored-memory layer: the NPC
+experience log (two auto-record triggers, the loop that records and surfaces
+it), the location-card view indexed by place, how cards seed at prep and feed
+the ledger, and the rejected "autonomous cognition" alternative.

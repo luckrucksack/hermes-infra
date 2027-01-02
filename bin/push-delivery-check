@@ -74,6 +74,13 @@ def inspect(path: Path) -> list[tuple[int, str, bool]]:
 
 
 def main() -> int:
+    argv = sys.argv[1:]
+    if "-h" in argv or "--help" in argv:
+        print(__doc__.strip())
+        return 0
+    if argv:
+        print("push-delivery-check: takes no arguments (got %s); try --help" % " ".join(argv), file=sys.stderr)
+        return 2
     files = candidate_files()
     if not files:
         print("cannot check: no readable tree under "

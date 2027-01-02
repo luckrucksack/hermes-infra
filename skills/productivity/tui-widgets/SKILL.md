@@ -1,6 +1,6 @@
 ---
 name: tui-widgets
-description: Author live widget apps for the Hermes TUI dock.
+description: "Use when authoring a widget app for the Hermes TUI dock."
 version: 1.0.0
 author: Hermes Agent
 license: MIT

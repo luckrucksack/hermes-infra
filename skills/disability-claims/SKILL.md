@@ -1,6 +1,6 @@
 ---
 name: disability-claims
-description: "SSDI/SSI claim, appeal, evidence, and deadline advocacy."
+description: "Use for SSDI/SSI claims, appeals, evidence, deadlines."
 version: 1.0.0
 author: Hermes Agent
 license: MIT

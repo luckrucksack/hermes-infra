@@ -1,6 +1,6 @@
 ---
 name: macos-major-upgrade
-description: "Upgrade macOS a major version: full installer + GUI auth."
+description: "Use when upgrading macOS a major version."
 version: 2.0.0
 author: Hermes Agent
 license: MIT

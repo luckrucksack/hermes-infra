@@ -1,6 +1,6 @@
 ---
 name: macos-dock-and-launchers
-description: Fix a dead macOS Dock icon or app launcher.
+description: "Use when a macOS Dock icon or app launcher is dead."
 version: 1.0.0
 author: Hermes Agent
 license: MIT

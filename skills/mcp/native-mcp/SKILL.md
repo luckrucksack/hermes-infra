@@ -1,6 +1,6 @@
 ---
 name: native-mcp
-description: "MCP client: connect servers, register tools (stdio/HTTP)."
+description: "Use when connecting MCP servers and registering their tools."
 version: 1.0.0
 author: Hermes Agent
 license: MIT

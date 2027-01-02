@@ -1,6 +1,6 @@
 ---
 name: hermes-memory-config
-description: "TencentDB memory gateway setup, lifecycle, and diagnostics."
+description: "Use when debugging the TencentDB memory gateway."
 version: 0.1.0
 author: Hermes Agent
 license: MIT

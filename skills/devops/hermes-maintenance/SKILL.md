@@ -1,6 +1,6 @@
 ---
 name: hermes-maintenance
-description: "Update, verify, and debug Hermes. Dashboard, cron, models."
+description: "Use when updating, verifying or debugging Hermes."
 version: 2.2.0
 author: Hermes Agent
 license: MIT

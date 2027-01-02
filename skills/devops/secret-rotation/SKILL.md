@@ -1,6 +1,6 @@
 ---
 name: secret-rotation
-description: "Rotate an API key: set, prove live, purge old copies"
+description: "Use when rotating an API key: set, prove live, purge old."
 version: 1.0.0
 author: Hermes Agent
 license: MIT

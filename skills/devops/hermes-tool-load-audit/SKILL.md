@@ -1,6 +1,6 @@
 ---
 name: hermes-tool-load-audit
-description: "Audit and trim the live tool load: belt vs van, measured."
+description: "Use when auditing or trimming the live tool load."
 version: 1.0.0
 author: Hermes Agent
 license: MIT

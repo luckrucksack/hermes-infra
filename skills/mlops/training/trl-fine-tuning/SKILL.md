@@ -1,6 +1,6 @@
 ---
 name: trl-fine-tuning
-description: "TRL: SFT, DPO, PPO, GRPO, reward modeling for LLM RLHF."
+description: "Use when fine-tuning or RLHF training with TRL."
 version: 1.0.0
 author: Orchestra Research
 license: MIT

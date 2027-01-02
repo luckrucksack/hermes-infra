@@ -29,22 +29,25 @@ is not a reason to read them. `list` reaches as far as `read` does. If a bulk jo
 would help, ask him first and name what it would cost him; the account total is a
 fact about the account, never a work queue.
 
-The door is `~/.hermes/bin/chatgpt-door`. It reads the account
+The door is `ask chatgpt list|read` (`~/.hermes/bin/ask`; the old
+`~/.hermes/bin/chatgpt-door` name is a shim that execs it). It reads the account
 `/Applications/ChatGPT.app` (the Codex build, bundle `com.openai.codex`) is signed
 into, using the plan token the app keeps in `~/.codex/auth.json`, against
 `https://chatgpt.com/backend-api`. It is plain HTTPS: no app, no browser, no
 accessibility tree, no cookie jar, no window, no cursor.
 
 ```
-chatgpt-door list                    # every conversation, newest first
-chatgpt-door list --limit 20
-chatgpt-door list --search prose     # filter on the title
-chatgpt-door list --json
-chatgpt-door read 0                  # newest conversation, full transcript
-chatgpt-door read 6b2b45f8-9834-83e8-a205-bba35a279c2d
-chatgpt-door read "Generic Prose"    # title substring, must be unambiguous
-chatgpt-door read 0 --json           # {requested, id, title, create_time, update_time, blocks}
+ask chatgpt list                    # every conversation, newest first
+ask chatgpt list --limit 20
+ask chatgpt list --search prose     # filter on the title
+ask chatgpt list --json
+ask chatgpt read 0                  # newest conversation, full transcript
+ask chatgpt read 6b2b45f8-9834-83e8-a205-bba35a279c2d
+ask chatgpt read "Generic Prose"    # title substring, must be unambiguous
+ask chatgpt read 0 --json           # {requested, id, title, create_time, update_time, blocks}
 ```
+
+The implementation lives in `~/.hermes/bin/doors/chatgpt.py`.
 
 Exit codes: `0` ok, `2` cannot check (no `auth.json`, no plan sign-in, token
 refused, endpoint unreachable), `3` no match or more than one title match, `4` the

@@ -22,6 +22,11 @@ Both doors ride plans Chris already pays for; no metered API key is involved.
     ask threads                        # local threads: name, providers, turns
     ask threads show design            # print a thread's transcript
     ask threads forget design          # delete one
+    ask chatgpt list [--json] [--search X]   # read your ChatGPT history (newest first)
+    ask chatgpt read 0 | <id> | "<title>"    # one ChatGPT conversation, full transcript
+    ask gemini  list [--json]                # read the Gemini app's recent threads
+    ask gemini  read 0 | <id> | "<title>"    # one Gemini thread
+    ask gemini  page                         # read the current Gemini web page in Safari
     ask doors                          # which doors are present, and plan quota
     ask models gemini                  # models the Gemini plan offers
     ask models                         # models the ChatGPT account offers
@@ -590,7 +595,22 @@ def cmd_threads(args):
     return 0
 
 
+DOORS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "doors")
+DOOR_MODULES = {"chatgpt": {"list": "chatgpt.py", "read": "chatgpt.py"},
+                "gemini": {"list": "gemini_app.py", "read": "gemini_app.py",
+                           "page": "gemini_page.py"}}
+
+
+def dispatch_door(argv):
+    """History reads (list/read/page) ride the door modules in bin/doors/."""
+    if len(argv) >= 3 and argv[2] in DOOR_MODULES.get(argv[1], {}):
+        mod = os.path.join(DOORS_DIR, DOOR_MODULES[argv[1]][argv[2]])
+        rest = argv[3:] if argv[2] == "page" else argv[2:]
+        os.execv(sys.executable, [sys.executable, mod] + rest)
+
+
 def main():
+    dispatch_door(sys.argv)
     ap = argparse.ArgumentParser(prog="ask", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd")
     for name in ("chatgpt", "gemini"):

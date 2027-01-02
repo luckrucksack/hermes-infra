@@ -1,6 +1,6 @@
 ---
 name: architectural-recall
-description: "Find your own architecture docs & design decisions."
+description: "Use when you need your own architecture docs or decisions."
 license: MIT
 metadata:
   hermes:

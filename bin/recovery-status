@@ -164,6 +164,13 @@ def last_warning():
 
 
 def main():
+    if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
+        print(__doc__.strip())
+        return 0
+    bad = [a for a in sys.argv[1:] if a != "--print"]
+    if bad:
+        print("recovery-status: unknown argument(s): %s; try --help" % " ".join(bad), file=sys.stderr)
+        return 2
     snaps, err = restic_snapshots()
     record = {"repository": REPO, "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
     record["last_warning"] = last_warning()

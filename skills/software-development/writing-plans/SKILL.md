@@ -1,6 +1,6 @@
 ---
 name: writing-plans
-description: "Write implementation plans: bite-sized tasks, paths, code."
+description: "Use when writing an implementation plan of small tasks."
 version: 1.1.0
 author: Hermes Agent (adapted from obra/superpowers)
 license: MIT

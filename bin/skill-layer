@@ -16,6 +16,11 @@
 set -u
 H="${HOME}/.hermes"
 arg="${1:-}"
+case "$arg" in
+  -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -*) echo "skill-layer: unknown argument $arg (try --help)" >&2; exit 2 ;;
+esac
+[ "$#" -le 1 ] || { echo "usage: skill-layer <skill-name|path>" >&2; exit 2; }
 [ -n "$arg" ] || { echo "usage: skill-layer <skill-name|path>" >&2; exit 2; }
 
 name="$(basename "$arg")"

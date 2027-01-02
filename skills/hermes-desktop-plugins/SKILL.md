@@ -1,6 +1,6 @@
 ---
 name: hermes-desktop-plugins
-description: Write desktop app plugins that add UI panes and commands.
+description: "Use when writing a desktop plugin with UI panes or commands."
 author: Hermes Agent
 license: MIT
 version: 1.0.0

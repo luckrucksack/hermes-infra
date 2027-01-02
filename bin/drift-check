@@ -446,6 +446,13 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    argv = sys.argv[1:]
+    if "-h" in argv or "--help" in argv:
+        print(__doc__.strip())
+        sys.exit(0)
+    if argv:
+        print("drift-check: takes no arguments (got %s); try --help" % " ".join(argv), file=sys.stderr)
+        sys.exit(2)
     try:
         sys.exit(main())
     except KeyboardInterrupt:

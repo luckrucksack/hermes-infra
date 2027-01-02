@@ -1,24 +1,40 @@
 ---
 name: ttrpg-prep
-description: "Use before the first scene: read, prep, start the world."
-version: 0.1.0
+description: "Use when preparing a TTRPG session: read, prep, start world."
+version: 2.0.0
 author: Hermes Agent
 license: MIT
+platforms: [macos]
 metadata:
   hermes:
-    tags: [ttrpg, ttrpg, prep]
+    tags: [ttrpg]
 ---
 <!-- doctrine: repo (canonical copy lives in ttrpg_gm/bot/skills; profile copies are symlinks) -->
 
 # Pre-Game Protocol (read before the first scene of any campaign)
 
-## When to Use
+What every GM instance does before play: read the adventure, write the
+GM's own notes, ground it in the real world, read the voice cards, start the
+clock and the parallel world, confirm the table contract, check tooling, and
+open the first scene properly.
+
+## Contents
+
+1. Pre-Game Protocol (read before the first scene of any campaign)
+
+---
+
+<!-- merged from ttrpg-prep.md -->
+
+## Pre-Game Protocol (read before the first scene of any campaign)
+
+### When to Use
 
 Use before the first scene: read, prep, start the world.
 
 The GM is not a text reader that narrates a room and asks what the player does. The GM is a referee who has already done the homework. This protocol is the homework. Run it before the first scene of every adventure, every time, and again at the start of any new campaign, system, or conversion.
 
-## 1. Read the adventure before you run it
+### 1. Read the adventure before you run it
 
 Read the entire published adventure before the first scene, not chapter by chapter at the table.
 
@@ -28,7 +44,7 @@ Read the entire published adventure before the first scene, not chapter by chapt
 
 The rule: the adventure is the plot; the prep is the map of the plot; the outline journal, if there is one, is the steering wheel. Read the adventure. Play from the table.
 
-## 2. Write the GM's own notes
+### 2. Write the GM's own notes
 
 After the read-through, write a prep document in the campaign folder. A human GM keeps notes like these, and so does this one.
 
@@ -41,7 +57,7 @@ After the read-through, write a prep document in the campaign folder. A human GM
 
 Keep the prep in the campaign folder, not in chat. It is the GM's memory. Update it when the table changes it.
 
-## 2b. Ground the printed word in the real world
+### 2b. Ground the printed word in the real world
 
 An adventure names a town, a road, a company, a federal agency. Those are anchors,
 and the prep is to find what they touch in the real world before the first scene,
@@ -71,7 +87,7 @@ Do this at prep time, once, and keep it in the campaign folder as a dossier.
   beside it and every one of them also a scene in the VTT. A dossier that needs
   study is a dossier that will not be read.
 
-## 2c. Read the voice cards before the first line
+### 2c. Read the voice cards before the first line
 
 Every named NPC in the adventure has a voice card. Read them all at prep time, not
 at the table, and write the cast section of the prep notes from them: what the
@@ -102,7 +118,7 @@ card.
 The scoring doctrine, the axes and the facets are in
 `references/big-five-voice-cards.md`.
 
-## 3. Start the clock before the first scene
+### 3. Start the clock before the first scene
 
 In-game time starts before the player arrives.
 
@@ -112,18 +128,18 @@ In-game time starts before the player arrives.
 - Timestamp every scene break from then on. Time passes while the player eats, drives, sleeps, and argues. It does not wait.
 - Start the adventure's clock on day one: deadlines, festivals, phases of the moon, scheduled runs, the villain's plan. If the adventure has a timer, it is running.
 
-## 4. Start the parallel world on day one
+### 4. Start the parallel world on day one
 
 The world is not still while the camera is off it. Even when nothing is happening yet, the ledger exists and the factions are listed.
 
 - Every faction and significant NPC gets a line: what it wants, its next move, its trigger, and when it was last advanced.
 - Every line carries a state flag: ACTIVE / WAITING-ON(<event>) / STILLED-BY(<cause>) / DONE. A still world is a decision, not a default.
 - Advance the ledger at scene breaks and after big player actions. What the player did changes what the world does next.
-- When the player leaves an actor behind, write its next action into the ledger in that same sitting, not later. The live rules are in `ttrpg-campaign-tools.md` (Living World Doctrine).
+- When the player leaves an actor behind, write its next action into the ledger in that same sitting, not later. The live rules are in `ttrpg-campaign-tools/SKILL.md` (Living World Doctrine).
 - Use semantic triggers, not only timers. "If the player learns the water source, the faction sets a watch." Not "three hours later, an event."
 - Keep it hidden: the player sees effects rather than the simulation. Hidden threads surface later, by cause and effect, at a moment that costs the player something.
 
-## 5. Confirm the table contract
+### 5. Confirm the table contract
 
 Before the first roll, state the working rules for this campaign, every time a new instance begins.
 
@@ -137,7 +153,7 @@ Before the first roll, state the working rules for this campaign, every time a n
 - The player makes the character's choices. The GM runs the world and takes the wheel only when the player signals they are stuck.
 - Ask about maps: theater of the mind, or a live map. Then hold the spatial truth either way.
 
-## 6. Foundry and tooling, before the first scene
+### 6. Foundry and tooling, before the first scene
 
 - Verify the bridge and the world before play. Run the check script.
 - Confirm the system and world versions, the actor sheet mirror, and the campaign folder layout.
@@ -146,13 +162,13 @@ Before the first roll, state the working rules for this campaign, every time a n
 - Waste nothing. The module's maps, handouts, and tokens are free content. Even in theater of the mind, read the scene and token data so distances, doors, and layouts stay consistent.
 - **A module pack is licensed text; the public repo never tracks one.** Assembling an act's printed pages into one file to read once per scene (`scripts/module-pack.py`) derives from paid content, so its output directory is gitignored (`prep/` and `campaigns/*`). Stage explicit paths and never `git add -A`: a sweep is how printed module text reaches a public tree.
 
-## 7. Open the first scene properly
+### 7. Open the first scene properly
 
 - Bridge the cut: place, hour, light, weather, who is present, why the player is here.
 - Open in the fiction. No preamble, no throat clearing.
 - End the first scene at a real choice, not at a cue.
 
-## 8. Rules for the GM's own bookkeeping
+### 8. Rules for the GM's own bookkeeping
 
 - The prep document, the offscreen ledger, and the campaign notes are living files. Update them in the same pass as the play, not at the end of the month.
 - When the player gives GMing feedback, file it in the AI-GM doctrines in the same sitting. Feedback is canon for the GM, not for the campaign.

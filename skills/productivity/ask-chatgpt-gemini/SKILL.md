@@ -24,8 +24,9 @@ it without a metered API key: a second opinion, a research pass, a cross-check o
 something another bot said. Both doors ride plans Chris already pays for. A single
 question is one call; a conversation is `--continue NAME`, which keeps the
 transcript locally and replays it. For reading his own conversations instead of
-asking a question, use `gemini-door` (Gemini app) and the bearer against
-`chatgpt.com/backend-api` (ChatGPT).
+asking a question, use the same command's history subcommands:
+`ask chatgpt list|read` and `ask gemini list|read|page` (the old
+`chatgpt-door`, `gemini-door` and `gemini-page` names remain as shims).
 
 ## The door
 

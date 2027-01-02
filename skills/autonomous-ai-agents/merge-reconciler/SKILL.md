@@ -1,6 +1,6 @@
 ---
 name: merge-reconciler
-description: "Neutral third-party resolution of agent merge conflicts."
+description: "Use when two agents leave conflicting edits to reconcile."
 version: 1.0.0
 author: Hermes Agent
 license: MIT

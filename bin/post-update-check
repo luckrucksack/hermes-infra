@@ -14,7 +14,14 @@
 # USAGE:  post-update-check            # everything
 #         post-update-check --deep     # also makes a real paid call through the Gemini rail
 set -uo pipefail
-DEEP=0; [ "${1:-}" = "--deep" ] && DEEP=1
+DEEP=0
+for _arg in "$@"; do
+  case "$_arg" in
+    --deep) DEEP=1 ;;
+    -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "post-update-check: unknown argument $_arg (try --help)" >&2; exit 2 ;;
+  esac
+done
 FAIL=0; WARN=0
 ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
 bad()  { printf '  \033[31m✗ %s\033[0m\n' "$*"; FAIL=$((FAIL+1)); }

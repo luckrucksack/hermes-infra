@@ -1,6 +1,6 @@
 ---
 name: nano-coding
-description: "Always-on lean engineering mode for everyday coding."
+description: "Use when writing everyday code: lean mode, smallest change."
 ---
 
 # Nano Coding

@@ -1,6 +1,6 @@
 ---
 name: hermes-themes
-description: "Author a Hermes color theme that skins every surface."
+description: "Use when authoring a Hermes color theme."
 author: Hermes Agent
 license: MIT
 version: 1.0.0

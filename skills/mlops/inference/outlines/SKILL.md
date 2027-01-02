@@ -1,6 +1,6 @@
 ---
 name: outlines
-description: "Outlines: structured JSON/regex/Pydantic LLM generation."
+description: "Use when forcing structured JSON or regex LLM output."
 version: 1.0.0
 author: Orchestra Research
 license: MIT
