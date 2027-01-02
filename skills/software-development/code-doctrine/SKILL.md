@@ -306,6 +306,18 @@ each line something a scorecard column checks:
 - **A gate has a prover** under `scripts/tests/` that shows it fires and stays
   quiet when it should; the scorecard column is a filename mention there.
 
+## Check the repo, not the memory
+
+Before editing an existing repo, take its state from the machine: `git branch --show-current`,
+`git log -1 --oneline`, `git status --short`, and read the repo's AGENTS.md or CLAUDE.md when it
+has one. A dirty tree is often his work in progress: say what you found before building on it.
+A remembered path, commit or layout is a lead, not evidence; the facts that decide the edit get
+re-checked.
+
+When the work is done, read the full `git diff`, not `--stat`, and say what changed, why, and
+which files. Anything in the diff the task did not ask for is justified in the report or
+reverted.
+
 ## Tooling
 
 - `~/.hermes/bin/code-guard --staged --severity blocking` the pre-commit gate. Only the positional
@@ -335,6 +347,10 @@ each line something a scorecard column checks:
   the configuration the rule was measured in; re-scope in place when a later case disagrees.
 - **A ban chosen by feel is a ban nobody can satisfy.** Carry the count that justified it, or do not
   write it.
+- **A test claim carries its category.** Say what the run was: executed and passed, executed and
+  failed, skipped, not run. A test that never ran is not a pass, and a green suite says nothing
+  about a requirement it does not test. Quote the command and its output when the claim is
+  load-bearing, and name the behaviours that stay unverified.
 - **A test written from your guess about a helper asserts your guess.** Read what the helper
   actually does before the test asserts it, and when a test fails check whether the test or the
   code was wrong before changing either. A test that encodes an expectation the code does not
