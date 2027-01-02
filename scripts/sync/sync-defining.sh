@@ -89,7 +89,10 @@ if [ "$PUBLISH" = 1 ] && [ -f "$HOME/.ssh/hermes_b100_ed25519" ]; then
   # --checksum, not rsync's default size+mtime quick check: files that came back
   # through the repo's normalize() have the same size and a fresh mtime, so the
   # quick check skipped them and 8 skills stayed drifted.
-  rsync -a --checksum --exclude '.bundled_manifest' --exclude '.hub' --exclude '.archive' --exclude 'node_modules' \
+  # ttrpg skills are symlinks into the Mac's ~/ttrpg_gm repo; on hermina they
+  # would all dangle (the repo exists only on the Mac), and no profile there
+  # loads them. Keep them off the box.
+  rsync -a --checksum --exclude '/ttrpg' --exclude '.bundled_manifest' --exclude '.hub' --exclude '.archive' --exclude 'node_modules' \
     -e "ssh -i $HOME/.ssh/hermes_b100_ed25519 -o BatchMode=yes -o ConnectTimeout=8" \
     "$LIVE/skills-canonical/" "chriscoon@192.168.86.181:.hermes/skills-canonical/" \
     && echo "skills-canonical pushed to hermina" || echo "WARN: skills push to hermina failed"
